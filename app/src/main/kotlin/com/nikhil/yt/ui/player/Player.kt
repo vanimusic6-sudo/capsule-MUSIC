@@ -294,6 +294,12 @@ fun BottomSheetPlayer(
         }
 
     val onScreen = appIsOnScreen()
+    val videoOutputPlacement by remember(state, onScreen) {
+        derivedStateOf {
+            capsuleVideoOutputPlacement(onScreen, state.isCollapsed, state.isExpandedOrExpanding,
+                state.isDismissedOrDismissing, state.visualProgress)
+        }
+    }
     com.nikhil.yt.ui.component.PlayerTransitionLifetime(state, onScreen)
 
     // Sample the current Immersion cover while MINI is still displayed.
@@ -623,8 +629,7 @@ fun BottomSheetPlayer(
                 // PlayerWindow fades the entire Mini once, including its background.
                 foregroundAlpha = { 1f },
                 foregroundInteractive = state.compactForegroundAcceptsInput,
-                allowVideoPreview = capsuleVideoOutputPlacement(onScreen, state.isCollapsed,
-                    state.isExpandedOrExpanding, state.isDismissed) == CapsuleVideoOutputPlacement.MINI,
+                allowVideoPreview = videoOutputPlacement == CapsuleVideoOutputPlacement.MINI,
             )
         },
         backgroundContent = {
@@ -697,9 +702,7 @@ fun BottomSheetPlayer(
                     CompositionLocalProvider(
                         LocalCapsuleVideoAmbientEnabled provides videoAmbientCaptureActive,
                         LocalCapsuleVideoAmbientSink provides videoAmbientSink,
-                        LocalCapsuleVideoOutputEnabled provides (capsuleVideoOutputPlacement(
-                            onScreen, state.isCollapsed, state.isExpandedOrExpanding, state.isDismissed,
-                        ) == CapsuleVideoOutputPlacement.FULL),
+                        LocalCapsuleVideoOutputEnabled provides (videoOutputPlacement == CapsuleVideoOutputPlacement.FULL),
                     ) {
                     CapsulePlayerLyricsHost(
                     design = effectivePlayerDesign,
