@@ -2,6 +2,7 @@
 package com.nikhil.yt.playback.video
 
 import androidx.media3.common.*
+import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -63,6 +64,7 @@ class CapsuleVideoSessionTest {
         var duration = 200_000L
         var state = Player.STATE_BUFFERING
         var intent = true
+        var pauseAtEnd = false
         var playing = false
         var volume = 1f
         var tracks = Tracks.EMPTY
@@ -74,7 +76,7 @@ class CapsuleVideoSessionTest {
         val listeners = mutableListOf<Player.Listener>()
         val seeks = mutableListOf<Long>()
         val intentWrites = mutableListOf<Boolean>()
-        val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+        val player = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
             when (method.name) {
                 "addListener" -> { listeners += args!![0] as Player.Listener; null }
                 "removeListener" -> { listeners -= args!![0] as Player.Listener; null }
@@ -83,6 +85,8 @@ class CapsuleVideoSessionTest {
                 "getBufferedPosition" -> buffered ?: (position + 12_000L)
                 "getDuration" -> duration
                 "getPlaybackState" -> state
+                "getPauseAtEndOfMediaItems" -> pauseAtEnd
+                "setPauseAtEndOfMediaItems" -> { pauseAtEnd = args!![0] as Boolean; null }
                 "getPlayWhenReady" -> intent
                 "setPlayWhenReady" -> { intent = args!![0] as Boolean; intentWrites += intent; null }
                 "isPlaying" -> playing
@@ -911,6 +915,7 @@ class CapsuleVideoSessionTest {
         f.clip.duration = 40_000L
         f.start(); f.clip.ready(); f.clip.frame()
         advanceTimeBy(261); runCurrent()
+        assertTrue(f.music.pauseAtEnd)
         f.clip.position = 15_500L
         f.music.position = 15_000L
         f.music.intent = false
@@ -925,6 +930,16 @@ class CapsuleVideoSessionTest {
         assertTrue(f.endings.isEmpty())
         assertTrue(f.failures.isEmpty())
         f.session.stop()
+        assertFalse(f.music.pauseAtEnd)
+    }
+
+    @Test fun preexistingAudioEndPolicyIsRestoredAfterVideo() = runTest {
+        val f = Fixture(this)
+        f.music.pauseAtEnd = true
+        f.start(); f.clip.ready(); f.clip.frame()
+        advanceTimeBy(261); runCurrent()
+        f.session.stop()
+        assertTrue(f.music.pauseAtEnd)
     }
 
     @Test fun switchingBackToShorterAudioClampsWithoutJumpingToAnotherTrack() = runTest {

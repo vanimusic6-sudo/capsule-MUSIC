@@ -5794,7 +5794,7 @@ class MusicService :
                 val video = videoRenderPlayer
                 val currentId = player.currentMediaItem?.mediaId
                 if (currentId != null && current.presentingVideo && current.mediaId == currentId &&
-                    video?.currentMediaItem?.mediaId == currentId &&
+                    video != null && video.currentMediaItem?.mediaId == currentId &&
                     capsuleVideoSeekCompletes(video.currentPosition, player.duration)
                 ) {
                     finishCapsuleVideoTrack(currentId)
