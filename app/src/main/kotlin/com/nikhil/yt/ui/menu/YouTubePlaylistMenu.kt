@@ -156,9 +156,11 @@ fun YouTubePlaylistMenu(
                 val favoriteInteraction = remember {
                     androidx.compose.foundation.interaction.MutableInteractionSource()
                 }
+                var likeAction by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 IconButton(
                     interactionSource = favoriteInteraction,
                     onClick = {
+                        likeAction++
                         if (dbPlaylist?.playlist == null) {
                             database.transaction {
                                 val playlistEntity = PlaylistEntity(
@@ -203,7 +205,8 @@ fun YouTubePlaylistMenu(
                     com.nikhil.yt.ui.component.CapsuleFavoriteIcon(
                         liked = dbPlaylist?.playlist?.bookmarkedAt != null,
                         interactionSource = favoriteInteraction,
-                        tint = LocalContentColor.current,
+                        userActionToken = likeAction,
+                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) StandardChrome.favorite else LocalContentColor.current,
                     )
                 }
             }
@@ -315,10 +318,6 @@ fun YouTubePlaylistMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-        }
 
         item {
             // Enhanced Action Grid using NewMenuComponents

@@ -214,9 +214,11 @@ fun PlaylistMenu(
                     val favoriteInteraction = remember {
                         androidx.compose.foundation.interaction.MutableInteractionSource()
                     }
+                    var likeAction by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                     IconButton(
                         interactionSource = favoriteInteraction,
                         onClick = {
+                            likeAction++
                             database.query {
                                 dbPlaylist?.playlist?.toggleLike()?.let { update(it) }
                             }
@@ -225,7 +227,8 @@ fun PlaylistMenu(
                         com.nikhil.yt.ui.component.CapsuleFavoriteIcon(
                             liked = dbPlaylist?.playlist?.bookmarkedAt != null,
                             interactionSource = favoriteInteraction,
-                            tint = LocalContentColor.current,
+                            userActionToken = likeAction,
+                            tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) StandardChrome.favorite else LocalContentColor.current,
                         )
                     }
                 }
@@ -234,8 +237,6 @@ fun PlaylistMenu(
     }
 
     Spacer(Modifier.height(8.dp))
-
-    Spacer(modifier = Modifier.height(12.dp))
 
     LazyColumn(
             flingBehavior = rememberCapsuleFlingBehavior(),

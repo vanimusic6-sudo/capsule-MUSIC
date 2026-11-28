@@ -201,9 +201,11 @@ fun YouTubeSongMenu(
         thumbnailUrl = song.thumbnail,
         trailingContent = {  
             val favoriteInteraction = remember { MutableInteractionSource() }
+            var likeAction by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             IconButton(
                 interactionSource = favoriteInteraction,  
                 onClick = {  
+                    likeAction++
                     database.transaction {  
                         librarySong.let { librarySong ->  
                             val s: SongEntity  
@@ -222,6 +224,7 @@ fun YouTubeSongMenu(
                 CapsuleFavoriteIcon(
                     liked = librarySong?.song?.liked == true,
                     interactionSource = favoriteInteraction,
+                    userActionToken = likeAction,
                     tint = if (librarySong?.song?.liked == true) StandardChrome.favorite else LocalContentColor.current,
                 )  
             }  
@@ -244,10 +247,6 @@ fun YouTubeSongMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-        }
 
         item {
             // Row for "Play next", "Add to playlist", and "Share" buttons with grid-like background

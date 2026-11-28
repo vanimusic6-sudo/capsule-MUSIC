@@ -251,9 +251,11 @@ fun AlbumMenu(
                 val favoriteInteraction = remember {
                     androidx.compose.foundation.interaction.MutableInteractionSource()
                 }
+                var likeAction by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 IconButton(
                     interactionSource = favoriteInteraction,
                     onClick = {
+                        likeAction++
                         database.query {
                             update(album.album.toggleLike())
                         }
@@ -262,7 +264,8 @@ fun AlbumMenu(
                     com.nikhil.yt.ui.component.CapsuleFavoriteIcon(
                         liked = album.album.bookmarkedAt != null,
                         interactionSource = favoriteInteraction,
-                        tint = LocalContentColor.current,
+                        userActionToken = likeAction,
+                        tint = if (album.album.bookmarkedAt != null) StandardChrome.favorite else LocalContentColor.current,
                     )
                 }
             },

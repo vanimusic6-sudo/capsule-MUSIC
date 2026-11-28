@@ -330,9 +330,11 @@ fun SongMenu(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             trailingContent = {
                 val favoriteInteraction = remember { MutableInteractionSource() }
+                var likeAction by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 IconButton(
                     interactionSource = favoriteInteraction,
                     onClick = {
+                        likeAction++
                         if (independentSong) {
                             coroutineScope.launch {
                                 database.withTransaction {
@@ -359,6 +361,7 @@ fun SongMenu(
                     CapsuleFavoriteIcon(
                         liked = song.song.liked,
                         interactionSource = favoriteInteraction,
+                        userActionToken = likeAction,
                         tint = if (song.song.liked) StandardChrome.favorite else LocalContentColor.current,
                     )
                 }
@@ -366,7 +369,7 @@ fun SongMenu(
         )
     }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     val bottomSheetPageState = LocalBottomSheetPageState.current
 
@@ -526,20 +529,12 @@ fun SongMenu(
         ),
     ) {
         item {
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        item {
             MenuSurfaceSection() {
                 NewActionGrid(
                     actions = primaryActions,
                     modifier = Modifier,
                 )
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         item {
@@ -585,10 +580,6 @@ fun SongMenu(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         item {
@@ -706,10 +697,6 @@ if (playlistSong != null) {
         }
 
         item {
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        item {
             MenuSurfaceSection() {
                 Column {
                     if (!offlineSong) ListItem(
@@ -765,10 +752,6 @@ ListItem(
                     }
                 }
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         item {

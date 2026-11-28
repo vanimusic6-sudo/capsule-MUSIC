@@ -19,6 +19,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -168,6 +171,21 @@ fun CapsuleMiniPlayer(
 
     val mediaMetadata by
         playerConnection.mediaMetadata.collectAsState()
+
+    val miniVideoState by playerConnection.service.videoPlaybackState.collectAsState()
+    val miniVideoActive = miniVideoState.needsSurface && mediaMetadata != null &&
+        miniVideoState.mediaId == mediaMetadata?.id
+    val clipId = miniVideoState.videoId
+    val trackId = mediaMetadata?.id
+    var miniAmbient by remember(trackId) { mutableStateOf<Pair<String?, CapsuleVideoAmbientFrame>?>(null) }
+    val miniAmbientSink: (CapsuleVideoAmbientFrame) -> Unit = remember(trackId, clipId) {
+        { frame -> if (frame.mediaId == trackId) miniAmbient = clipId to frame }
+    }
+    val miniAmbientVisible = miniVideoActive && miniAmbient?.first == clipId && miniAmbient != null
+    val miniAmbientAlpha by animateFloatAsState(
+        targetValue = if (miniAmbientVisible) 1f else 0f,
+        animationSpec = tween(300), label = "miniVideoLight",
+    )
 
     val miniPlayerBackground by
         rememberEnumPreference(
@@ -615,6 +633,16 @@ fun CapsuleMiniPlayer(
                             miniPlayerShape,
                     ),
         ) {
+            val sample = miniAmbient?.second
+            if (sample != null && (miniAmbientVisible || miniAmbientAlpha > 0f)) {
+                CapsuleVideoAmbientBackdrop(
+                    bands = sample.bands, field = sample.field,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = miniAmbientAlpha },
+                    animated = visualsActive && allowVideoPreview && miniVideoActive,
+                )
+            }
+            CompositionLocalProvider(LocalContentColor provides
+                (if (miniAmbientVisible || miniAmbientAlpha > 0.5f) Color.White else LocalContentColor.current)) {
             Row(
                 verticalAlignment =
                     Alignment.CenterVertically,
@@ -643,6 +671,7 @@ fun CapsuleMiniPlayer(
                     standardStyle = standardStyle,
                     interactionEnabled = foregroundInteractive,
                     allowVideoPreview = allowVideoPreview && visualsActive,
+                    videoAmbientSink = miniAmbientSink,
                 )
 
                 Spacer(
@@ -680,6 +709,7 @@ fun CapsuleMiniPlayer(
                     standardStyle = standardStyle,
                     interactionEnabled = foregroundInteractive,
                 )
+            }
             }
         }
     }
@@ -840,6 +870,7 @@ private fun CapsuleMiniPlayButton(
     standardStyle: Boolean = false,
     interactionEnabled: Boolean = true,
     allowVideoPreview: Boolean = false,
+    videoAmbientSink: ((CapsuleVideoAmbientFrame) -> Unit)? = null,
 ) {
     val playLabel = stringResource(if (isPlaying) androidx.media3.ui.R.string.exo_controls_pause_description else R.string.play)
 
@@ -849,24 +880,22 @@ private fun CapsuleMiniPlayButton(
     val preview = (videoState.needsSurface || videoState.presentingVideo) &&
         mediaMetadata != null && videoState.mediaId == mediaMetadata.id
     val renderPreview = preview && allowVideoPreview
-    val previewShape = RoundedCornerShape(9.dp)
-    val artShape = if (preview) previewShape else CircleShape
+    val artShape = RoundedCornerShape(11.dp)
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier = if (preview) Modifier.size(width = 80.dp, height = 45.dp)
-            else Modifier.size(if (standardStyle) 46.dp else 50.dp).miniPlayerProgress(position, duration),
+        modifier = (if (preview) Modifier.size(width = 92.dp, height = 52.dp)
+            else Modifier.size(52.dp)).miniPlayerProgress(position, duration),
     ) {
         Box(
             contentAlignment =
                 Alignment.Center,
             modifier =
                 Modifier
-                    .then(if (preview) Modifier.fillMaxSize() else Modifier.size(if (standardStyle) 40.dp else 44.dp))
-                    .clip(artShape)
-                    .then(if (preview) Modifier.background(Color.Black) else Modifier.border(
-                        1.dp, CapsuleMiniOutline.copy(alpha = 0.3f), artShape,
-                    ))
+                    .fillMaxSize()
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .then(if (preview) Modifier.background(Color.Black) else Modifier)
                     .semantics { contentDescription = playLabel }
                     .clickable(
                         enabled = interactionEnabled,
@@ -891,11 +920,10 @@ private fun CapsuleMiniPlayButton(
                     },
         ) {
             if (renderPreview) {
-                // Existing decoder, existing signed stream, no ambient-frame
-                // sampling and no keep-screen-on request from the compact UI.
+                // Only the active mini output samples tiny video frames; no extra decoder.
                 CompositionLocalProvider(
-                    LocalCapsuleVideoAmbientEnabled provides false,
-                    LocalCapsuleVideoAmbientSink provides null,
+                    LocalCapsuleVideoAmbientEnabled provides (videoAmbientSink != null),
+                    LocalCapsuleVideoAmbientSink provides videoAmbientSink,
                     LocalCapsuleVideoOutputEnabled provides true,
                 ) {
                     CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), keepScreenAwake = false)
