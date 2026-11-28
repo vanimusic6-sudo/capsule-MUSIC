@@ -204,7 +204,19 @@ internal fun PlayerWindow(
                     ) {
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
-                        Box(Modifier.fillMaxSize().graphicsLayer().background(backgroundColor)) {
+                        Box(Modifier.fillMaxSize().graphicsLayer {
+                            val p = state.visualProgress
+                            val velocity = state.frameVelocityFraction
+                            // Stretch the moving material very slightly only while rising.
+                            // The outer aperture and closing spring remain untouched.
+                            val impulse = if (state.isExpandedOrExpanding && velocity.isFinite() && velocity > 0f)
+                                playerSilkPhase(velocity, 0f, 2.5f) *
+                                    playerSilkPhase(p, 0.025f, 0.18f) *
+                                    (1f - playerSilkPhase(p, 0.55f, 0.95f))
+                            else 0f
+                            scaleY = 1f + 0.025f * impulse
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                        }.background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
                             Box(Modifier.fillMaxSize(), content = content)
                         }
