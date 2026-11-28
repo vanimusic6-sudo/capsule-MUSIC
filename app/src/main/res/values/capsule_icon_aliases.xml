@@ -1,0 +1,31 @@
+<!-- Canonical Capsule icons. Existing resource names remain valid. Active-state and distinct semantic icons remain separate. Original canonical vectors retain their license notices. -->
+<resources>
+    <item type="drawable" name="bedtime">@drawable/capsule_soft_bedtime</item>
+    <item type="drawable" name="dark_mode">@drawable/capsule_soft_bedtime</item>
+    <item type="drawable" name="capsule_transport_sleep">@drawable/capsule_soft_bedtime</item>
+    <item type="drawable" name="shuffle">@drawable/capsule_transport_shuffle</item>
+    <item type="drawable" name="capsule_soft_shuffle">@drawable/capsule_transport_shuffle</item>
+    <item type="drawable" name="repeat">@drawable/capsule_transport_repeat</item>
+    <item type="drawable" name="repeat_one">@drawable/capsule_transport_repeat_one</item>
+    <item type="drawable" name="skip_next">@drawable/capsule_transport_next</item>
+    <item type="drawable" name="skip_previous">@drawable/capsule_transport_previous</item>
+    <item type="drawable" name="more_vert">@drawable/capsule_transport_more</item>
+    <item type="drawable" name="album">@drawable/capsule_soft_album</item>
+    <item type="drawable" name="artist">@drawable/capsule_soft_artist</item>
+    <item type="drawable" name="delete">@drawable/capsule_soft_delete</item>
+    <item type="drawable" name="download">@drawable/capsule_soft_download</item>
+    <item type="drawable" name="edit">@drawable/capsule_soft_edit</item>
+    <item type="drawable" name="info">@drawable/capsule_soft_info</item>
+    <item type="drawable" name="library_add">@drawable/capsule_soft_library_add</item>
+    <item type="drawable" name="library_add_check">@drawable/capsule_soft_library_add_check</item>
+    <item type="drawable" name="link">@drawable/capsule_soft_link</item>
+    <item type="drawable" name="music_note">@drawable/capsule_soft_music_note</item>
+    <item type="drawable" name="play">@drawable/capsule_soft_play</item>
+    <item type="drawable" name="playlist_add">@drawable/capsule_soft_playlist_add</item>
+    <item type="drawable" name="playlist_play">@drawable/capsule_soft_playlist_play</item>
+    <item type="drawable" name="queue_music">@drawable/capsule_soft_queue_music</item>
+    <item type="drawable" name="radio">@drawable/capsule_soft_radio</item>
+    <item type="drawable" name="select_all">@drawable/capsule_soft_select_all</item>
+    <item type="drawable" name="share">@drawable/capsule_soft_share</item>
+    <item type="drawable" name="sync">@drawable/capsule_soft_sync</item>
+</resources>
