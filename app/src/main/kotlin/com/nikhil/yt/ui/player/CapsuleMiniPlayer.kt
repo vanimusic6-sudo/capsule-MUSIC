@@ -844,14 +844,17 @@ private fun CapsuleMiniPlayButton(
     val playLabel = stringResource(if (isPlaying) androidx.media3.ui.R.string.exo_controls_pause_description else R.string.play)
 
     val videoState by playerConnection.service.videoPlaybackState.collectAsState()
-    val preview = allowVideoPreview && videoState.needsSurface &&
+    // Slot geometry belongs to the current video session, not the output lease.
+    // Retain it while the window travels; only the actual surface changes owner.
+    val preview = (videoState.needsSurface || videoState.presentingVideo) &&
         mediaMetadata != null && videoState.mediaId == mediaMetadata.id
-    val previewShape = RoundedCornerShape(9.dp)
+    val renderPreview = preview && allowVideoPreview
+    val previewShape = RoundedCornerShape(7.dp)
     val artShape = if (preview) previewShape else CircleShape
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier = if (preview) Modifier.size(width = 64.dp, height = 40.dp)
+        modifier = if (preview) Modifier.size(width = 64.dp, height = 36.dp)
             else Modifier.size(if (standardStyle) 46.dp else 50.dp).miniPlayerProgress(position, duration),
     ) {
         Box(
@@ -891,7 +894,7 @@ private fun CapsuleMiniPlayButton(
                         }
                     },
         ) {
-            if (preview) {
+            if (renderPreview) {
                 // Existing decoder, existing signed stream, no ambient-frame
                 // sampling and no keep-screen-on request from the compact UI.
                 CompositionLocalProvider(
@@ -901,7 +904,7 @@ private fun CapsuleMiniPlayButton(
                     CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), keepScreenAwake = false)
                 }
             }
-            if (!preview || !videoState.presentingVideo) {
+            if (!renderPreview || !videoState.firstFrameReady) {
                 AsyncImage(
                     model = mediaMetadata?.thumbnailUrl,
                     contentDescription = null,
