@@ -285,9 +285,12 @@ fun CapsuleMiniPlayer(
         }
 
     val animationSpec = MiniPlayerSwipeSpring
+    LaunchedEffect(swipeThumbnail, visualsActive) {
+        if (!swipeThumbnail || !visualsActive) offsetXAnimatable.snapTo(0f)
+    }
 
     val density = LocalDensity.current
-    val normalizedSwipeSensitivity = swipeSensitivity.coerceIn(0f, 1f)
+    val normalizedSwipeSensitivity = if (swipeSensitivity.isFinite()) swipeSensitivity.coerceIn(0f, 1f) else 0.73f
     val swipeDistanceThresholdPx =
         remember(density, normalizedSwipeSensitivity) {
             with(density) {
@@ -407,7 +410,6 @@ fun CapsuleMiniPlayer(
                             // Gesture accounting is pointer-local, never Compose
                             // state written on every frame of a track swipe.
                             var dragStartTime = 0L
-                            var totalDragDistance = 0f
                             var motionJob: Job? = null
 
                             detectHorizontalDragGestures(
@@ -421,8 +423,6 @@ fun CapsuleMiniPlayer(
                                     dragStartTime =
                                         SystemClock.uptimeMillis()
 
-                                    totalDragDistance =
-                                        0f
                                 },
                                 onDragCancel = {
                                     val settleFrom = dragTargetOffset
@@ -492,12 +492,12 @@ fun CapsuleMiniPlayer(
                                         allowRight ||
                                         canReturnToCenter
                                     ) {
-                                        totalDragDistance +=
-                                            kotlin.math.abs(
-                                                adjustedDragAmount,
-                                            )
-
-                                        dragTargetOffset += adjustedDragAmount
+                                        // Limit displacement to the visible card and prevent crossing
+                                        // a queue edge on a large return-to-centre pointer event.
+                                        val limit = size.width.toFloat() * 0.60f
+                                        val lower = if (canSkipNext) -limit else minOf(0f, dragTargetOffset)
+                                        val upper = if (canSkipPrevious) limit else maxOf(0f, dragTargetOffset)
+                                        dragTargetOffset = (dragTargetOffset + adjustedDragAmount).coerceIn(lower, upper)
                                         val nextOffset = dragTargetOffset
                                         motionJob?.cancel()
                                         motionJob =
@@ -513,8 +513,7 @@ fun CapsuleMiniPlayer(
 
                                     val velocity =
                                         if (dragDuration > 0L) {
-                                            totalDragDistance /
-                                                dragDuration
+                                            kotlin.math.abs(dragTargetOffset) / dragDuration
                                         } else {
                                             0f
                                         }
@@ -898,6 +897,7 @@ private fun CapsuleMiniPlayButton(
         targetValue = if (renderPreview) 1f else 0f,
         animationSpec = tween(if (visible) 220 else 0), label = "miniVideoReveal",
     )
+    val videoFullyRevealed by remember { derivedStateOf { videoOpacity.value >= 0.999f } }
     Box(
         contentAlignment =
             Alignment.Center,
@@ -938,7 +938,7 @@ private fun CapsuleMiniPlayButton(
         ) {
             // Artwork stays beneath the entering video, never above its TextureView.
             // The width morph also moves title/artist and actions in real layout.
-            if (!renderPreview || videoOpacity.value < 1f) {
+            if (!renderPreview || !videoFullyRevealed) {
                 AsyncImage(
                     model = mediaMetadata?.thumbnailUrl,
                     contentDescription = null,
