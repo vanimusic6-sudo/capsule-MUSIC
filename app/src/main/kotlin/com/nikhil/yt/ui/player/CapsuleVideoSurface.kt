@@ -52,9 +52,10 @@ internal enum class CapsuleVideoOutputPlacement { NONE, MINI, FULL }
 /** Exactly one output lease, including reversals, pressed prewarm and dismissal. */
 internal fun capsuleVideoOutputPlacement(
     visible: Boolean, collapsed: Boolean, expanding: Boolean, dismissed: Boolean,
+    progress: Float = 1f,
 ): CapsuleVideoOutputPlacement = when {
     !visible || dismissed -> CapsuleVideoOutputPlacement.NONE
-    collapsed && !expanding -> CapsuleVideoOutputPlacement.MINI
+    !expanding && (collapsed || (progress.isFinite() && progress <= 0.40f)) -> CapsuleVideoOutputPlacement.MINI
     else -> CapsuleVideoOutputPlacement.FULL
 }
 
@@ -175,8 +176,10 @@ private fun CapsuleVideoTextureOutput(
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { CapsuleFrameTextureView(it, retention).also { view -> texture = view } },
-        onReset = {},
-        update = {},
+        // Do not pool a TextureView across output leases: its native surface
+        // and capture registration must belong to this composition only.
+        onReset = null,
+        update = { view -> if (texture !== view) texture = view },
         onRelease = { retention.retainPausedFrame(); player.clearVideoTextureView(it) },
     )
     val view = texture
