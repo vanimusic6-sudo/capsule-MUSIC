@@ -14,6 +14,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CapsuleVideoSurfaceBindingTest {
+    @Test fun miniAndFullNeverOwnTheOutputAtTheSameTime() {
+        assertEquals(CapsuleVideoOutputPlacement.MINI, capsuleVideoOutputPlacement(true, true, false, false))
+        assertEquals(CapsuleVideoOutputPlacement.FULL, capsuleVideoOutputPlacement(true, true, true, false))
+        assertEquals(CapsuleVideoOutputPlacement.FULL, capsuleVideoOutputPlacement(true, false, false, false))
+        assertEquals(CapsuleVideoOutputPlacement.FULL, capsuleVideoOutputPlacement(true, false, true, false))
+        for (collapsed in listOf(false, true)) for (expanding in listOf(false, true)) {
+            assertEquals(CapsuleVideoOutputPlacement.NONE, capsuleVideoOutputPlacement(false, collapsed, expanding, false))
+            assertEquals(CapsuleVideoOutputPlacement.NONE, capsuleVideoOutputPlacement(true, collapsed, expanding, true))
+        }
+    }
+
     @Test fun coldSurfaceBindsOnceWhenReadyAndSleepsUntilARealReattachment() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()

@@ -210,9 +210,9 @@ internal fun capsuleInlineLyricsImmersivePanelStops(colors: List<Color>): List<C
  * completely covered by this opaque brush, wasting draw/GPU work.
  * Remember the brush across progress ticks and the page reveal.
  */
-/** A translucent photo-matched wash for the FULL text player, not its card. */
-internal fun capsuleFullscreenLyricsColourWash(colors: List<Color>): List<Color> =
-    capsuleInlineLyricsImmersiveStops(colors).map { it.copy(alpha = 0.13f) }
+/** Only an ink veil overlays the shared prepared bitmap in full Lyrics. */
+internal const val FULLSCREEN_LYRICS_VEIL_TOP = 0.12f
+internal const val FULLSCREEN_LYRICS_VEIL_BOTTOM = 0.28f
 
 @Composable
 internal fun CapsuleInlineLyricsBackdrop(
@@ -241,8 +241,8 @@ internal fun CapsuleInlineLyricsBackdrop(
         val panel = if (immersive && !fullscreenImmersion)
             Brush.verticalGradient(panelStops) else null
         val inkVeil = if (fullscreenImmersion) Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.12f),
-            1f to Color.Black.copy(alpha = 0.28f),
+            0f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_TOP),
+            1f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_BOTTOM),
         ) else null
         onDrawBehind {
             if (immersive && immersiveBitmap != null && fullscreenImmersion) {
@@ -274,12 +274,9 @@ internal fun CapsuleInlineLyricsBackdrop(
                         ),
                     )
                 }
-                // Compact cards still use their dense tonal paper. Fullscreen
-                // Lyrics must NEVER cover the artwork's colour field with that
-                // old 98.5–99% opaque slab. A faint wash and a soft dark veil
-                // keep the real gradient visible under white synced text.
+                // Only compact cards use dense tonal paper. The full page
+                // uses its unreflected matte and ink veil above.
                 panel?.let { drawRect(it) }
-                inkVeil?.let { drawRect(it) }
             } else {
                 drawRect(fallback)
                 inkVeil?.let { drawRect(it) }

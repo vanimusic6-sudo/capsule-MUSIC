@@ -139,7 +139,8 @@ internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: 
     val base = playerPresentationOpacity(progress)
     if (!velocityFraction.isFinite() || velocityFraction <= 0f) return base
     val opening = playerSilkPhase(progress, 0.07f, 0.72f)
-    val weight = playerSoftPhase(velocityFraction, 0f, 1.5f)
+    val t = (velocityFraction / 1.5f).coerceIn(0f, 1f)
+    val weight = t * t * (3f - 2f * t)
     return (base + (opening - base) * weight).coerceIn(0f, 1f)
 }
 

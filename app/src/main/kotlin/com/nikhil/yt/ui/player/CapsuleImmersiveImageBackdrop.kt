@@ -93,7 +93,10 @@ internal fun capsuleImmersiveKeepTrueDarkBackground(field: CapsuleColorField): C
         // the lower artwork, which the renderer reuses for the floor.
         // This alters colour extraction, never the existing warp/blur geometry.
         val fraction = y.toFloat() / (field.height - 1)
-        val fade = ((fraction - 0.33f) / 0.23f).coerceIn(0f, 1f)
+        // Preserve details through the middle of the visible crop. The old
+        // fade reached the black floor at 56% of the extraction grid and
+        // erased red details before the actual photo dissolve began.
+        val fade = ((fraction - 0.52f) / 0.25f).coerceIn(0f, 1f)
         val ease = fade * fade * (3f - 2f * fade)
         val remaining = 0.65f - 0.57f * ease
         androidx.compose.ui.graphics.lerp(canvas, original, remaining)

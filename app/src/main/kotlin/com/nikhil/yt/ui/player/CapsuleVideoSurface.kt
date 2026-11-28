@@ -47,6 +47,17 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import com.nikhil.yt.playback.MusicService
 import com.nikhil.yt.playback.video.CapsuleVideoFrameRetention
 
+internal enum class CapsuleVideoOutputPlacement { NONE, MINI, FULL }
+
+/** Exactly one output lease, including reversals, pressed prewarm and dismissal. */
+internal fun capsuleVideoOutputPlacement(
+    visible: Boolean, collapsed: Boolean, expanding: Boolean, dismissed: Boolean,
+): CapsuleVideoOutputPlacement = when {
+    !visible || dismissed -> CapsuleVideoOutputPlacement.NONE
+    collapsed && !expanding -> CapsuleVideoOutputPlacement.MINI
+    else -> CapsuleVideoOutputPlacement.FULL
+}
+
 /** Full and mini windows must not both attach to the same decoder. */
 internal val LocalCapsuleVideoOutputEnabled = staticCompositionLocalOf { true }
 

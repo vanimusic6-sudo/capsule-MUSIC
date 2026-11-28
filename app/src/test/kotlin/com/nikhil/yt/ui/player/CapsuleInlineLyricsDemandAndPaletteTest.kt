@@ -45,16 +45,9 @@ class CapsuleInlineLyricsDemandAndPaletteTest {
     }
 
     @Test fun expandedImmersionLyricsNeverHideThePhotoUnderOpaquePaper() {
-        val colours = listOf(
-            Color(0xFFA64A20), Color(0xFF3B244D), Color(0xFF501A46),
-        )
-        val wash = capsuleFullscreenLyricsColourWash(colours)
-        assertEquals(3, wash.size)
-        assertTrue("Fullscreen text must keep the prepared image visible",
-            wash.all { it.alpha in 0.09f..0.16f })
-        assertTrue("Orange and violet must remain spatially distinct",
-            wash.first().red > wash.first().blue &&
-            wash.last().blue > wash.last().green)
+        assertTrue("Top of the shared matte stays visible", FULLSCREEN_LYRICS_VEIL_TOP in 0f..0.15f)
+        assertTrue("Text contrast must not turn the floor into opaque paper",
+            FULLSCREEN_LYRICS_VEIL_BOTTOM in FULLSCREEN_LYRICS_VEIL_TOP..0.30f)
     }
 
     @Test fun compactAndFullScreenStopsStayConsistentAndHued() {
