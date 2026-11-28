@@ -347,7 +347,7 @@ fun PlayerMenu(
         item(key = "quick-actions", contentType = "menu-section") {
             // One measured root per LazyColumn item: no phantom gaps or
             // independently measured spacer nodes during fast flings.
-            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             // Quick actions are the FIRST lazy item after volume, so scrolls
             // begin under the slider instead of after Capsule Together.
             // Priority actions: exactly two small, outlined playlist / copy tiles.

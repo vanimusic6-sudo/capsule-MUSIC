@@ -4594,14 +4594,14 @@ class MusicService :
         scrobbleCoordinator.onSongStop()
     }
 
-    if (!suppressAutoPlayback &&
+    if (!suppressAutoPlayback && !videoAudioOwned &&
         playbackState == Player.STATE_ENDED &&
         dataStore.get(AutoLoadMoreKey, true) &&
         player.repeatMode == REPEAT_MODE_OFF &&
         player.currentMediaItem != null
     ) {
         scope.launch(SilentHandler) {
-            if (suppressAutoPlayback || player.playbackState == STATE_IDLE || player.mediaItemCount == 0) return@launch
+            if (suppressAutoPlayback || videoAudioOwned || player.playbackState != STATE_ENDED || player.mediaItemCount == 0) return@launch
             val lastMediaMetadata = player.currentMetadata
             val existingAutomix = automixItems.value
             if (existingAutomix.isNotEmpty()) {
@@ -5791,6 +5791,15 @@ class MusicService :
                     current.mode == CapsulePlaybackMode.AUDIO
                 ) return
                 lastVideoExitElapsedMs = android.os.SystemClock.elapsedRealtime()
+                val video = videoRenderPlayer
+                val currentId = player.currentMediaItem?.mediaId
+                if (currentId != null && current.presentingVideo && current.mediaId == currentId &&
+                    video?.currentMediaItem?.mediaId == currentId &&
+                    capsuleVideoSeekCompletes(video.currentPosition, player.duration)
+                ) {
+                    finishCapsuleVideoTrack(currentId)
+                    return
+                }
                 videoPauseCollapseJob?.cancel()
                 videoPauseCollapseJob = null
                 videoPlaybackState.value =

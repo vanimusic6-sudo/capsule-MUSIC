@@ -448,7 +448,7 @@ fun NewActionGrid(
         shareLabel = androidx.compose.ui.res.stringResource(com.nikhil.yt.R.string.share),
     ) else actions
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().padding(bottom = if (compact && laidOutActions.isNotEmpty()) CapsuleMenuRowPadding else 0.dp),
         verticalArrangement = Arrangement.spacedBy(CapsuleMenuTileGap),
     ) {
         if (compact) {

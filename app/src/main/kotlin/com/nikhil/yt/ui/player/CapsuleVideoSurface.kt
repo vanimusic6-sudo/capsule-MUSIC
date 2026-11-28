@@ -64,7 +64,7 @@ internal val LocalCapsuleVideoOutputEnabled = staticCompositionLocalOf { true }
 
 /** The decoder may redraw a frame while paused after a new surface. Keep the user's still above it. */
 @Composable
-internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true) {
+internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, contentScale: ContentScale = ContentScale.Fit) {
     // Cold first VIDEO request: the companion does not exist when the surface
     // composable first enters composition. Subscribe BEFORE the early return,
     // otherwise creation of the companion does not cause this view to recompose.
@@ -96,7 +96,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
         frame?.let { Size(it.bitmap.width.toFloat(), it.bitmap.height.toFloat()) },
     )
     Box(modifier.clipToBounds().background(Color.Black)) {
-      CapsuleVideoViewport(viewportSize) {
+      CapsuleVideoViewport(viewportSize, contentScale = contentScale) {
         if (active && LocalCapsuleVideoOutputEnabled.current) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {
@@ -112,7 +112,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
                 bitmap = remember(frame.bitmap) { frame.bitmap.asImageBitmap() },
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
+                contentScale = contentScale,
             )
         }
       }
@@ -132,10 +132,10 @@ internal fun rememberCapsuleVideoViewportSize(
 }
 
 @Composable
-internal fun CapsuleVideoViewport(sourceSize: Size?, content: @Composable () -> Unit) {
-    // Live output and still share one fitted, centred viewport. Neither crops
-    // encoded black borders nor changes scale independently on pause.
-    Box(Modifier.fillMaxSize().resizeWithContentScale(ContentScale.Fit, sourceSize)) { content() }
+internal fun CapsuleVideoViewport(sourceSize: Size?, contentScale: ContentScale = ContentScale.Fit, content: @Composable () -> Unit) {
+    // Full player preserves the entire frame; mini uses a centered crop.
+    // Both live and retained frames use the same scaled viewport.
+    Box(Modifier.fillMaxSize().resizeWithContentScale(contentScale, sourceSize)) { content() }
 }
 
 @Composable

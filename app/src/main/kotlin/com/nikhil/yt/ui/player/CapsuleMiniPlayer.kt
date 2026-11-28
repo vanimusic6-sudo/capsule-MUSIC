@@ -103,7 +103,12 @@ import com.nikhil.yt.constants.ReleaseAppearanceDefaults
 import com.nikhil.yt.constants.SwipeSensitivityKey
 import com.nikhil.yt.constants.SwipeThumbnailKey
 import com.nikhil.yt.models.MediaMetadata
-import com.nikhil.yt.models.artistCreditLine
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.onSizeChanged
 import com.nikhil.yt.together.TogetherRole
 import com.nikhil.yt.together.TogetherSessionState
 import com.nikhil.yt.ui.screens.settings.DiscordPresenceManager
@@ -955,7 +960,7 @@ private fun CapsuleMiniPlayButton(
                 ) {
                     CapsuleVideoSurface(playerConnection.service,
                         Modifier.fillMaxSize().graphicsLayer { alpha = videoOpacity.value },
-                        keepScreenAwake = false)
+                        keepScreenAwake = false, contentScale = ContentScale.Crop)
                 }
             }
 
@@ -1048,6 +1053,10 @@ internal fun CapsuleMiniSongMetadata(
         verticalArrangement = Arrangement.Center,
     ) {
         mediaMetadata?.let { metadata ->
+            var titleViewport by remember { mutableStateOf(0) }
+            var titleWidth by remember(metadata.id, metadata.title) { mutableStateOf(0) }
+            val titleOverflows = titleViewport > 0 && titleWidth > titleViewport + 2
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             Text(
                 text =
                     metadata.title,
@@ -1061,7 +1070,28 @@ internal fun CapsuleMiniSongMetadata(
                 maxLines = 1,
                 overflow =
                     TextOverflow.Clip,
-                modifier = Modifier.fillMaxWidth().then(
+                onTextLayout = { titleWidth = it.size.width },
+                modifier = Modifier.fillMaxWidth()
+                    .onSizeChanged { titleViewport = it.width }
+                    .graphicsLayer {
+                        compositingStrategy = if (titleOverflows) CompositingStrategy.Offscreen
+                            else CompositingStrategy.Auto
+                    }
+                    .drawWithCache {
+                        val fadeWidth = 22.dp.toPx().coerceAtMost(size.width * 0.29f)
+                        val start = if (rtl) 0f else size.width - fadeWidth
+                        val inkFade = Brush.horizontalGradient(
+                            0f to (if (rtl) Color.Transparent else Color.White),
+                            1f to (if (rtl) Color.White else Color.Transparent),
+                            startX = start, endX = start + fadeWidth,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            if (titleOverflows && fadeWidth > 0f)
+                                drawRect(inkFade, Offset(start, 0f), Size(fadeWidth, size.height),
+                                    blendMode = BlendMode.DstIn)
+                        }
+                    }.then(
                     if (visible) Modifier.basicMarquee(
                         iterations = 1,
                         initialDelayMillis = 3000,
@@ -1092,7 +1122,7 @@ internal fun CapsuleMiniSongMetadata(
                 }
 
                 Text(
-                    text = metadata.artists.artistCreditLine(),
+                    text = metadata.artists.map { it.name }.filter { it.isNotBlank() }.joinToString(" • "),
                     color =
                         LocalContentColor.current.copy(
                             alpha = 0.7f,

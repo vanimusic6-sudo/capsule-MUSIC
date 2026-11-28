@@ -905,6 +905,28 @@ class CapsuleVideoSessionTest {
         f.session.stop()
     }
 
+    @Test fun silentAudioEofCannotStopLongerVideoOrAdvanceQueue() = runTest {
+        val f = Fixture(this)
+        f.music.duration = 15_000L
+        f.clip.duration = 40_000L
+        f.start(); f.clip.ready(); f.clip.frame()
+        advanceTimeBy(261); runCurrent()
+        f.clip.position = 15_500L
+        f.music.position = 15_000L
+        f.music.intent = false
+        f.music.listeners.toList().forEach {
+            it.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        }
+        f.music.event()
+        assertEquals(15_500L, f.clip.position)
+        assertTrue(f.clip.intent)
+        assertTrue(f.music.intent)
+        assertEquals(5_000L, f.music.position)
+        assertTrue(f.endings.isEmpty())
+        assertTrue(f.failures.isEmpty())
+        f.session.stop()
+    }
+
     @Test fun switchingBackToShorterAudioClampsWithoutJumpingToAnotherTrack() = runTest {
         val f = Fixture(this); f.start(); f.clip.ready(); f.clip.frame()
         advanceTimeBy(261); runCurrent()

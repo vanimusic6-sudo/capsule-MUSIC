@@ -367,6 +367,8 @@ internal class CapsuleVideoSession(
     private var watchdog: Job? = null
     private var starting = false
     private var synchronizingSeek = false
+    private var previousPauseAtEnd: Boolean? = null
+    private var shadowBoundarySeek: Long? = null
     private var deferredVideoSeekMs: Long? = null
     private var startedAtMs = 0L
     private var readyReported = false
@@ -401,9 +403,19 @@ internal class CapsuleVideoSession(
     val awaitingPresentation get() = id != null && !committed
 
     private val audioListener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                ownsSound && audio.currentMediaItem?.mediaId == id && id != null) {
+                rewindSilentAudioBoundary()
+            }
+        }
         override fun onEvents(player: Player, events: Player.Events) {
             if (id == null) return
             if (audio.currentMediaItem?.mediaId != id) { stop(); return }
+            if (ownsSound && audio.playWhenReady && audio.playbackState == Player.STATE_ENDED && !synchronizingSeek) {
+                rewindSilentAudioBoundary()
+                return
+            }
             video.playWhenReady = audio.playWhenReady && (rendering || committed)
             video.playbackParameters = audio.playbackParameters
             evaluate()
@@ -413,7 +425,9 @@ internal class CapsuleVideoSession(
         ) {
             if (id == null || audio.currentMediaItem?.mediaId != id) return
             if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-                if (synchronizingSeek) return
+                val internalBoundary = shadowBoundarySeek
+                shadowBoundarySeek = null
+                if (synchronizingSeek || (internalBoundary != null && newPosition.positionMs == internalBoundary)) return
                 if (capsuleVideoSeekCompletes(audio.currentPosition, video.duration)) {
                     finishClip()
                     return
@@ -509,6 +523,38 @@ internal class CapsuleVideoSession(
      * shadow clock after acquiring VIDEO sound. Otherwise MUSIC would advance
      * the queue early while the newly restarted VIDEO is still playing.
      */
+    // Media3's per-item end barrier preserves the canonical queue and user
+    // repeat/shuffle. It is leased only while VIDEO owns sound.
+    private fun acquireShadowEndGuard() {
+        val exo = audio as? ExoPlayer ?: return
+        if (previousPauseAtEnd == null) {
+            previousPauseAtEnd = exo.getPauseAtEndOfMediaItems()
+            exo.setPauseAtEndOfMediaItems(true)
+        }
+    }
+
+    private fun releaseShadowEndGuard() {
+        val previous = previousPauseAtEnd
+        previousPauseAtEnd = null
+        shadowBoundarySeek = null
+        if (previous != null) (audio as? ExoPlayer)?.setPauseAtEndOfMediaItems(previous)
+    }
+
+    private fun rewindSilentAudioBoundary() {
+        if (!ownsSound || synchronizingSeek || id == null || audio.currentMediaItem?.mediaId != id) return
+        // The audio clock is silent. Keep it inside its cached tail, not at EOF,
+        // and never send this internal seek back to the visible clip.
+        val target = ((capsuleKnownDuration(audio.duration) ?: audio.currentPosition) - 10_000L).coerceAtLeast(0L)
+        shadowBoundarySeek = target
+        synchronizingSeek = true
+        try {
+            audio.seekTo(target)
+            audio.playWhenReady = true
+        } finally {
+            synchronizingSeek = false
+        }
+    }
+
     private fun alignSilentAudioAfterClipRestart() {
         val clipDuration = capsuleKnownDuration(video.duration) ?: return
         if (audio.currentPosition < clipDuration) return
@@ -557,7 +603,10 @@ internal class CapsuleVideoSession(
         video.seekTo(target)
         synchronizingSeek = true
         try {
-            audio.seekTo(capsuleClampDecoderSeek(target, audio.duration))
+            val shadowTarget = if (capsuleVideoSeekCompletes(target, audio.duration))
+                ((capsuleKnownDuration(audio.duration) ?: target) - 10_000L).coerceAtLeast(0L)
+                else capsuleClampDecoderSeek(target, audio.duration)
+            audio.seekTo(shadowTarget)
         } finally {
             synchronizingSeek = false
         }
@@ -680,6 +729,7 @@ internal class CapsuleVideoSession(
             soundGain = 1f
             if (!ownsSound) {
                 ownsSound = true
+                acquireShadowEndGuard()
                 onSoundOwned(true)
                 alignSilentAudioAfterClipRestart()
             }
@@ -696,6 +746,7 @@ internal class CapsuleVideoSession(
                 onFrameUnavailable(current)
             }
             ownsSound = true
+            acquireShadowEndGuard()
             audible = false
             video.volume = 0f
             onSoundOwned(true)
@@ -748,6 +799,7 @@ internal class CapsuleVideoSession(
                 id?.let(onFrameUnavailable)
             }
             ownsSound = false
+            releaseShadowEndGuard()
             onSoundOwned(false)
         }
     }
@@ -989,6 +1041,8 @@ internal class CapsuleVideoSession(
     fun parkForScreenOff() {
         val current = id ?: return
         if (foreground || !committed || audio.currentMediaItem?.mediaId != current) return
+        // Beyond MUSIC EOF there is no corresponding audio to hand back to.
+        if (capsuleVideoSeekCompletes(video.currentPosition, audio.duration)) return
         video.playWhenReady = false
         returnSound()
         committed = false
