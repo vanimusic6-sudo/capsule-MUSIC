@@ -302,14 +302,19 @@ fun PlayerMenu(
                 val song by songFlow.collectAsState(initial = null)
                 val liked = song?.song?.liked == true
                 val interaction = remember { MutableInteractionSource() }
+                var likeAction by remember { mutableIntStateOf(0) }
                 IconButton(
                     interactionSource = interaction,
-                    onClick = { playerConnection.service.toggleLike("player_more", mediaMetadata) },
+                    onClick = {
+                        likeAction++
+                        playerConnection.service.toggleLike("player_more", mediaMetadata)
+                    },
                 ) {
                     CapsuleFavoriteIcon(
                         liked = liked,
                         tint = if (liked) StandardChrome.favorite else LocalContentColor.current,
                         interactionSource = interaction,
+                        userActionToken = likeAction,
                     )
                 }
             }
@@ -320,13 +325,15 @@ fun PlayerMenu(
         Spacer(modifier = Modifier.height(8.dp))
 
         PlayerVolumeCard(playerConnection = playerConnection)
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(4.dp))
     }
 
     LazyColumn(
         flingBehavior = rememberCapsuleFlingBehavior(),
         overscrollEffect = null,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        // List tiles already have 4dp on each side. Do not add a second
+        // 8dp gap between their section containers.
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
@@ -340,7 +347,7 @@ fun PlayerMenu(
         item(key = "quick-actions", contentType = "menu-section") {
             // One measured root per LazyColumn item: no phantom gaps or
             // independently measured spacer nodes during fast flings.
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             // Quick actions are the FIRST lazy item after volume, so scrolls
             // begin under the slider instead of after Capsule Together.
             // Priority actions: exactly two small, outlined playlist / copy tiles.

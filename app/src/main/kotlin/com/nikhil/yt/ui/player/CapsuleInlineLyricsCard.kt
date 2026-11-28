@@ -235,23 +235,27 @@ internal fun CapsuleInlineLyricsBackdrop(
         if (immersive && !fullscreenImmersion)
             capsuleInlineLyricsImmersivePanelStops(colors) else emptyList()
     }
-    val fullscreenStops = remember(colors, fullscreenImmersion) {
-        if (fullscreenImmersion) capsuleFullscreenLyricsColourWash(colors) else emptyList()
-    }
     Box(modifier.drawWithCache {
         val fallback = if (immersive) Brush.horizontalGradient(stops)
             else Brush.verticalGradient(capsuleInlineLyricsStops(colors))
         val panel = if (immersive && !fullscreenImmersion)
             Brush.verticalGradient(panelStops) else null
-        val photoWash = if (fullscreenImmersion)
-            Brush.horizontalGradient(fullscreenStops) else null
         val inkVeil = if (fullscreenImmersion) Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.12f),
             1f to Color.Black.copy(alpha = 0.28f),
         ) else null
         onDrawBehind {
-            if (immersive && immersiveBitmap != null) {
-                // Expanded lyrics reveal the same lower photo crop as the
+            if (immersive && immersiveBitmap != null && fullscreenImmersion) {
+                // Fullscreen text uses the entire prepared Immersion matte,
+                // without the sharp artwork and without reflecting its floor.
+                drawImage(
+                    image = immersiveBitmap,
+                    dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
+                        size.height.roundToInt().coerceAtLeast(1)),
+                )
+                inkVeil?.let { drawRect(it) }
+            } else if (immersive && immersiveBitmap != null) {
+                // Inline lyrics reveal the same lower photo crop as the
                 // compact panel. Its prepared blur is reused: no extra decode.
                 val slice = (immersiveBitmap.height * 0.52f).roundToInt()
                     .coerceIn(1, immersiveBitmap.height)
@@ -275,7 +279,6 @@ internal fun CapsuleInlineLyricsBackdrop(
                 // old 98.5–99% opaque slab. A faint wash and a soft dark veil
                 // keep the real gradient visible under white synced text.
                 panel?.let { drawRect(it) }
-                photoWash?.let { drawRect(it) }
                 inkVeil?.let { drawRect(it) }
             } else {
                 drawRect(fallback)

@@ -170,7 +170,7 @@ internal fun PlayerWindow(
                         // hit targets. Disable its pointer tree at compact rest.
                         .graphicsLayer {
                             val p = state.visualProgress
-                            val opacity = playerPresentationOpacity(p)
+                            val opacity = playerTravelPresentationOpacity(p, state.frameVelocityFraction)
                             alpha = opacity
                             when {
                                 opacity <= 0f -> {

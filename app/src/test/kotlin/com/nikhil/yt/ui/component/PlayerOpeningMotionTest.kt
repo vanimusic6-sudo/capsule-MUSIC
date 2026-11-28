@@ -694,6 +694,17 @@ class PlayerOpeningMotionTest {
         compose.runOnIdle {assertTrue(state.isCollapsed);assertFalse(state.isAnimationRunning)}
     }
 
+    @Test fun softerOpeningRetainsExactlyTheClosingEnvelopeAndEndpoints() {
+        for (step in 0..100) {
+            val p = step / 100f
+            assertEquals(playerPresentationOpacity(p), playerTravelPresentationOpacity(p, -4f), 0f)
+            assertEquals(playerPresentationOpacity(p), playerTravelPresentationOpacity(p, 0f), 0f)
+            assertTrue(playerTravelPresentationOpacity(p, 4f) in 0f..playerPresentationOpacity(p))
+        }
+        assertTrue(playerTravelPresentationOpacity(0.35f, 4f) < playerPresentationOpacity(0.35f))
+        assertEquals(1f, playerTravelPresentationOpacity(0.74f, 4f), 0f)
+    }
+
     @Test fun openingAndClosingUseTheSameMovingFrameWithoutAVisualTeleport() {
         mount()
         compose.runOnIdle { state.expandSoft() }

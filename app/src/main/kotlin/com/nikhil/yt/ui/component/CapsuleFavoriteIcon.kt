@@ -52,6 +52,9 @@ internal fun CapsuleFavoriteIcon(
 
     val fill = remember { Animatable(if (liked) 1f else 0f) }
     var userInteractionPending by remember { mutableStateOf(false) }
+    // An explicit click and a pointer press have independent lifetimes.
+    // Releasing a pointer must not disarm a slower database update.
+    var consumedActionToken by remember { mutableStateOf(userActionToken) }
 
     LaunchedEffect(pressed) {
         if (pressed) {
@@ -73,17 +76,17 @@ internal fun CapsuleFavoriteIcon(
      */
     LaunchedEffect(userActionToken) {
         if (userActionToken == 0) return@LaunchedEffect
-        userInteractionPending = true
         delay(2_500)
-        userInteractionPending = false
+        consumedActionToken = userActionToken
     }
 
     LaunchedEffect(liked) {
         val target = if (liked) 1f else 0f
         if (fill.value == target) return@LaunchedEffect
 
-        if (userInteractionPending) {
+        if (userInteractionPending || userActionToken != consumedActionToken) {
             userInteractionPending = false
+            consumedActionToken = userActionToken
             fill.animateTo(target, tween(260, easing = CapsuleStandardEasing))
         } else {
             fill.snapTo(target)

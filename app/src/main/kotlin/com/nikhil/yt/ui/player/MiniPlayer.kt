@@ -23,6 +23,7 @@ fun MiniPlayer(
     foregroundInteractive: Boolean = true,
     glassBackdrop: Backdrop? = null,
     keepWarm: Boolean = false,
+    allowVideoPreview: Boolean = false,
 ) {
     CapsuleMiniPlayer(
         position = position,
@@ -35,5 +36,6 @@ fun MiniPlayer(
         foregroundInteractive = foregroundInteractive,
         glassBackdrop = glassBackdrop,
         keepWarm = keepWarm,
+        allowVideoPreview = allowVideoPreview,
     )
 }

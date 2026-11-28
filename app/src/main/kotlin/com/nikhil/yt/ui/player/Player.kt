@@ -623,6 +623,7 @@ fun BottomSheetPlayer(
                 // PlayerWindow fades the entire Mini once, including its background.
                 foregroundAlpha = { 1f },
                 foregroundInteractive = state.compactForegroundAcceptsInput,
+                allowVideoPreview = onScreen && state.isCollapsed && !state.isExpandedOrExpanding,
             )
         },
         backgroundContent = {
@@ -695,6 +696,8 @@ fun BottomSheetPlayer(
                     CompositionLocalProvider(
                         LocalCapsuleVideoAmbientEnabled provides videoAmbientCaptureActive,
                         LocalCapsuleVideoAmbientSink provides videoAmbientSink,
+                        LocalCapsuleVideoOutputEnabled provides (onScreen &&
+                            (!state.isCollapsed || state.isExpandedOrExpanding)),
                     ) {
                     CapsulePlayerLyricsHost(
                     design = effectivePlayerDesign,

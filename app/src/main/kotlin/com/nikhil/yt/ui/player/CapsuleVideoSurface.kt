@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,9 +47,12 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import com.nikhil.yt.playback.MusicService
 import com.nikhil.yt.playback.video.CapsuleVideoFrameRetention
 
+/** Full and mini windows must not both attach to the same decoder. */
+internal val LocalCapsuleVideoOutputEnabled = staticCompositionLocalOf { true }
+
 /** The decoder may redraw a frame while paused after a new surface. Keep the user's still above it. */
 @Composable
-internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true) {
+internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true) {
     // Cold first VIDEO request: the companion does not exist when the surface
     // composable first enters composition. Subscribe BEFORE the early return,
     // otherwise creation of the companion does not cause this view to recompose.
@@ -81,12 +85,13 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     )
     Box(modifier.clipToBounds().background(Color.Black)) {
       CapsuleVideoViewport(viewportSize) {
-        if (active) {
+        if (active && LocalCapsuleVideoOutputEnabled.current) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {
                 CapsuleVideoTextureOutput(
                     service, player, retention, presentation.coverSurface, state.firstFrameReady,
                     ambientEnabled = ambientEnabled, audioMediaId = state.mediaId, ambientSink = ambientSink,
+                    keepScreenAwake = keepScreenAwake,
                 )
             }
         }
@@ -131,6 +136,7 @@ private fun CapsuleVideoTextureOutput(
     ambientEnabled: Boolean,
     audioMediaId: String?,
     ambientSink: ((CapsuleVideoAmbientFrame) -> Unit)?,
+    keepScreenAwake: Boolean,
 ) {
     val owner = remember(service, player) { Any() }
     var texture by remember { mutableStateOf<CapsuleFrameTextureView?>(null) }
@@ -142,18 +148,18 @@ private fun CapsuleVideoTextureOutput(
     // SurfaceTexture. Previously this was called at composition time, before
     // AndroidView existed, so a cold decoder could be marked rendering-ready
     // without any actual output target.
-    DisposableEffect(host, player) {
+    DisposableEffect(host, player, keepScreenAwake) {
         val wasKeepingScreenOn = host.keepScreenOn
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                host.keepScreenOn = player.playWhenReady && player.currentMediaItem != null
+                if (keepScreenAwake) host.keepScreenOn = player.playWhenReady && player.currentMediaItem != null
                 videoActuallyPlaying = player.isPlaying
             }
         }
         player.addListener(listener)
         videoActuallyPlaying = player.isPlaying
-        host.keepScreenOn = player.playWhenReady && player.currentMediaItem != null
-        onDispose { player.removeListener(listener); host.keepScreenOn = wasKeepingScreenOn }
+        if (keepScreenAwake) host.keepScreenOn = player.playWhenReady && player.currentMediaItem != null
+        onDispose { player.removeListener(listener); if (keepScreenAwake) host.keepScreenOn = wasKeepingScreenOn }
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),

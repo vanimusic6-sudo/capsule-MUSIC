@@ -157,6 +157,7 @@ fun CapsuleMiniPlayer(
     foregroundInteractive: Boolean = true,
     glassBackdrop: Backdrop? = null,
     keepWarm: Boolean = false,
+    allowVideoPreview: Boolean = false,
 ) {
     val playerConnection =
         LocalPlayerConnection.current ?: return
@@ -641,6 +642,7 @@ fun CapsuleMiniPlayer(
                         playerConnection,
                     standardStyle = standardStyle,
                     interactionEnabled = foregroundInteractive,
+                    allowVideoPreview = allowVideoPreview && visualsActive,
                 )
 
                 Spacer(
@@ -837,30 +839,34 @@ private fun CapsuleMiniPlayButton(
         com.nikhil.yt.playback.PlayerConnection,
     standardStyle: Boolean = false,
     interactionEnabled: Boolean = true,
+    allowVideoPreview: Boolean = false,
 ) {
     val playLabel = stringResource(if (isPlaying) androidx.media3.ui.R.string.exo_controls_pause_description else R.string.play)
 
+    val videoState by playerConnection.service.videoPlaybackState.collectAsState()
+    val preview = allowVideoPreview && videoState.needsSurface &&
+        mediaMetadata != null && videoState.mediaId == mediaMetadata.id
+    val previewShape = RoundedCornerShape(9.dp)
+    val artShape = if (preview) previewShape else CircleShape
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier =
-            Modifier
-                .size(if (standardStyle) 46.dp else 50.dp)
-                .miniPlayerProgress(position, duration),
+        modifier = if (preview) Modifier.size(width = 64.dp, height = 40.dp)
+            else Modifier.size(if (standardStyle) 46.dp else 50.dp).miniPlayerProgress(position, duration),
     ) {
         Box(
             contentAlignment =
                 Alignment.Center,
             modifier =
                 Modifier
-                    .size(if (standardStyle) 40.dp else 44.dp)
-                    .clip(CircleShape)
+                    .then(if (preview) Modifier.fillMaxSize() else Modifier.size(if (standardStyle) 40.dp else 44.dp))
+                    .clip(artShape)
                     .border(
                         1.dp,
                         CapsuleMiniOutline.copy(
                             alpha = 0.3f,
                         ),
-                        CircleShape,
+                        artShape,
                     )
                     .semantics { contentDescription = playLabel }
                     .clickable(
@@ -885,19 +891,29 @@ private fun CapsuleMiniPlayButton(
                         }
                     },
         ) {
-            AsyncImage(
-                model =
-                    mediaMetadata
-                        ?.thumbnailUrl,
-                contentDescription =
-                    null,
-                contentScale =
-                    ContentScale.Crop,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-            )
+            if (preview) {
+                // Existing decoder, existing signed stream, no ambient-frame
+                // sampling and no keep-screen-on request from the compact UI.
+                CompositionLocalProvider(
+                    LocalCapsuleVideoAmbientEnabled provides false,
+                    LocalCapsuleVideoAmbientSink provides null,
+                ) {
+                    CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), keepScreenAwake = false)
+                }
+            }
+            if (!preview || !videoState.presentingVideo) {
+                AsyncImage(
+                    model = mediaMetadata?.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(artShape),
+                )
+            }
+            if (preview && duration > 0L) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(
+                    (position.toDouble() / duration).toFloat().coerceIn(0f, 1f)
+                ).height(2.dp).background(Color.White.copy(alpha = 0.8f)))
+            }
 
             if (
                 !isPlaying ||
@@ -909,7 +925,7 @@ private fun CapsuleMiniPlayButton(
                         .fillMaxSize()
                         .background(
                             Color.Black.copy(alpha = 0.4f),
-                            CircleShape,
+                            artShape,
                         ),
                 )
 

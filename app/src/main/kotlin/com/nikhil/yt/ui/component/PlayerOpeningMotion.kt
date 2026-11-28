@@ -132,6 +132,17 @@ internal fun playerMiniDrawAlpha(progress: Float): Float =
 internal fun playerPresentationOpacity(progress: Float): Float =
     playerSilkPhase(progress, 0.07f, 0.59f)
 
+/** Opening only: broaden the optical reveal without altering the closing
+ * envelope or physical spring. Velocity fades this adjustment to zero at a
+ * reversal, so a quick back gesture cannot jump between two opacity curves. */
+internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: Float): Float {
+    val base = playerPresentationOpacity(progress)
+    if (!velocityFraction.isFinite() || velocityFraction <= 0f) return base
+    val opening = playerSilkPhase(progress, 0.07f, 0.72f)
+    val weight = playerSoftPhase(velocityFraction, 0f, 1.5f)
+    return (base + (opening - base) * weight).coerceIn(0f, 1f)
+}
+
 /**
  * A small landing accent driven by actual closing velocity. It is zero at
  * both ends, continuous through a reversal, and never changes the sheet anchor.
