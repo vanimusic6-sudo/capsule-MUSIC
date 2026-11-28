@@ -393,12 +393,14 @@ object YouTubeVideoResolver {
                 try {
                     callRemoteExtractor(videoId, quality, muxedOnly, failedBackend, refresh, generation)
                 } catch (failure: VideoBackendException) {
-                    // Respect rate limits, confirmed bot challenges and unavailable content.
-                    // The reserve is not an authorization or age-restriction bypass.
+                    // A legacy parser's route-local BOT_BLOCKED is not a global rate limit.
+                    // Permit the existing bounded WEB reserve once, subject to its own
+                    // guard; never retry a blocked WEB route or unavailable content.
                     if (muxedOnly || failedBackend == CapsuleWebVideoResolver.BACKEND ||
                         CapsuleVideoRequestGuard.isBlocked() ||
                         failure.failure !in setOf(CapsuleVideoFailure.EXTRACTOR, CapsuleVideoFailure.NETWORK,
-                            CapsuleVideoFailure.REMOTE_PROCESS_DIED, CapsuleVideoFailure.UNKNOWN)
+                            CapsuleVideoFailure.REMOTE_PROCESS_DIED, CapsuleVideoFailure.UNKNOWN,
+                            CapsuleVideoFailure.BOT_BLOCKED)
                     ) throw failure
                     Timber.tag(TAG).i("VIDEO parser-reserve clip=%s kind=%s", videoId, failure.failure)
                     webReserve()
