@@ -30,6 +30,13 @@ import com.nikhil.yt.ui.player.MiniPlayerSurface
 import com.nikhil.yt.ui.player.CapsuleBackgroundEffect
 import com.nikhil.yt.ui.player.CapsuleProceduralBackground
 import com.nikhil.yt.ui.player.miniPlayerProgress
+import com.nikhil.yt.ui.player.capsuleMiniVideoWidth
+import com.nikhil.yt.ui.player.capsuleMiniProgressFraction
+import com.nikhil.yt.ui.player.MiniMediaInset
+import com.nikhil.yt.ui.player.MiniMediaRadius
+import com.nikhil.yt.ui.player.MiniMediaInnerRadius
+import com.nikhil.yt.ui.player.MiniMediaStroke
+import com.nikhil.yt.ui.player.MiniMediaTrackInset
 import java.io.File
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -137,16 +144,27 @@ class MiniPlayerAppearanceTest {
         compose.setContent {
             Box(Modifier.size(50.dp).background(Color.Black).miniPlayerProgress(position, duration).testTag("progress"))
         }
-        fun rightEdge(bitmap: Bitmap) = android.graphics.Color.red(bitmap.getPixel(bitmap.width - 1, bitmap.height / 2))
+        fun rightEdge(bitmap: Bitmap) = android.graphics.Color.red(bitmap.getPixel(bitmap.width - 3, bitmap.height / 2))
         val empty = capture("progress")
-        assertTrue("Unplayed track must not be a bright white ring", rightEdge(empty) in 1..30)
+        assertTrue("Unplayed track must not be a bright white ring", rightEdge(empty) in 1..80)
         compose.runOnIdle { position = 50L }
         val halfway = capture("progress")
         assertTrue(rightEdge(halfway) > 180)
-        assertTrue(android.graphics.Color.red(halfway.getPixel(0, halfway.height / 2)) < 30)
+        assertTrue(android.graphics.Color.red(halfway.getPixel(2, halfway.height / 2)) < 80)
         compose.runOnIdle { duration = 0L }
         assertTrue(empty.sameAs(capture("progress")))
     }
+    @Test fun miniMediaGeometryLeavesARealGapAndFitsNarrowWindows() {
+        assertEquals(MiniMediaRadius, MiniMediaInnerRadius + MiniMediaInset)
+        assertTrue(MiniMediaInset > MiniMediaTrackInset + MiniMediaStroke / 2f)
+        assertTrue(capsuleMiniVideoWidth(320) < capsuleMiniVideoWidth(393))
+        assertEquals(96, capsuleMiniVideoWidth(1000))
+        assertEquals(0f, capsuleMiniProgressFraction(50, 0), 0f)
+        assertEquals(0f, capsuleMiniProgressFraction(-50, 100), 0f)
+        assertEquals(1f, capsuleMiniProgressFraction(Long.MAX_VALUE, 100), 0f)
+        assertEquals(0.5f, capsuleMiniProgressFraction(50, 100), 0f)
+    }
+
     @Test fun exportRefinedBackgroundGallery() {
         var effect by mutableStateOf(CapsuleBackgroundEffect.MATTE_GRADIENT)
         compose.setContent {

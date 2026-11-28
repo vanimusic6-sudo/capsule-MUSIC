@@ -413,7 +413,9 @@ fun YouTubePlaylistMenu(
                         )
                     )
                 },
-                modifier = Modifier
+                // Grid rows own 8dp internally; the next ListItem owns only 4dp.
+                // Supply the missing half-gap at this boundary, not on every row.
+                modifier = Modifier.padding(bottom = com.nikhil.yt.ui.component.CapsuleMenuRowPadding)
             )
         }
 

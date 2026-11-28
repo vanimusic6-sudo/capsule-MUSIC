@@ -21,6 +21,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -182,10 +185,12 @@ fun CapsuleMiniPlayer(
         { frame -> if (frame.mediaId == trackId) miniAmbient = clipId to frame }
     }
     val miniAmbientVisible = miniVideoActive && miniAmbient?.first == clipId && miniAmbient != null
-    val miniAmbientAlpha by animateFloatAsState(
-        targetValue = if (miniAmbientVisible) 1f else 0f,
-        animationSpec = tween(300), label = "miniVideoLight",
+    val miniAmbientAlpha = animateFloatAsState(
+        targetValue = if (miniAmbientVisible && visualsActive) 1f else 0f,
+        animationSpec = tween(if (visualsActive) 300 else 0), label = "miniVideoLight",
     )
+    val miniAmbientMounted by remember { derivedStateOf { miniAmbientAlpha.value > 0f } }
+    val miniAmbientDark by remember { derivedStateOf { miniAmbientAlpha.value > 0.5f } }
 
     val miniPlayerBackground by
         rememberEnumPreference(
@@ -601,7 +606,7 @@ fun CapsuleMiniPlayer(
             pureBlack = pureBlack,
             colors = miniArtworkColors,
             animated =
-                decorativeMotion &&
+                decorativeMotion && !miniVideoActive &&
                     isPlaying &&
                     playbackState == Player.STATE_READY,
             glassBackdrop = if (visualsActive) glassBackdrop else null,
@@ -634,15 +639,15 @@ fun CapsuleMiniPlayer(
                     ),
         ) {
             val sample = miniAmbient?.second
-            if (sample != null && (miniAmbientVisible || miniAmbientAlpha > 0f)) {
+            if (sample != null && visualsActive && (miniAmbientVisible || miniAmbientMounted)) {
                 CapsuleVideoAmbientBackdrop(
                     bands = sample.bands, field = sample.field,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = miniAmbientAlpha },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = miniAmbientAlpha.value },
                     animated = visualsActive && allowVideoPreview && miniVideoActive,
                 )
             }
             CompositionLocalProvider(LocalContentColor provides
-                (if (miniAmbientVisible || miniAmbientAlpha > 0.5f) Color.White else LocalContentColor.current)) {
+                (if (miniAmbientDark) Color.White else LocalContentColor.current)) {
             Row(
                 verticalAlignment =
                     Alignment.CenterVertically,
@@ -668,14 +673,15 @@ fun CapsuleMiniPlayer(
                         mediaMetadata,
                     playerConnection =
                         playerConnection,
-                    standardStyle = standardStyle,
                     interactionEnabled = foregroundInteractive,
+                    visible = visualsActive,
+                    preview = miniVideoActive,
                     allowVideoPreview = allowVideoPreview && visualsActive,
                     videoAmbientSink = miniAmbientSink,
                 )
 
                 Spacer(
-                    Modifier.width(12.dp),
+                    Modifier.width(10.dp),
                 )
 
                 CapsuleMiniSongInfo(
@@ -867,25 +873,36 @@ private fun CapsuleMiniPlayButton(
     mediaMetadata: MediaMetadata?,
     playerConnection:
         com.nikhil.yt.playback.PlayerConnection,
-    standardStyle: Boolean = false,
     interactionEnabled: Boolean = true,
+    visible: Boolean = true,
+    preview: Boolean = false,
     allowVideoPreview: Boolean = false,
     videoAmbientSink: ((CapsuleVideoAmbientFrame) -> Unit)? = null,
 ) {
     val playLabel = stringResource(if (isPlaying) androidx.media3.ui.R.string.exo_controls_pause_description else R.string.play)
 
-    val videoState by playerConnection.service.videoPlaybackState.collectAsState()
-    // Slot geometry belongs to the current video session, not the output lease.
-    // Retain it while the window travels; only the actual surface changes owner.
-    val preview = (videoState.needsSurface || videoState.presentingVideo) &&
-        mediaMetadata != null && videoState.mediaId == mediaMetadata.id
+    // One animated width owns both the perimeter and the child layout. The Row
+    // remeasures its weighted metadata as the video opens, so nothing overlaps.
     val renderPreview = preview && allowVideoPreview
-    val artShape = RoundedCornerShape(11.dp)
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val targetWidth = if (preview) capsuleMiniVideoWidth(screenWidth).dp else MiniMediaHeight
+    val animatedWidth by animateDpAsState(
+        targetValue = targetWidth,
+        animationSpec = tween(if (visible) 320 else 0, easing = FastOutSlowInEasing),
+        label = "miniMediaMorph",
+    )
+    val discontinuity by playerConnection.positionDiscontinuityRevision.collectAsState()
+    val progress = rememberMiniProgress(position, duration, mediaMetadata?.id, discontinuity,
+        running = visible && interactionEnabled && isPlaying && playbackState == Player.STATE_READY)
+    val videoOpacity = animateFloatAsState(
+        targetValue = if (renderPreview) 1f else 0f,
+        animationSpec = tween(if (visible) 220 else 0), label = "miniVideoReveal",
+    )
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier = (if (preview) Modifier.size(width = 92.dp, height = 52.dp)
-            else Modifier.size(52.dp)).miniPlayerProgress(position, duration),
+        modifier = Modifier.size(width = animatedWidth, height = MiniMediaHeight)
+            .miniPlayerProgress(progress),
     ) {
         Box(
             contentAlignment =
@@ -893,9 +910,9 @@ private fun CapsuleMiniPlayButton(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(2.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .then(if (preview) Modifier.background(Color.Black) else Modifier)
+                    .padding(MiniMediaInset)
+                    .clip(MiniMediaInnerShape)
+                    .background(Color.Black)
                     .semantics { contentDescription = playLabel }
                     .clickable(
                         enabled = interactionEnabled,
@@ -919,6 +936,16 @@ private fun CapsuleMiniPlayButton(
                         }
                     },
         ) {
+            // Artwork stays beneath the entering video, never above its TextureView.
+            // The width morph also moves title/artist and actions in real layout.
+            if (!renderPreview || videoOpacity.value < 1f) {
+                AsyncImage(
+                    model = mediaMetadata?.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (renderPreview) {
                 // Only the active mini output samples tiny video frames; no extra decoder.
                 CompositionLocalProvider(
@@ -926,16 +953,10 @@ private fun CapsuleMiniPlayButton(
                     LocalCapsuleVideoAmbientSink provides videoAmbientSink,
                     LocalCapsuleVideoOutputEnabled provides true,
                 ) {
-                    CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), keepScreenAwake = false)
+                    CapsuleVideoSurface(playerConnection.service,
+                        Modifier.fillMaxSize().graphicsLayer { alpha = videoOpacity.value },
+                        keepScreenAwake = false)
                 }
-            }
-            if (!preview) {
-                AsyncImage(
-                    model = mediaMetadata?.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(artShape),
-                )
             }
 
             if (
@@ -948,7 +969,7 @@ private fun CapsuleMiniPlayButton(
                         .fillMaxSize()
                         .background(
                             Color.Black.copy(alpha = 0.4f),
-                            artShape,
+                            MiniMediaInnerShape,
                         ),
                 )
 
@@ -1016,10 +1037,15 @@ internal fun CapsuleMiniSongMetadata(
     visible: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val fontScale = LocalDensity.current.fontScale
+    val metadataGap = when {
+        fontScale >= 1.9f -> 1.dp
+        fontScale >= 1.45f -> 2.dp
+        else -> 3.dp
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement =
-            Arrangement.Center,
+        verticalArrangement = Arrangement.Center,
     ) {
         mediaMetadata?.let { metadata ->
             Text(
@@ -1028,7 +1054,7 @@ internal fun CapsuleMiniSongMetadata(
                 color =
                     LocalContentColor.current,
                 fontSize = 14.sp,
-                lineHeight = 17.sp,
+                lineHeight = if (fontScale >= 1.9f) 16.sp else 17.sp,
                 style = CapsuleMiniMetadataTextStyle,
                 fontWeight =
                     FontWeight.Medium,
@@ -1043,6 +1069,8 @@ internal fun CapsuleMiniSongMetadata(
                     ) else Modifier,
                 ),
             )
+
+            Spacer(Modifier.height(metadataGap))
 
             // Fill only the allotted mini-player metadata slot. Without a
             // weighted artist the Row measured its full intrinsic text width
@@ -1070,7 +1098,7 @@ internal fun CapsuleMiniSongMetadata(
                             alpha = 0.7f,
                         ),
                     fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    lineHeight = if (fontScale >= 1.9f) 14.sp else 15.sp,
                     style = CapsuleMiniMetadataTextStyle,
                     maxLines = 1,
                     overflow =
