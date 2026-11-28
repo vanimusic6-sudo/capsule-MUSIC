@@ -25,6 +25,14 @@ class CapsuleVideoSurfaceBindingTest {
         }
     }
 
+    @Test fun closingTransfersOutputToVisibleMiniBeforeDockSettlement() {
+        assertEquals(CapsuleVideoOutputPlacement.FULL, capsuleVideoOutputPlacement(true, false, false, false, 0.41f))
+        assertEquals(CapsuleVideoOutputPlacement.MINI, capsuleVideoOutputPlacement(true, false, false, false, 0.40f))
+        assertEquals(CapsuleVideoOutputPlacement.FULL, capsuleVideoOutputPlacement(true, false, true, false, 0.40f))
+        assertEquals(CapsuleVideoOutputPlacement.NONE, capsuleVideoOutputPlacement(false, false, false, false, 0.20f))
+        assertEquals(CapsuleVideoOutputPlacement.NONE, capsuleVideoOutputPlacement(true, false, false, true, 0.20f))
+    }
+
     @Test fun coldSurfaceBindsOnceWhenReadyAndSleepsUntilARealReattachment() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
