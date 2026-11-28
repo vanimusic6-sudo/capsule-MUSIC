@@ -849,12 +849,12 @@ private fun CapsuleMiniPlayButton(
     val preview = (videoState.needsSurface || videoState.presentingVideo) &&
         mediaMetadata != null && videoState.mediaId == mediaMetadata.id
     val renderPreview = preview && allowVideoPreview
-    val previewShape = RoundedCornerShape(7.dp)
+    val previewShape = RoundedCornerShape(9.dp)
     val artShape = if (preview) previewShape else CircleShape
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier = if (preview) Modifier.size(width = 64.dp, height = 36.dp)
+        modifier = if (preview) Modifier.size(width = 80.dp, height = 45.dp)
             else Modifier.size(if (standardStyle) 46.dp else 50.dp).miniPlayerProgress(position, duration),
     ) {
         Box(
@@ -864,13 +864,9 @@ private fun CapsuleMiniPlayButton(
                 Modifier
                     .then(if (preview) Modifier.fillMaxSize() else Modifier.size(if (standardStyle) 40.dp else 44.dp))
                     .clip(artShape)
-                    .border(
-                        1.dp,
-                        CapsuleMiniOutline.copy(
-                            alpha = 0.3f,
-                        ),
-                        artShape,
-                    )
+                    .then(if (preview) Modifier.background(Color.Black) else Modifier.border(
+                        1.dp, CapsuleMiniOutline.copy(alpha = 0.3f), artShape,
+                    ))
                     .semantics { contentDescription = playLabel }
                     .clickable(
                         enabled = interactionEnabled,
@@ -900,22 +896,18 @@ private fun CapsuleMiniPlayButton(
                 CompositionLocalProvider(
                     LocalCapsuleVideoAmbientEnabled provides false,
                     LocalCapsuleVideoAmbientSink provides null,
+                    LocalCapsuleVideoOutputEnabled provides true,
                 ) {
                     CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), keepScreenAwake = false)
                 }
             }
-            if (!renderPreview || !videoState.firstFrameReady) {
+            if (!preview) {
                 AsyncImage(
                     model = mediaMetadata?.thumbnailUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(artShape),
                 )
-            }
-            if (preview && duration > 0L) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(
-                    (position.toDouble() / duration).toFloat().coerceIn(0f, 1f)
-                ).height(2.dp).background(Color.White.copy(alpha = 0.8f)))
             }
 
             if (
