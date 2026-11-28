@@ -915,9 +915,7 @@ private fun CapsuleMiniPlayButton(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(MiniMediaInset)
-                    .clip(MiniMediaInnerShape)
-                    .background(Color.Black)
+                    .miniMediaViewport()
                     .semantics { contentDescription = playLabel }
                     .clickable(
                         enabled = interactionEnabled,

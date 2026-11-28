@@ -7,6 +7,7 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -33,6 +34,8 @@ import com.nikhil.yt.ui.player.miniPlayerProgress
 import com.nikhil.yt.ui.player.capsuleMiniVideoWidth
 import com.nikhil.yt.ui.player.capsuleMiniProgressFraction
 import com.nikhil.yt.ui.player.MiniMediaInset
+import com.nikhil.yt.ui.player.MiniMediaGap
+import com.nikhil.yt.ui.player.miniMediaViewport
 import com.nikhil.yt.ui.player.MiniMediaRadius
 import com.nikhil.yt.ui.player.MiniMediaInnerRadius
 import com.nikhil.yt.ui.player.MiniMediaStroke
@@ -156,13 +159,37 @@ class MiniPlayerAppearanceTest {
     }
     @Test fun miniMediaGeometryLeavesARealGapAndFitsNarrowWindows() {
         assertEquals(MiniMediaRadius, MiniMediaInnerRadius + MiniMediaInset)
-        assertTrue(MiniMediaInset > MiniMediaTrackInset + MiniMediaStroke / 2f)
+        assertEquals(2.dp, MiniMediaGap)
+        assertEquals(MiniMediaGap, MiniMediaInset - MiniMediaTrackInset - MiniMediaStroke / 2f)
         assertTrue(capsuleMiniVideoWidth(320) < capsuleMiniVideoWidth(393))
         assertEquals(96, capsuleMiniVideoWidth(1000))
         assertEquals(0f, capsuleMiniProgressFraction(50, 0), 0f)
         assertEquals(0f, capsuleMiniProgressFraction(-50, 100), 0f)
         assertEquals(1f, capsuleMiniProgressFraction(Long.MAX_VALUE, 100), 0f)
         assertEquals(0.5f, capsuleMiniProgressFraction(50, 100), 0f)
+    }
+
+    @Test fun whiteArtworkAndWideVideoKeepDarkGapOutsideTheirClip() {
+        var wide by mutableStateOf(false)
+        compose.setContent {
+            Box(Modifier.size(if (wide) 96.dp else 56.dp, 56.dp)
+                .miniPlayerProgress(100, 100).testTag("mediaGap")) {
+                Box(Modifier.fillMaxSize().miniMediaViewport()) {
+                    Box(Modifier.fillMaxSize().background(Color.White))
+                }
+            }
+        }
+        for (video in listOf(false, true)) {
+            compose.runOnIdle { wide = video }
+            val bitmap = capture("mediaGap")
+            val y = bitmap.height / 2
+            // Sample away from antialiasing at the stroke and content edges.
+            fun redAt(dp: Float) = android.graphics.Color.red(
+                bitmap.getPixel((dp * bitmap.height / 56f).toInt(), y))
+            assertTrue("Progress stroke must stay visible", redAt(1.25f) > 150)
+            assertTrue("Reserved gap must stay dark", redAt(3f) < 60)
+            assertTrue("Content fills inner viewport", redAt(6f) > 220)
+        }
     }
 
     @Test fun exportRefinedBackgroundGallery() {

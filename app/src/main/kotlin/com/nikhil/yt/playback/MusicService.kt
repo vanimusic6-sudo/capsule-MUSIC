@@ -4601,7 +4601,7 @@ class MusicService :
         player.currentMediaItem != null
     ) {
         scope.launch(SilentHandler) {
-            if (suppressAutoPlayback || videoAudioOwned || player.playbackState != STATE_ENDED || player.mediaItemCount == 0) return@launch
+            if (suppressAutoPlayback || videoAudioOwned || player.playbackState != Player.STATE_ENDED || player.mediaItemCount == 0) return@launch
             val lastMediaMetadata = player.currentMetadata
             val existingAutomix = automixItems.value
             if (existingAutomix.isNotEmpty()) {

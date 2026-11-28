@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,12 +24,17 @@ import kotlin.math.abs
 
 internal val MiniMediaHeight = 56.dp
 internal val MiniMediaRadius = 12.dp
-internal val MiniMediaInset = 4.dp
-internal val MiniMediaInnerRadius = MiniMediaRadius - MiniMediaInset
 internal val MiniMediaStroke = 1.5.dp
 internal val MiniMediaTrackInset = 1.25.dp
+internal val MiniMediaGap = 2.dp
+internal val MiniMediaInset = MiniMediaTrackInset + MiniMediaStroke / 2f + MiniMediaGap
+internal val MiniMediaInnerRadius = MiniMediaRadius - MiniMediaInset
 internal val MiniMediaShape = RoundedCornerShape(MiniMediaRadius)
 internal val MiniMediaInnerShape = RoundedCornerShape(MiniMediaInnerRadius)
+
+/** All artwork and live/retained video content is clipped INSIDE the reserved gap. */
+internal fun Modifier.miniMediaViewport(): Modifier =
+    padding(MiniMediaInset).clip(MiniMediaInnerShape).background(Color.Black)
 
 internal fun capsuleMiniVideoWidth(availableDp: Int): Int =
     // Keep title/artist space on small windows. The artwork remains 56dp.
