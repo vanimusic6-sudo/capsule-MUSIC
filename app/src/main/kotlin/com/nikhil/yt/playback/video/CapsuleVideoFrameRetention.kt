@@ -22,6 +22,7 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
     val handoff = mutableHandoff.asStateFlow()
     private var handoffExpiry: Job? = null
     private var handoffSource: Any? = null
+    private var handoffReceiver: Any? = null
     private var owner: Any? = null
     private var capture: (() -> Bitmap?)? = null
     private var expiry: Job? = null
@@ -50,7 +51,9 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
     fun registerCapture(owner: Any, capture: () -> Bitmap?) {
         // The receiving view may attach before the outgoing view is disposed.
         // Capture the old, still-bound TextureView before changing ownership.
-        this.owner?.takeIf { it !== owner }?.let(::retainHandoffFrame)
+        val previous = this.owner
+        previous?.takeIf { it !== owner }?.let(::retainHandoffFrame)
+        if (previous !== owner && mutableHandoff.value?.presented == false) handoffReceiver = owner
         this.owner = owner
         this.capture = capture
     }
@@ -67,6 +70,7 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
         val bitmap = capture?.invoke() ?: return
         handoffExpiry?.cancel()
         handoffSource = source
+        handoffReceiver = null
         mutableHandoff.value = CapsuleVideoHandoffFrame(mediaId, bitmap)
     }
 
@@ -74,7 +78,7 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
      * compact/full window keeps it briefly while the whole shell crossfades. */
     fun onHandoffFramePresented(receiver: Any) {
         val current = mutableHandoff.value ?: return
-        if (owner !== receiver || current.presented ||
+        if (owner !== receiver || handoffReceiver !== receiver || current.presented ||
             current.mediaId != player.currentMediaItem?.mediaId) return
         val presented = current.copy(presented = true)
         mutableHandoff.value = presented
@@ -88,6 +92,7 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
     private fun clearHandoff() {
         handoffExpiry?.cancel(); handoffExpiry = null
         handoffSource = null
+        handoffReceiver = null
         mutableHandoff.value = null
     }
 

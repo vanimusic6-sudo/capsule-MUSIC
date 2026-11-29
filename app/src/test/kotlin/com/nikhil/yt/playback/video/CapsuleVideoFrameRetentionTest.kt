@@ -95,6 +95,8 @@ class CapsuleVideoFrameRetentionTest {
         retained.registerCapture(old) { reads++; bitmap }
         retained.retainHandoffFrame(old)
         retained.retainHandoffFrame(old)
+        retained.onHandoffFramePresented(old) // late callback before replacement is bound
+        assertFalse(retained.handoff.value!!.presented)
         retained.registerCapture(next) { null }
         retained.unregisterCapture(old)
         clip.event(Player.EVENT_PLAYBACK_STATE_CHANGED)
