@@ -53,10 +53,16 @@ internal const val VIDEO_AMBIENT_SAMPLE_HEIGHT = 28
  */
 internal class CapsuleVideoAmbientCaptureMemory {
     var previous: CapsuleColorField? = null
+    private var previousCompact: List<Color>? = null
 
-    fun shouldPublish(frame: CapsuleVideoAmbientFrame): Boolean {
-        if (!capsuleFieldChanged(previous, frame.field, threshold = 0.0045f)) return false
+    fun shouldPublish(frame: CapsuleVideoAmbientFrame, compact: Boolean = false): Boolean {
+        val pigments = frame.compactBands
+        val changed = if (compact && pigments != null) {
+            capsuleVideoAmbientChanged(previousCompact, pigments)
+        } else capsuleFieldChanged(previous, frame.field, threshold = 0.0045f)
+        if (!changed) return false
         previous = frame.field
+        previousCompact = pigments
         return true
     }
 }
@@ -66,6 +72,8 @@ internal data class CapsuleVideoAmbientFrame(
     val mediaId: String,
     val bands: List<Color>,
     val field: CapsuleColorField,
+    // Unshadowed video pigments for the mini material, whose renderer already shades them.
+    val compactBands: List<Color>? = null,
 )
 
 /** A full-player sample is a warm fallback when the compact output reattaches. */
@@ -102,7 +110,7 @@ internal fun capsuleVideoAmbientFrameFromBitmap(bitmap: Bitmap, mediaId: String)
     bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
     val bandCount = 7
     var nonBlack = 0
-    val bands = List(bandCount) { band ->
+    val rawBands = List(bandCount) { band ->
         val xStart = band * width / bandCount
         val xEnd = ((band + 1) * width / bandCount).coerceAtMost(width)
         var r = 0
@@ -126,11 +134,7 @@ internal fun capsuleVideoAmbientFrameFromBitmap(bitmap: Bitmap, mediaId: String)
         nonBlack += n
         if (n == 0) Color(0xFF101014)
         else {
-            // Limit brightness to keep white controls legible and avoid lighting
-            // the entire page like a second bright video.
-            val sampled = Color(r.toFloat() / n / 255f,
-                g.toFloat() / n / 255f, b.toFloat() / n / 255f)
-            lerp(sampled, Color(0xFF101014), 0.50f)
+            Color(r.toFloat() / n / 255f, g.toFloat() / n / 255f, b.toFloat() / n / 255f)
         }
     }
     // Keep the last valid colours during black cuts / unstable first frames.
@@ -138,7 +142,8 @@ internal fun capsuleVideoAmbientFrameFromBitmap(bitmap: Bitmap, mediaId: String)
     // The image's Y structure matters just as much as left/right colours.
     // This small 12x10 grid is our REAL input, not seven painted stripes.
     val field = bitmap.capsuleColorField(width.toFloat() / height, video = true, pixelBuffer = pixels)
-    return CapsuleVideoAmbientFrame(mediaId, bands, field)
+    val bands = rawBands.map { lerp(it, Color(0xFF101014), 0.50f) }
+    return CapsuleVideoAmbientFrame(mediaId, bands, field, compactBands = rawBands.map(::capsuleCompactVideoPigment))
 }
 
 /** Smooth the captured video field like Scene Light's cover-derived field.
@@ -150,6 +155,26 @@ internal fun capsuleSceneLightVideoFrame(
 ): CapsuleVideoAmbientFrame {
     val diffuse = filter.apply(frame.field, nowNs)
     return frame.copy(field = diffuse, bands = capsuleBandsFromField(diffuse))
+}
+
+/** Preserve hue, increase chroma modestly and lift dim colored scenes.
+ * Neutral pixels remain neutral; the material renderer still owns its shading.
+ * Soft maximum prevents a white frame from flooding the compact controls. */
+internal fun capsuleCompactVideoPigment(color: Color): Color {
+    val peak = maxOf(color.red, color.green, color.blue)
+    val low = minOf(color.red, color.green, color.blue)
+    val chroma = peak - low
+    val gray = (color.red + color.green + color.blue) / 3f
+    val gain = if (chroma > 0.035f && peak > 0.10f)
+        (0.72f / peak).coerceIn(1f, 1.65f) else 1f
+    val saturation = 1f + 0.28f * (chroma / 0.12f).coerceIn(0f, 1f)
+    fun channel(value: Float): Float = ((gray + (value - gray) * saturation) * gain).coerceIn(0f, 1f)
+    val r = channel(color.red)
+    val g = channel(color.green)
+    val b = channel(color.blue)
+    val limit = maxOf(r, g, b)
+    val shoulder = if (limit > 0.88f) 0.88f / limit else 1f
+    return Color(r * shoulder, g * shoulder, b * shoulder)
 }
 
 /** Ignore tiny colour noise: refreshing the wallpaper costs more than it adds. */

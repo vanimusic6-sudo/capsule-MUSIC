@@ -272,7 +272,7 @@ private fun CapsuleVideoTextureOutput(
                         capsuleSceneLightVideoFrame(it, ambientSceneFilter, System.nanoTime())
                     }
                 } ?: return false
-                if (ambientMemory.shouldPublish(sample)) {
+                if (ambientMemory.shouldPublish(sample, compact = !keepScreenAwake)) {
                     unchangedAmbientSamples = 0
                     sink(sample)
                 } else {
@@ -293,7 +293,7 @@ private fun CapsuleVideoTextureOutput(
                                 capsuleVideoAmbientFrameFromBitmap(reduced, trackId)?.let {
                                     capsuleSceneLightVideoFrame(it, ambientSceneFilter, System.nanoTime())
                                 }
-                            }?.let { if (ambientMemory.shouldPublish(it)) sink(it) }
+                            }?.let { if (ambientMemory.shouldPublish(it, compact = !keepScreenAwake)) sink(it) }
                         } finally { if (reduced !== retained) reduced.recycle() }
                     }
                     if (ambientMemory.previous == null && firstFrameReady) {

@@ -29,6 +29,26 @@ class CapsuleVideoAmbientTest {
         assertTrue(capsuleMiniVideoPalette(fallback, listOf(red)) == List(3) { red })
     }
 
+    @Test fun compactPigmentsSurviveFullPlayerDarkeningAndFollowSceneChanges() {
+        val bitmap = Bitmap.createBitmap(48, 28, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(AndroidColor.rgb(120, 28, 22))
+        val raw = requireNotNull(capsuleVideoAmbientFrameFromBitmap(bitmap, "song"))
+        val filtered = capsuleSceneLightVideoFrame(raw, CapsuleVideoLightFilter(), 1_000_000_000L)
+        val compact = requireNotNull(filtered.compactBands)
+        assertTrue(compact[0].red > raw.bands[0].red + 0.20f)
+        assertTrue(compact[0].red > compact[0].blue + 0.4f)
+        assertTrue(compact == raw.compactBands)
+        val memory = CapsuleVideoAmbientCaptureMemory()
+        assertTrue(memory.shouldPublish(filtered, compact = true))
+        assertFalse(memory.shouldPublish(filtered, compact = true))
+        bitmap.eraseColor(AndroidColor.rgb(22, 28, 120))
+        val next = requireNotNull(capsuleVideoAmbientFrameFromBitmap(bitmap, "song"))
+        assertTrue(memory.shouldPublish(filtered.copy(compactBands = next.compactBands), compact = true))
+        val neutral = capsuleCompactVideoPigment(androidx.compose.ui.graphics.Color.Gray)
+        assertTrue(kotlin.math.abs(neutral.red - neutral.blue) < 0.001f)
+        bitmap.recycle()
+    }
+
     @Test fun bufferingAndRecoveryKeepTheLastVideoPaletteVisible() {
         val initial = CapsuleVideoPlaybackState(
             preferredMode = CapsulePlaybackMode.VIDEO,

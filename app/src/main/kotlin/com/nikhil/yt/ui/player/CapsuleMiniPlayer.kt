@@ -218,7 +218,7 @@ fun CapsuleMiniPlayer(
     val videoBands = if (miniVideoActive) {
         (miniAmbient?.second?.takeIf { miniAmbientVisible } ?: sharedSample?.takeIf {
             it.mediaId == trackId
-        })?.bands
+        })?.let { sample -> sample.compactBands ?: sample.bands }
     } else null
     val themed = miniPlayerBackground == MiniPlayerBackgroundStyle.THEME
     val fallback = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary,
@@ -227,9 +227,9 @@ fun CapsuleMiniPlayer(
     val targetPalette = remember(basePalette, videoBands, themed) {
         if (themed) basePalette else capsuleMiniVideoPalette(basePalette, videoBands)
     }
-    val color0 by animateColorAsState(targetPalette[0], tween(if (visualsActive) 420 else 0), label = "miniPigment0")
-    val color1 by animateColorAsState(targetPalette[1], tween(if (visualsActive) 420 else 0), label = "miniPigment1")
-    val color2 by animateColorAsState(targetPalette[2], tween(if (visualsActive) 420 else 0), label = "miniPigment2")
+    val color0 by animateColorAsState(targetPalette[0], tween(if (visualsActive) 280 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "miniPigment0")
+    val color1 by animateColorAsState(targetPalette[1], tween(if (visualsActive) 280 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "miniPigment1")
+    val color2 by animateColorAsState(targetPalette[2], tween(if (visualsActive) 280 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "miniPigment2")
     val materialPalette = remember(color0, color1, color2) { listOf(color0, color1, color2) }
 
     if (!visualsActive && !(keepWarm && onScreen)) {
