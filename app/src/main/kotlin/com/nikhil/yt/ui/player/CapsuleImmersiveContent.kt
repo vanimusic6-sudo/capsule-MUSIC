@@ -1056,11 +1056,12 @@ internal fun CapsuleImmersiveContent(
             }
         }
 
+        val videoDisplaySize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id)
         CapsuleVideoArtworkTransition(
             presentingVideo = isVideo,
             needsSurface = needsVideoSurface,
             transitionKey = mediaMetadata.id,
-            videoSourceSize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id),
+            videoSourceSize = videoDisplaySize,
             sharedProgress = sharedVideoProgress,
             // Cover the final resampled pixel of the separate background layer.
             // A single dp of overlap conceals an otherwise visible sheet seam
@@ -1086,7 +1087,8 @@ internal fun CapsuleImmersiveContent(
             artworkBackground = Color.Transparent,
             artworkClickable = artworkClickEnabled && !isVideo,
             onArtworkClick = onShowLyrics,
-            video = { active -> CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), active = active) },
+            video = { active -> CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), active = active,
+                displaySize = videoDisplaySize) },
         ) {
             // The stationary photo is already part of its full-page audio
             // scene. Only VIDEO geometry is owned by this transition.

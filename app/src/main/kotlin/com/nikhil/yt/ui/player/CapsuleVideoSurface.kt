@@ -67,7 +67,7 @@ internal val LocalCapsuleVideoOutputEnabled = staticCompositionLocalOf { true }
 
 /** The decoder may redraw a frame while paused after a new surface. Keep the user's still above it. */
 @Composable
-internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, contentScale: ContentScale = ContentScale.Fit) {
+internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, contentScale: ContentScale = ContentScale.Fit, displaySize: Size? = null) {
     // Cold first VIDEO request: the companion does not exist when the surface
     // composable first enters composition. Subscribe BEFORE the early return,
     // otherwise creation of the companion does not cause this view to recompose.
@@ -100,7 +100,11 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     )
     // Decoder dimensions can arrive after the first frame. A provisional 16:9
     // slot must never become a permanent lock for square/portrait clips.
-    val viewportSize = rememberCapsuleVideoDisplaySize(service, state.mediaId)
+    // FULL receives the contour's exact geometry, including its retained size
+    // on closing. MINI independently resolves the same track's decoder size.
+    val viewportSize = displaySize ?: rememberCapsuleVideoDisplaySize(
+        service, state.mediaId ?: frame?.mediaId ?: player.currentMediaItem?.mediaId,
+    )
     // A compact window always has the matching artwork underneath. Never expose a
     // black matte while the new native surface is still waiting for its first frame.
     Box(modifier.clipToBounds().background(if (contentScale != ContentScale.Crop &&

@@ -587,12 +587,12 @@ fun CapsulePlayerContent(
     // Reading the already decoded bitmap on resume avoids an unnecessary 960px refetch.
 
     val artworkContent: @Composable () -> Unit = {
-
+                val videoDisplaySize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id)
                 CapsuleVideoArtworkTransition(
                     presentingVideo = isCapsuleVideoPlaying,
                     needsSurface = needsVideoSurface,
                     transitionKey = mediaMetadata.id,
-                    videoSourceSize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id),
+                    videoSourceSize = videoDisplaySize,
                     fillArtworkSlot = useClayLayout,
                     artworkCornerRadius = 16.dp,
                     // No late corner pop: keep the same silhouette radius
@@ -614,7 +614,8 @@ fun CapsulePlayerContent(
                     onArtworkClick = onArtworkClick,
                     artworkClickable = artworkClickEnabled && !isCapsuleVideoPlaying && !lightEditorEnabled,
                     video = { active ->
-                        CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), active = active && visible)
+                        CapsuleVideoSurface(playerConnection.service, Modifier.fillMaxSize(), active = active && visible,
+                            displaySize = videoDisplaySize)
                     },
                 ) {
                     if (hideArtwork && !isCapsuleVideoPlaying && !needsVideoSurface) {
