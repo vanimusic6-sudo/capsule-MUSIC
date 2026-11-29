@@ -546,6 +546,13 @@ object CapsuleInnerTubeXPlayer {
                     )
                     throw failure
                 }
+                failure.audioWireEntitlementOrNull()?.let { verdict ->
+                    val entitlement = requireNotNull(wireAudioEntitlement(
+                        verdict.kind, extractionBundle.innerTube.hasSapCookieAuth(),
+                    ))
+                    entitlementFailures.record(extractionBundle.key, videoId, entitlement)
+                    throw AudioEntitlementException(entitlement)
+                }
                 val kind =
                     CapsulePlaybackSafety.classifyFailureSince(
                         error = failure,

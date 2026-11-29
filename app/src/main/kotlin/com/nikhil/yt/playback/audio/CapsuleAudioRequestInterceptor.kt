@@ -32,23 +32,25 @@ internal class CapsuleAudioRequestInterceptor(
         }
         access.stopFor()?.let { throw it }
         val response = chain.proceed(request)
-        if (response.code == 403 || response.code == 401) {
-            if (response.code == 403) access.recordWireRefusal()
-            // Preserve the HTTP response for Media3; metadata callers receive a
-            // typed terminal decision before a library can obscure the reason.
-            if (host != "googlevideo.com" && !host.endsWith(".googlevideo.com")) {
-                response.close()
-                throw AudioAccessStopException(AudioAccessStopReason.ACCESS_DENIED)
-            }
-        }
+        val mediaHost = host == "googlevideo.com" || host.endsWith(".googlevideo.com")
         val signal =
             if (response.code == 429) YouTubeFailureKind.RATE_LIMITED
-            else if (request.url.encodedPath.endsWith("/player")) {
+            else if (!mediaHost && request.url.encodedPath.endsWith("/player")) {
                 val body = try { response.peekBody(MAX_ERROR_BODY_BYTES).string() }
                 catch (failure: IOException) { response.close(); throw failure }
                 describePlayerResponse(body)
                 playabilityFailure(body)
             } else YouTubeFailureKind.NONE
+
+        // A /player entitlement verdict is not a CDN refusal. Preserve it as
+        // an item-local terminal error without charging the shared 403 budget.
+        if ((response.code == 401 || response.code == 403) && !mediaHost &&
+            wireAudioEntitlement(signal, authenticated = false) != null) {
+            response.close()
+            throw AudioWireEntitlementException(signal)
+        }
+        if (response.code == 403 && signal !in setOf(YouTubeFailureKind.BOT_CHECK, YouTubeFailureKind.RATE_LIMITED))
+            access.recordWireRefusal()
 
         when (signal) {
             YouTubeFailureKind.RATE_LIMITED -> {
@@ -62,6 +64,13 @@ internal class CapsuleAudioRequestInterceptor(
                 CapsulePlaybackSafety.noteWireBotCheck()
             }
             else -> Unit
+        }
+        if ((response.code == 401 || response.code == 403) && !mediaHost) {
+            response.close()
+            if (signal == YouTubeFailureKind.BOT_CHECK) {
+                throw AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, access.globalRemainingMs())
+            }
+            throw AudioAccessStopException(AudioAccessStopReason.ACCESS_DENIED)
         }
         // Surface the wire response once. The next network call observes the shared gate.
         return response

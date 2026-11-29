@@ -59,6 +59,16 @@ class YouTubeFailureClassifierTest {
     }
 
     @Test
+    fun localizedAuthorizationMessageIsNotRateLimitOrBot() {
+        assertEquals(YouTubeFailureKind.LOGIN_REQUIRED, YouTubeFailureClassifier.classify(
+            text = "Этот трек доступен только авторизованным пользователям",
+        ))
+        assertEquals(YouTubeFailureKind.LOGIN_REQUIRED, YouTubeFailureClassifier.classify(
+            text = "This track is only available to signed-in users",
+        ))
+    }
+
+    @Test
     fun explicitBotLanguageStillTrips() {
         assertEquals(
             YouTubeFailureKind.BOT_CHECK,

@@ -112,7 +112,11 @@ object YouTubeFailureClassifier {
             "sign in required" in text ||
             "please sign in" in text ||
             "войдите в аккаунт" in text ||
-            "требуется вход" in text
+            "требуется вход" in text ||
+            "доступен только авторизованным пользователям" in text ||
+            "доступно только авторизованным пользователям" in text ||
+            "available only to signed-in users" in text ||
+            "only available to signed-in users" in text
         ) {
             return YouTubeFailureKind.LOGIN_REQUIRED
         }

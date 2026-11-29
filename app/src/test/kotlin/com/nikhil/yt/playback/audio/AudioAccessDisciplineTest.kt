@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AudioAccessDisciplineTest {
+    @Test fun wireEntitlementIsAnItemLocalVerdictNotAChallenge() {
+        val login = com.nikhil.yt.innertube.YouTubeFailureKind.LOGIN_REQUIRED
+        val age = com.nikhil.yt.innertube.YouTubeFailureKind.AGE_RESTRICTED
+        val bot = com.nikhil.yt.innertube.YouTubeFailureKind.BOT_CHECK
+        assertEquals(com.nikhil.yt.playback.PlaybackFailureKind.AUTH_REQUIRED, wireAudioEntitlement(login, false))
+        assertEquals(com.nikhil.yt.playback.PlaybackFailureKind.ACCESS_RESTRICTED, wireAudioEntitlement(login, true))
+        assertEquals(com.nikhil.yt.playback.PlaybackFailureKind.AGE_RESTRICTED, wireAudioEntitlement(age, true))
+        assertNull(wireAudioEntitlement(bot, false))
+        val wrapped = java.io.IOException("wrapper", AudioWireEntitlementException(login))
+        assertEquals(login, wrapped.audioWireEntitlementOrNull()?.kind)
+    }
+
     @Test fun explicitRefusalDoesNotBecomeARequestOnManualRetryOrAnotherTrack() {
         var now = 0L
         val policy = AudioAccessDiscipline({ now })

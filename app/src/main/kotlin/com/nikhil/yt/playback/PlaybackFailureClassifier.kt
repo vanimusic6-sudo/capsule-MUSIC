@@ -4,6 +4,8 @@ import com.metrolist.innertubex.extraction.StreamResolveException
 import com.nikhil.yt.innertube.YouTubeFailureClassifier
 import com.nikhil.yt.innertube.YouTubeFailureKind
 import com.nikhil.yt.utils.failureChain
+import com.nikhil.yt.playback.audio.audioWireEntitlementOrNull
+import com.nikhil.yt.playback.audio.wireAudioEntitlement
 import com.nikhil.yt.utils.httpFailureStatus
 import com.nikhil.yt.utils.networkFailureKind
 
@@ -17,6 +19,9 @@ internal object PlaybackFailureClassifier {
         val causes = error.failureChain()
         causes.filterIsInstance<com.nikhil.yt.playback.audio.AudioEntitlementException>()
             .firstOrNull()?.let { return it.kind }
+        error.audioWireEntitlementOrNull()?.let { verdict ->
+            wireAudioEntitlement(verdict.kind, authenticated)?.let { return it }
+        }
         val text = causes.mapNotNull { it.message }.joinToString(" ")
         val textKind = YouTubeFailureClassifier.classify(text = text)
         if (textKind == YouTubeFailureKind.BOT_CHECK) return PlaybackFailureKind.BOT_CHECK

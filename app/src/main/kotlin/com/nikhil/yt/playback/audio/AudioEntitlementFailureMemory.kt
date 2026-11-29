@@ -16,6 +16,24 @@ internal fun terminalAudioEntitlement(kind: YouTubeFailureKind, authenticated: B
 internal class AudioEntitlementException(val kind: PlaybackFailureKind) :
     IOException("Audio access unavailable ($kind)")
 
+/** An explicit player response, before the library can discard its reason.
+ * A non-success HTTP entitlement response is terminal for this item. */
+internal class AudioWireEntitlementException(val kind: YouTubeFailureKind) :
+    IOException("Audio player entitlement ($kind)")
+
+internal fun wireAudioEntitlement(kind: YouTubeFailureKind, authenticated: Boolean): PlaybackFailureKind? =
+    when (kind) {
+        YouTubeFailureKind.LOGIN_REQUIRED ->
+            if (authenticated) PlaybackFailureKind.ACCESS_RESTRICTED else PlaybackFailureKind.AUTH_REQUIRED
+        YouTubeFailureKind.AGE_RESTRICTED ->
+            if (authenticated) PlaybackFailureKind.AGE_RESTRICTED else PlaybackFailureKind.AUTH_REQUIRED
+        else -> null
+    }
+
+internal fun Throwable.audioWireEntitlementOrNull(): AudioWireEntitlementException? =
+    generateSequence(this as Throwable?) { it.cause }.take(12)
+        .filterIsInstance<AudioWireEntitlementException>().firstOrNull()
+
 /** Short-lived, process-local verdicts tied to the actual extraction session.
  * Session comparison is exact; no credentials or signed URLs are logged/persisted.
  */
