@@ -19,8 +19,6 @@ import kotlin.math.abs
 // A 340ms active cadence and longer idle backoff feed the SAME smooth shader;
 // they do not cap or slow the actual Media3 video decoder.
 internal const val VIDEO_AMBIENT_CAPTURE_INTERVAL_MS = 340L
-// Overlap successive frame samples without changing native material effects.
-internal const val MINI_VIDEO_PALETTE_BLEND_MS = 620
 internal fun capsuleVideoAmbientCaptureIntervalMs(unchangedSamples: Int): Long = when {
     unchangedSamples < 3 -> VIDEO_AMBIENT_CAPTURE_INTERVAL_MS
     unchangedSamples < 8 -> 640L
@@ -60,7 +58,7 @@ internal class CapsuleVideoAmbientCaptureMemory {
     fun shouldPublish(frame: CapsuleVideoAmbientFrame, compact: Boolean = false): Boolean {
         val pigments = frame.compactBands
         val changed = if (compact && pigments != null) {
-            capsuleVideoAmbientChanged(previousCompact, pigments)
+            capsuleVideoAmbientChanged(previousCompact, pigments, threshold = 0.0045)
         } else capsuleFieldChanged(previous, frame.field, threshold = 0.0045f)
         if (!changed) return false
         previous = frame.field
@@ -180,12 +178,12 @@ internal fun capsuleCompactVideoPigment(color: Color): Color {
 }
 
 /** Ignore tiny colour noise: refreshing the wallpaper costs more than it adds. */
-internal fun capsuleVideoAmbientChanged(previous: List<Color>?, next: List<Color>): Boolean {
+internal fun capsuleVideoAmbientChanged(previous: List<Color>?, next: List<Color>, threshold: Double = 0.018): Boolean {
     if (previous == null || previous.size != next.size) return true
     val average = previous.indices.sumOf { index ->
         val a = previous[index]
         val b = next[index]
         (abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)).toDouble()
     } / (next.size * 3)
-    return average > 0.018
+    return average > threshold
 }

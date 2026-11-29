@@ -16,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
 import com.nikhil.yt.ui.component.playerMediaSourceAlpha
@@ -228,10 +227,7 @@ fun CapsuleMiniPlayer(
     val targetPalette = remember(basePalette, videoBands, themed) {
         if (themed) basePalette else capsuleMiniVideoPalette(basePalette, videoBands)
     }
-    val color0 by animateColorAsState(targetPalette[0], tween(if (visualsActive) MINI_VIDEO_PALETTE_BLEND_MS else 0, easing = FastOutSlowInEasing), label = "miniPigment0")
-    val color1 by animateColorAsState(targetPalette[1], tween(if (visualsActive) MINI_VIDEO_PALETTE_BLEND_MS else 0, easing = FastOutSlowInEasing), label = "miniPigment1")
-    val color2 by animateColorAsState(targetPalette[2], tween(if (visualsActive) MINI_VIDEO_PALETTE_BLEND_MS else 0, easing = FastOutSlowInEasing), label = "miniPigment2")
-    val materialPalette = remember(color0, color1, color2) { listOf(color0, color1, color2) }
+    val materialPalette = rememberMiniPaletteFlow(targetPalette, visualsActive)
 
     if (!visualsActive && !(keepWarm && onScreen)) {
         // Keep the measurement only when this is not the retained full-player dock.
@@ -627,6 +623,7 @@ fun CapsuleMiniPlayer(
             style = miniPlayerBackground,
             pureBlack = pureBlack,
             colors = materialPalette,
+            liveVideoPalette = miniVideoActive && videoBands != null,
             animated =
                 decorativeMotion &&
                     isPlaying &&
@@ -741,6 +738,7 @@ internal fun MiniPlayerSurface(
     animated: Boolean = true,
     glassBackdrop: Backdrop? = null,
     glassShape: Shape = RoundedCornerShape(24.dp),
+    liveVideoPalette: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // Layout (standard or connected dock) must not override the chosen background.
@@ -757,6 +755,7 @@ internal fun MiniPlayerSurface(
                 modifier = materialModifier,
                 backdrop = glassBackdrop,
                 shape = glassShape,
+                liveVideoPalette = liveVideoPalette,
             )
         } else {
             CapsuleCompactSurfaceBackground(
@@ -765,6 +764,7 @@ internal fun MiniPlayerSurface(
                 colors = colors,
                 modifier = materialModifier,
                 animated = animated,
+                liveVideoPalette = liveVideoPalette,
             )
         }
         CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
@@ -778,6 +778,7 @@ internal fun CapsuleCompactSurfaceBackground(
     colors: List<Color>,
     modifier: Modifier = Modifier,
     animated: Boolean = true,
+    liveVideoPalette: Boolean = false,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -843,6 +844,7 @@ internal fun CapsuleCompactSurfaceBackground(
         MiniPlayerBackgroundStyle.CAPSULE_STAR ->
             CapsuleProceduralBackground(
                 effect = CapsuleBackgroundEffect.CAPSULE_STAR,
+                liveVideoPalette = liveVideoPalette,
                 colors = palette,
                 modifier = modifier,
                 compact = true,
@@ -1205,7 +1207,7 @@ private fun CapsuleFavoriteButton(
             Alignment.Center,
         modifier =
             Modifier
-                .size(40.dp)
+                .size(46.dp)
                 .clip(CircleShape)
                 .border(
                     width = if (standardStyle) 0.dp else 1.dp,
@@ -1263,7 +1265,7 @@ private fun CapsuleFavoriteButton(
                     LocalContentColor.current.copy(alpha = 0.65f)
                 },
             modifier =
-                Modifier.size(if (standardStyle) 26.dp else 20.dp),
+                Modifier.size(if (standardStyle) 32.dp else 28.dp),
             userActionToken = userActionToken,
         )
     }

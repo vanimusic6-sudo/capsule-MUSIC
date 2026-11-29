@@ -148,13 +148,14 @@ internal fun CapsuleProceduralBackground(
     compact: Boolean = false,
     animated: Boolean = true,
     sharedAnimationTime: State<Long>? = null,
+    liveVideoPalette: Boolean = false,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
     // Do not tint near-black covers navy. A real black sleeve deserves a
     // near-black sky and a few distinctly brighter, softly twinkling stars.
-    val blackArtwork = effect == CapsuleBackgroundEffect.CAPSULE_STAR &&
+    val blackArtwork = !liveVideoPalette && effect == CapsuleBackgroundEffect.CAPSULE_STAR &&
         colors.firstOrNull()?.let { c ->
             // The dominant/background colour decides whether this is a black
             // sleeve. Small bright artwork accents must not brighten the sky.
@@ -305,11 +306,10 @@ internal fun CapsuleGlassSurface(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
     shape: Shape = RoundedCornerShape(24.dp),
+    liveVideoPalette: Boolean = false,
 ) {
-    // Keep the public signature shared by the player/dock, but deliberately do not tint the
-    // material from artwork. The content behind the glass already supplies colour naturally.
-    @Suppress("UNUSED_VARIABLE")
-    val ignoredArtworkColors = colors
+    // Audio glass remains neutral. Live VIDEO pigments only tint the original glass material.
+    val videoTint = if (liveVideoPalette) colors.getOrElse(0) { Color.Transparent } else Color.Transparent
 
     /*
      * The liquid read comes from real backdrop refraction, not painted shine lines:
@@ -395,10 +395,11 @@ internal fun CapsuleGlassSurface(
                 }
             }
         val glassTint: DrawScope.() -> Unit =
-            remember {
+            remember(videoTint) {
                 {
                     // Less milk, more lens. The page underneath supplies the colour and movement.
                     drawRect(Color(0x2C101116))
+                    if (videoTint.alpha > 0f) drawRect(videoTint.copy(alpha = 0.23f))
                 }
             }
 
@@ -464,8 +465,8 @@ internal fun CapsuleGlassSurface(
                     Brush.linearGradient(
                         colors =
                             listOf(
-                                Color(0xE61A1B20),
-                                Color(0xD9121318),
+                                lerp(Color(0xE61A1B20), videoTint.copy(alpha = 0.90f), if (liveVideoPalette) 0.30f else 0f),
+                                lerp(Color(0xD9121318), videoTint.copy(alpha = 0.85f), if (liveVideoPalette) 0.18f else 0f),
                                 Color(0xE00B0C10),
                             ),
                         start = Offset.Zero,

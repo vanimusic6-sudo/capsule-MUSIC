@@ -52,7 +52,17 @@ class CapsuleVideoAmbientTest {
     @Test fun compactMotionKeepsPauseFeedbackAndOverlappingColorSamples() {
         assertTrue(capsuleMiniPauseScale(false) in 0.8f..0.95f)
         assertTrue(capsuleMiniPauseScale(true) == 1f)
-        assertTrue(MINI_VIDEO_PALETTE_BLEND_MS > VIDEO_AMBIENT_CAPTURE_INTERVAL_MS)
+        val red = androidx.compose.ui.graphics.Color.Red
+        val blue = androidx.compose.ui.graphics.Color.Blue
+        val flow = MiniPaletteFlow(List(3) { red })
+        flow.retarget(List(3) { blue })
+        repeat(20) { flow.step(1.0 / 60.0) }
+        val moving = flow.velocity(0)
+        assertTrue(moving < 0.0)
+        flow.retarget(List(3) { red })
+        assertTrue(flow.velocity(0) == moving) // No velocity reset on a new frame.
+        repeat(240) { flow.step(1.0 / 60.0) }
+        assertTrue(flow.settled())
     }
 
     @Test fun bufferingAndRecoveryKeepTheLastVideoPaletteVisible() {
