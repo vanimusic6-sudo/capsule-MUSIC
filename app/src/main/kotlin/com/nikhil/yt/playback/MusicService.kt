@@ -2403,8 +2403,9 @@ class MusicService :
                 audioCdnHostHealth.forget()
                 // Idle connections from the previous default network are not
                 // valid candidates for the next signed-stream request.
-                // evictAll does not interrupt an active response.
-                audioCdnConnectionPool.evictAll()
+                // TLS close can write close_notify on the socket (Android 17
+                // Conscrypt). Never retire even an idle pool on the player looper.
+                withContext(Dispatchers.IO) { audioCdnConnectionPool.evictAll() }
                 authWallDetector.forget()
                 audioCdnConnectionLedger.forget()
                 audioCdnRedirectTargets.forgetAll()
@@ -5459,7 +5460,9 @@ class MusicService :
             .readTimeout(12, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
+            // Standard idempotent GET reconnect for a stale socket or route.
+            // HTTP access refusals still reach the existing terminal policy.
+            .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
                 chain.proceed(StreamClientUtils.withFallbackHeaders(chain.request()))
             }

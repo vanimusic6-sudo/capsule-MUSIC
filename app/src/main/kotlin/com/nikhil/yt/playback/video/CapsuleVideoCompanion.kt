@@ -75,6 +75,8 @@ internal const val CAPSULE_SOUND_RAMP_STEPS = 5
 internal const val CAPSULE_VIDEO_MIN_BUFFER_MS = 30_000
 internal const val CAPSULE_VIDEO_MAX_BUFFER_MS = 75_000
 internal const val CAPSULE_VIDEO_START_BUFFER_MS = 1_800
+// Must allow a full 12s HTTP read timeout before the watchdog retires startup.
+internal const val CAPSULE_VIDEO_STARTUP_IDLE_MS = 15_000L
 // Do not require another eight seconds of media before recovering on a weak link.
 internal const val CAPSULE_VIDEO_REBUFFER_MS = 5_000
 // Allow the 12s transport read deadline and one loader reconnect to complete.
@@ -96,7 +98,7 @@ internal class CapsuleVideoReadinessEstimator {
     private val readings = mutableMapOf<CapsuleVideoDelivery, Reading>()
 
     fun observe(delivery: CapsuleVideoDelivery, readyElapsedMs: Long) {
-        if (delivery !in setOf(CapsuleVideoDelivery.DASH, CapsuleVideoDelivery.SABR) ||
+        if (delivery !in setOf(CapsuleVideoDelivery.DASH, CapsuleVideoDelivery.SABR, CapsuleVideoDelivery.PROGRESSIVE) ||
             readyElapsedMs !in 700L..8_000L) return
         val current = readings[delivery]
         if (current == null) readings[delivery] = Reading(readyElapsedMs, 1)
@@ -168,7 +170,7 @@ internal fun capsuleVideoInitialPosition(
         measuredReadyMs?.takeIf { it in 700L..6_000L } ?: when (resolved.delivery) {
             CapsuleVideoDelivery.SABR -> 4_500L
             CapsuleVideoDelivery.DASH -> 3_200L
-            else -> 2_000L
+            else -> 3_500L
         }
     )
     return (position + prediction).coerceAtMost(duration - 3_000L)
@@ -277,7 +279,7 @@ internal class CapsuleVideoCompanion(
         frameRetention.clear()
         val delivery = (item.localConfiguration?.tag as? YouTubeVideoResolver.ResolvedVideo)?.delivery
         player.trackSelectionParameters = videoTrackSelectionParameters(player.trackSelectionParameters, delivery)
-        session.start(id, item, volume, startupBudgetMs = if (delivery == CapsuleVideoDelivery.PROGRESSIVE) 8_000L else 15_000L)
+        session.start(id, item, volume, startupBudgetMs = CAPSULE_VIDEO_STARTUP_IDLE_MS)
     }
     fun setForeground(value: Boolean) = session.setForeground(value)
     /** Actual screen-off only: stop hidden VIDEO decoding, keep its prepared stream. */

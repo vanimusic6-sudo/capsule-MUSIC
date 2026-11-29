@@ -254,11 +254,11 @@ class CapsuleVideoSessionTest {
         )
         val item = MediaItem.Builder().setMediaId("abcdefghijk")
             .setUri("https://example.test/clip").setTag(tag).build()
-        assertEquals(12_000L, capsuleVideoInitialPosition(item, 10_000L, true, canonicalDurationMs = 60_000L))
+        assertEquals(13_500L, capsuleVideoInitialPosition(item, 10_000L, true, canonicalDurationMs = 60_000L))
         assertNull(capsuleVideoInitialPosition(item, 58_000L, true, canonicalDurationMs = 60_000L))
         assertNull(capsuleVideoInitialPosition(item.buildUpon().setTag(tag.copy(sourceMediaId = "other")).build(),
             10_000L, true, canonicalDurationMs = 60_000L))
-        assertEquals(12_000L, capsuleVideoInitialPosition(
+        assertEquals(13_500L, capsuleVideoInitialPosition(
             item.buildUpon().setTag(tag.copy(sourceMediaId = "other", durationMs = 60_000L)).build(),
             10_000L, true, canonicalDurationMs = 120_000L))
     }
@@ -402,15 +402,28 @@ class CapsuleVideoSessionTest {
         f.session.stop()
     }
 
-    @Test fun stalledProgressiveSourceHandsOverToRecoveryBeforeTheLongGenericTimeout() = runTest {
+    @Test fun stalledProgressiveSourceAllowsTransportReadBeforeBoundedRecovery() = runTest {
         val f = Fixture(this); f.session.setSurfaceAttached(true)
-        f.session.start("song", MediaItem.Builder().setMediaId("song").build(), 0.8f, startupBudgetMs = 8_000L)
+        f.session.start("song", MediaItem.Builder().setMediaId("song").build(), 0.8f, startupBudgetMs = CAPSULE_VIDEO_STARTUP_IDLE_MS)
         f.clip.ready()
-        advanceTimeBy(8_001L); runCurrent()
+        advanceTimeBy(12_001L); runCurrent()
+        assertTrue(f.failures.isEmpty())
+        advanceTimeBy(CAPSULE_VIDEO_STARTUP_IDLE_MS - 12_001L + 500L); runCurrent()
         assertEquals(1, f.failures.size)
         assertEquals(1f, f.music.volume)
         f.session.stop()
     }
+    @Test fun progressiveReadinessLearnsFromTwoSuccessfulUncachedStarts() {
+        val estimator = CapsuleVideoReadinessEstimator()
+        val progressive = com.nikhil.yt.innertube.video.CapsuleVideoDelivery.PROGRESSIVE
+        estimator.observe(progressive, 5_900L)
+        assertNull(estimator.prediction(progressive))
+        estimator.observe(progressive, 5_500L)
+        assertEquals(5_800L, estimator.prediction(progressive))
+        estimator.observe(progressive, 50_000L)
+        assertEquals(5_800L, estimator.prediction(progressive))
+    }
+
     @Test fun slowNetworkSeekCannotPredictASecondLongJumpForTheBufferedSeek() = runTest {
         val f = Fixture(this); f.start()
         f.music.position = 8_000L; f.clip.ready()
