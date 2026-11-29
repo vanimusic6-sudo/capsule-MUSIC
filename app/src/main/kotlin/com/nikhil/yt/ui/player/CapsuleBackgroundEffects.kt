@@ -78,7 +78,7 @@ internal fun capsuleBackgroundNeedsClock(effect: CapsuleBackgroundEffect): Boole
         -> false
     }
 
-private const val STATIC_BACKGROUND_TIME_MS = 6_480L
+internal const val STATIC_BACKGROUND_TIME_MS = 6_480L
 
 /**
  * Only long-period wallpaper drift is rate-limited. Gesture springs, video,
@@ -100,6 +100,7 @@ internal fun capsuleAmbientFrameDelayMs(compact: Boolean) =
 internal fun rememberCapsuleAnimationTime(
     compact: Boolean,
     running: Boolean = true,
+    retainedTime: androidx.compose.runtime.MutableLongState? = null,
 ): State<Long> {
     /*
      * This is an animation timeline, not wall-clock time.
@@ -108,10 +109,10 @@ internal fun rememberCapsuleAnimationTime(
      * phase when animated=false and jump again on resume. Accumulate only the time spent running
      * instead, so pause means a real freeze of the current frame.
      */
-    val time = remember { mutableLongStateOf(STATIC_BACKGROUND_TIME_MS) }
+    val time = retainedTime ?: remember { mutableLongStateOf(STATIC_BACKGROUND_TIME_MS) }
     val isVisible = appIsOnScreen()
     val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
-    LaunchedEffect(compact, isVisible, running, motionEnabled) {
+    LaunchedEffect(compact, isVisible, running, motionEnabled, time) {
         if (!isVisible || !running || !motionEnabled) return@LaunchedEffect
         val durationScale = coroutineContext[MotionDurationScale]
         snapshotFlow { durationScale?.scaleFactor ?: 1f }.collectLatest { scale ->

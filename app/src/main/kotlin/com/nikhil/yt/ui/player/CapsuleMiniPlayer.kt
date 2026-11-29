@@ -27,6 +27,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.State
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -201,7 +203,7 @@ fun CapsuleMiniPlayer(
         )
 
     val miniArtworkColors =
-        rememberCapsuleArtworkColors(
+        rememberCapsuleArtworkScene(
             mediaMetadata = mediaMetadata,
             // Palette extraction is event-driven and cached, not a frame clock. Keep it warm while
             // another player surface covers the mini-player so collapsing reveals the correct
@@ -210,7 +212,11 @@ fun CapsuleMiniPlayer(
                 onScreen &&
                     miniPlayerBackground !=
                     MiniPlayerBackgroundStyle.THEME,
-        )
+            // Retain decoded colors while STOPPED. MiniPaletteFlow is the single
+            // interpolation owner; do not feed it a second, restarting animator.
+            animatePalette = false,
+            retainWhenDisabled = true,
+        ).colors
 
     // VIDEO supplies pigment, not another wallpaper renderer. Every selected
     // material keeps its native geometry, highlights, and procedural effects.
@@ -228,6 +234,8 @@ fun CapsuleMiniPlayer(
         if (themed) basePalette else capsuleMiniVideoPalette(basePalette, videoBands)
     }
     val materialPalette = rememberMiniPaletteFlow(targetPalette, visualsActive)
+    // The expensive surface can unmount in background; its tiny phase state survives.
+    val retainedMotionTime = remember { mutableLongStateOf(STATIC_BACKGROUND_TIME_MS) }
 
     if (!visualsActive && !(keepWarm && onScreen)) {
         // Keep the measurement only when this is not the retained full-player dock.
@@ -246,6 +254,16 @@ fun CapsuleMiniPlayer(
 
     val isPlaying by
         playerConnection.isPlaying.collectAsState()
+
+    val materialMotionTime = when (miniPlayerBackground) {
+        MiniPlayerBackgroundStyle.COLOR_FLOW, MiniPlayerBackgroundStyle.CAPSULE_STAR,
+        MiniPlayerBackgroundStyle.NEBULA -> rememberCapsuleAnimationTime(
+            compact = true,
+            running = decorativeMotion && isPlaying && playbackState == Player.STATE_READY,
+            retainedTime = retainedMotionTime,
+        )
+        else -> null
+    }
 
     LaunchedEffect(isPlaying, playbackState, visualsActive) {
         if (!visualsActive) return@LaunchedEffect
@@ -624,6 +642,7 @@ fun CapsuleMiniPlayer(
             pureBlack = pureBlack,
             colors = materialPalette,
             liveVideoPalette = miniVideoActive && videoBands != null,
+            sharedAnimationTime = materialMotionTime,
             animated =
                 decorativeMotion &&
                     isPlaying &&
@@ -739,6 +758,7 @@ internal fun MiniPlayerSurface(
     glassBackdrop: Backdrop? = null,
     glassShape: Shape = RoundedCornerShape(24.dp),
     liveVideoPalette: Boolean = false,
+    sharedAnimationTime: State<Long>? = null,
     content: @Composable () -> Unit,
 ) {
     // Layout (standard or connected dock) must not override the chosen background.
@@ -765,6 +785,7 @@ internal fun MiniPlayerSurface(
                 modifier = materialModifier,
                 animated = animated,
                 liveVideoPalette = liveVideoPalette,
+                sharedAnimationTime = sharedAnimationTime,
             )
         }
         CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
@@ -779,6 +800,7 @@ internal fun CapsuleCompactSurfaceBackground(
     modifier: Modifier = Modifier,
     animated: Boolean = true,
     liveVideoPalette: Boolean = false,
+    sharedAnimationTime: State<Long>? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -835,6 +857,7 @@ internal fun CapsuleCompactSurfaceBackground(
         MiniPlayerBackgroundStyle.COLOR_FLOW ->
             CapsuleProceduralBackground(
                 effect = CapsuleBackgroundEffect.COLOR_FLOW,
+                sharedAnimationTime = sharedAnimationTime,
                 colors = palette,
                 modifier = modifier,
                 compact = true,
@@ -844,6 +867,7 @@ internal fun CapsuleCompactSurfaceBackground(
         MiniPlayerBackgroundStyle.CAPSULE_STAR ->
             CapsuleProceduralBackground(
                 effect = CapsuleBackgroundEffect.CAPSULE_STAR,
+                sharedAnimationTime = sharedAnimationTime,
                 liveVideoPalette = liveVideoPalette,
                 colors = palette,
                 modifier = modifier,
@@ -854,6 +878,7 @@ internal fun CapsuleCompactSurfaceBackground(
         MiniPlayerBackgroundStyle.NEBULA ->
             CapsuleProceduralBackground(
                 effect = CapsuleBackgroundEffect.NEBULA,
+                sharedAnimationTime = sharedAnimationTime,
                 colors = palette,
                 modifier = modifier,
                 compact = true,

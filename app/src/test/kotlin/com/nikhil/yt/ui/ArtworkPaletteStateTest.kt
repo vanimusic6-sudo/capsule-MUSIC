@@ -14,6 +14,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.nikhil.yt.ui.player.ArtworkPaletteCache
 import com.nikhil.yt.ui.player.capsuleArtworkPaletteKey
 import com.nikhil.yt.ui.player.rememberArtworkGradientColors
+import com.nikhil.yt.ui.player.rememberArtworkScene
+import com.nikhil.yt.ui.player.rememberMiniPaletteFlow
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +50,31 @@ class ArtworkPaletteStateTest {
             light = true
         }
         compose.runOnIdle { assertTrue(frames.all { it == red }) }
+    }
+
+    @Test fun compactPaletteSurvivesStopAndStartWithoutThemeFlash() {
+        val key = capsuleArtworkPaletteKey("resume")
+        val cache = ArtworkPaletteCache().apply { put(key, red) }
+        var visible by mutableStateOf(true)
+        var targetOverride by mutableStateOf<List<Color>?>(null)
+        var observed = emptyList<Color>()
+        var decoded = emptyList<Color>()
+        compose.setContent {
+            MaterialTheme {
+                val scene = rememberArtworkScene(key, null, visible, cache,
+                    refreshOnOpen = false, animatePalette = false, retainWhenDisabled = true)
+                val palette = rememberMiniPaletteFlow(targetOverride ?: scene.colors, visible)
+                SideEffect { decoded = scene.colors; observed = palette }
+            }
+        }
+        compose.runOnIdle { assertEquals(red, observed); visible = false; targetOverride = blue }
+        compose.runOnIdle {
+            assertEquals(red, decoded)
+            assertEquals("Hidden palette must not snap to a new target", red, observed)
+            targetOverride = null
+            visible = true
+        }
+        compose.runOnIdle { assertEquals(red, observed) }
     }
 
     @Test fun aNewTrackNeverDisplaysStalePaletteFromThePreviousSong() {

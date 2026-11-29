@@ -23,6 +23,8 @@ internal class MiniPaletteFlow(initial: List<Color>) {
     var lastFrameNanos: Long? = null
 
     fun retarget(colors: List<Color>) { target = channels(colors) }
+    // STOP/START is not a new palette. Keep both filter stages and discard only elapsed wall time.
+    fun suspendClock() { lastFrameNanos = null }
     fun snap(colors: List<Color>) {
         retarget(colors)
         target.copyInto(lead)
@@ -59,8 +61,7 @@ internal fun rememberMiniPaletteFlow(target: List<Color>, visible: Boolean): Lis
     var displayed by remember { mutableStateOf(target) }
     LaunchedEffect(target, visible) {
         if (!visible) {
-            flow.snap(target)
-            displayed = target
+            flow.suspendClock()
             return@LaunchedEffect
         }
         flow.retarget(target)
