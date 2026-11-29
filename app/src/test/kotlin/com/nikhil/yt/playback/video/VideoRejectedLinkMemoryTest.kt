@@ -13,6 +13,15 @@ class VideoRejectedLinkMemoryTest {
         org.junit.Assert.assertFalse(canRestartVideoTransport(java.io.InterruptedIOException("Canceled")))
     }
 
+    @Test fun accessVerdictsNeverEnterTransportRecovery() {
+        for (kind in listOf(CapsuleVideoFailure.BOT_BLOCKED, CapsuleVideoFailure.RATE_LIMITED, CapsuleVideoFailure.UNAVAILABLE)) {
+            val failure = YouTubeVideoResolver.VideoBackendException(kind, "not available",
+                java.net.SocketTimeoutException("wrapped"))
+            assertTrue(isVideoAccessStop(failure))
+            assertFalse(canRestartVideoTransport(failure))
+        }
+    }
+
     @Test fun videoRecoveryReducesQualityWithoutChangingThePreference() {
         val auto = com.nikhil.yt.constants.CapsuleVideoQuality.AUTO
         val low = com.nikhil.yt.constants.CapsuleVideoQuality.P360

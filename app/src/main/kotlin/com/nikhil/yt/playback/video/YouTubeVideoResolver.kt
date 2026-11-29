@@ -70,6 +70,7 @@ object YouTubeVideoResolver {
     private const val CACHE_SAFETY_MS = 45_000L
     private val processSessionKey = UUID.randomUUID().toString()
     private val processPrewarmStarted = AtomicBoolean(false)
+    private val primaryRouteHealth = CapsuleVideoPrimaryRouteHealth()
     private val remoteExecutor = Executors.newFixedThreadPool(2) { task ->
         Thread(task, "capsule-video-ipc").apply { isDaemon = true }
     }
@@ -376,38 +377,33 @@ object YouTubeVideoResolver {
             if (admissionWaitMs >= 300L) Timber.tag(TAG).i(
                 "VIDEO metadata admission clip=%s waitMs=%d", videoId, admissionWaitMs,
             )
-            // Dedicated VIDEO parsers own the primary route. No parallel speculative
-            // requests and no custom direct-client carousel. WEB is a bounded last resort.
-            suspend fun webReserve(): CapsuleResolvedVideo {
+            // Use the already installed, independently scoped WEB extractor as the
+            // normal route. Keep the parser process as a bounded technical fallback.
+            // Access denial and rate-limit exceptions must propagate, not rotate clients.
+            suspend fun webCandidate(): CapsuleResolvedVideo? {
+                var finished = false
                 val candidate = withTimeoutOrNull(CapsuleVideoFastStartPolicy.primaryBudgetMs(quality.maxHeight)) {
-                    CapsuleWebVideoResolver.resolve(videoId, quality)
-                } ?: throw java.io.IOException("VIDEO reserve returned no stream")
-                if (candidate.delivery == CapsuleVideoDelivery.SABR) {
-                    throw java.io.IOException("VIDEO SABR is disabled in parser-first mode")
+                    CapsuleWebVideoResolver.resolve(videoId, quality).also { finished = true }
                 }
-                return candidate
+                if (finished) primaryRouteHealth.onWebCompleted()
+                else primaryRouteHealth.onWebDeadline(videoId)
+                return candidate?.takeUnless { it.delivery == CapsuleVideoDelivery.SABR }
             }
+            val preferWeb = !muxedOnly && primaryRouteHealth.shouldTryWeb(CapsuleInnerTubeXPlayer.sessionIdentity())
             val remote = if (freshWebOnly) {
-                webReserve()
+                webCandidate() ?: throw java.io.IOException("VIDEO web returned no compatible stream")
             } else {
-                try {
+                val primary = if (preferWeb) webCandidate() else null
+                primary ?: run {
+                    if (CapsuleVideoRequestGuard.isBlocked()) {
+                        throw CapsuleVideoRequestGuard.RequestBlockedException("VIDEO cooldown active")
+                    }
+                    Timber.tag(TAG).i("VIDEO using isolated parser clip=%s", videoId)
                     callRemoteExtractor(videoId, quality, muxedOnly, failedBackend, refresh, generation)
-                } catch (failure: VideoBackendException) {
-                    // A legacy parser's route-local BOT_BLOCKED is not a global rate limit.
-                    // Permit the existing bounded WEB reserve once, subject to its own
-                    // guard; never retry a blocked WEB route or unavailable content.
-                    if (muxedOnly || failedBackend == CapsuleWebVideoResolver.BACKEND ||
-                        CapsuleVideoRequestGuard.isBlocked() ||
-                        failure.failure !in setOf(CapsuleVideoFailure.EXTRACTOR, CapsuleVideoFailure.NETWORK,
-                            CapsuleVideoFailure.REMOTE_PROCESS_DIED, CapsuleVideoFailure.UNKNOWN,
-                            CapsuleVideoFailure.BOT_BLOCKED)
-                    ) throw failure
-                    Timber.tag(TAG).i("VIDEO parser-reserve clip=%s kind=%s", videoId, failure.failure)
-                    webReserve()
                 }
             }
             if (remote.delivery == CapsuleVideoDelivery.SABR) {
-                throw java.io.IOException("VIDEO SABR is disabled in parser-first mode")
+                throw java.io.IOException("VIDEO SABR is not enabled for direct playback")
             }
             val resolved = remote.toResolved(sourceMediaId)
             if (VideoRejectedLinks.isRejected(resolved.videoStreamUrl) ||

@@ -1380,13 +1380,14 @@ class MusicService :
                     if (!resumed) break
                 }
                 if (lease != videoSessionGeneration || player.currentMediaItem?.mediaId != mediaId ||
-                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO || CapsuleVideoRequestGuard.isBlocked()) return@launch
+                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO) return@launch
+                if (CapsuleVideoRequestGuard.isBlocked()) break
                 val attempt = ++videoRecoveryAttempts
                 val transientTransport = com.nikhil.yt.playback.video.canRestartVideoTransport(lastFailure)
                 // Keep validated DASH/HLS/progressive URLs and cached segments
                 // when the error is only a timeout/reset, not an access verdict.
-                // One restart, no extra extractor call; persistent outages fall
-                // back to MUSIC instead of rotating through unrelated parsers.
+                // One restart without extracting again, then a lower quality
+                // within the same clip and a finite recovery budget.
                 if (transientTransport && stream.delivery != com.nikhil.yt.innertube.video.CapsuleVideoDelivery.SABR &&
                     activeVideoTransportContext == videoTransportContext() &&
                     com.nikhil.yt.innertube.video.VideoStreamValidation.isFresh(stream.expiresAtMs)) {

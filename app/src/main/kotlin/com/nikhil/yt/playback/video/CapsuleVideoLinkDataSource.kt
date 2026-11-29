@@ -43,6 +43,9 @@ internal class VideoRetiredLinkException : IOException("VIDEO signed link was pr
 internal fun isVideoAccessStop(error: Throwable): Boolean =
     generateSequence(error as Throwable?) { it.cause }.take(12).any {
         it is VideoRetiredLinkException ||
+            (it is YouTubeVideoResolver.VideoBackendException && it.failure in setOf(
+                CapsuleVideoFailure.BOT_BLOCKED, CapsuleVideoFailure.RATE_LIMITED, CapsuleVideoFailure.UNAVAILABLE,
+            )) ||
             (it is InvalidResponseCodeException && it.responseCode in setOf(401, 403, 429)) ||
             it is com.nikhil.yt.innertube.CapsuleVideoRequestGuard.RequestBlockedException
     }
@@ -58,7 +61,7 @@ internal fun isTerminalVideoLoadFailure(error: Throwable): Boolean =
  * transient I/O failure. Never retry access refusals, expired links or local
  * parsing/decoder errors under the guise of a transport restart. */
 internal fun canRestartVideoTransport(error: Throwable): Boolean {
-    if (isTerminalVideoLoadFailure(error) || error.isExpectedAudioCdnInterruption()) return false
+    if (isVideoAccessStop(error) || isTerminalVideoLoadFailure(error) || error.isExpectedAudioCdnInterruption()) return false
     return generateSequence(error as Throwable?) { it.cause }.take(12).any {
         it is java.net.SocketTimeoutException || it is java.net.SocketException ||
             it is java.io.EOFException || it is java.net.UnknownHostException ||

@@ -37,7 +37,9 @@ internal object CapsuleWebVideoResolver {
         }
         val now = android.os.SystemClock.elapsedRealtime()
         val requestKey = "$videoId:${quality.name}"
-        if (now < botRetryAtMs || now < (retryAtByRequest[requestKey] ?: 0L)) return null
+        if (now < botRetryAtMs) throw YouTubeVideoResolver.VideoBackendException(
+            CapsuleVideoFailure.BOT_BLOCKED, "VIDEO request temporarily unavailable")
+        if (now < (retryAtByRequest[requestKey] ?: 0L)) return null
         val started = now
         val epoch = CapsuleVideoRequestGuard.resetEpoch()
         return try {
@@ -67,7 +69,13 @@ internal object CapsuleWebVideoResolver {
                 CapsuleVideoRequestGuard.noteBlockedAfterAllAttempts("rate_limited", epoch)
                 throw YouTubeVideoResolver.VideoBackendException(CapsuleVideoFailure.RATE_LIMITED, "VIDEO rate limited")
             }
-            if (kind == CapsuleVideoRequestGuard.FailureKind.BOT_CHECK) botRetryAtMs = now + 60_000L
+            if (kind == CapsuleVideoRequestGuard.FailureKind.BOT_CHECK) {
+                botRetryAtMs = now + 60_000L
+                throw YouTubeVideoResolver.VideoBackendException(CapsuleVideoFailure.BOT_BLOCKED, "VIDEO access check required")
+            }
+            if (kind == CapsuleVideoRequestGuard.FailureKind.FORBIDDEN || kind == CapsuleVideoRequestGuard.FailureKind.PERMANENT) {
+                throw YouTubeVideoResolver.VideoBackendException(CapsuleVideoFailure.UNAVAILABLE, "VIDEO unavailable")
+            }
             retryAtByRequest[requestKey] = now + 30_000L
             while (retryAtByRequest.size > 64) retryAtByRequest.remove(retryAtByRequest.keys.first())
             // Exception text may contain a signed URL: diagnostics remain structural.
