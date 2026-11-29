@@ -614,6 +614,7 @@ fun BottomSheetPlayer(
         },
         collapsedContent = {
             val miniVisible = onScreen && state.compactSurfaceVisible
+            CompositionLocalProvider(LocalMiniVideoPalette provides retainedVideoAmbient) {
             MiniPlayer(
                 // Avoid propagating the full-player's 300ms progress clock into a subtree that is
                 // completely covered. As soon as the collapse animation leaves the expanded
@@ -631,6 +632,7 @@ fun BottomSheetPlayer(
                 foregroundInteractive = state.compactForegroundAcceptsInput,
                 allowVideoPreview = videoOutputPlacement == CapsuleVideoOutputPlacement.MINI,
             )
+            }
         },
         backgroundContent = {
             // Generic sheets keep their old bridge. The classic player intentionally does NOT

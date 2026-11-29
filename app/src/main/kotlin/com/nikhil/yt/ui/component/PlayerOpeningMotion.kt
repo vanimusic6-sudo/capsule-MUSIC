@@ -365,3 +365,7 @@ internal fun playerPageContour(progress: Float, miniRadius: Float, density: Floa
         bleed = (radius.coerceAtLeast(0f) * 0.30f + density) * window(p, 0.75f, 1f),
     )
 }
+
+/** Overlapping optical handoff, independent of the decoder lease or direction. */
+internal fun playerMediaSourceAlpha(progress: Float): Float = 1f - playerSilkPhase(progress, 0.23f, 0.67f)
+internal fun playerMediaDestinationAlpha(progress: Float): Float = playerSilkPhase(progress, 0.17f, 0.72f)

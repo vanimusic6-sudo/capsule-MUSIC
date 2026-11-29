@@ -16,7 +16,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
+import com.nikhil.yt.ui.component.playerMediaSourceAlpha
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -190,12 +193,6 @@ fun CapsuleMiniPlayer(
         { frame -> if (frame.mediaId == trackId) miniAmbient = clipId to frame }
     }
     val miniAmbientVisible = miniVideoActive && miniAmbient?.first == clipId && miniAmbient != null
-    val miniAmbientAlpha = animateFloatAsState(
-        targetValue = if (miniAmbientVisible && visualsActive) 1f else 0f,
-        animationSpec = tween(if (visualsActive) 300 else 0), label = "miniVideoLight",
-    )
-    val miniAmbientMounted by remember { derivedStateOf { miniAmbientAlpha.value > 0f } }
-    val miniAmbientDark by remember { derivedStateOf { miniAmbientAlpha.value > 0.5f } }
 
     val miniPlayerBackground by
         rememberEnumPreference(
@@ -214,6 +211,26 @@ fun CapsuleMiniPlayer(
                     miniPlayerBackground !=
                     MiniPlayerBackgroundStyle.THEME,
         )
+
+    // VIDEO supplies pigment, not another wallpaper renderer. Every selected
+    // material keeps its native geometry, highlights, and procedural effects.
+    val sharedSample = LocalMiniVideoPalette.current
+    val videoBands = if (miniVideoActive) {
+        (miniAmbient?.second?.takeIf { miniAmbientVisible } ?: sharedSample?.takeIf {
+            it.mediaId == trackId
+        })?.bands
+    } else null
+    val themed = miniPlayerBackground == MiniPlayerBackgroundStyle.THEME
+    val fallback = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.tertiary)
+    val basePalette = List(3) { miniArtworkColors.getOrElse(it) { fallback[it] } }
+    val targetPalette = remember(basePalette, videoBands, themed) {
+        if (themed) basePalette else capsuleMiniVideoPalette(basePalette, videoBands)
+    }
+    val color0 by animateColorAsState(targetPalette[0], tween(if (visualsActive) 420 else 0), label = "miniPigment0")
+    val color1 by animateColorAsState(targetPalette[1], tween(if (visualsActive) 420 else 0), label = "miniPigment1")
+    val color2 by animateColorAsState(targetPalette[2], tween(if (visualsActive) 420 else 0), label = "miniPigment2")
+    val materialPalette = remember(color0, color1, color2) { listOf(color0, color1, color2) }
 
     if (!visualsActive && !(keepWarm && onScreen)) {
         // Keep the measurement only when this is not the retained full-player dock.
@@ -608,9 +625,9 @@ fun CapsuleMiniPlayer(
         MiniPlayerSurface(
             style = miniPlayerBackground,
             pureBlack = pureBlack,
-            colors = miniArtworkColors,
+            colors = materialPalette,
             animated =
-                decorativeMotion && !miniVideoActive &&
+                decorativeMotion &&
                     isPlaying &&
                     playbackState == Player.STATE_READY,
             glassBackdrop = if (visualsActive) glassBackdrop else null,
@@ -634,7 +651,7 @@ fun CapsuleMiniPlayer(
                                 capsuleLightCompactTokens(MaterialTheme.colorScheme).outline
                             } else {
                                 capsuleSurfaceOutline(
-                                    miniArtworkColors,
+                                    materialPalette,
                                     glass = miniPlayerBackground == MiniPlayerBackgroundStyle.GLASS,
                                 )
                             },
@@ -642,16 +659,6 @@ fun CapsuleMiniPlayer(
                             miniPlayerShape,
                     ),
         ) {
-            val sample = miniAmbient?.second
-            if (sample != null && visualsActive && (miniAmbientVisible || miniAmbientMounted)) {
-                CapsuleVideoAmbientBackdrop(
-                    bands = sample.bands, field = sample.field,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = miniAmbientAlpha.value },
-                    animated = visualsActive && allowVideoPreview && miniVideoActive,
-                )
-            }
-            CompositionLocalProvider(LocalContentColor provides
-                (if (miniAmbientDark) Color.White else LocalContentColor.current)) {
             Row(
                 verticalAlignment =
                     Alignment.CenterVertically,
@@ -719,7 +726,6 @@ fun CapsuleMiniPlayer(
                     standardStyle = standardStyle,
                     interactionEnabled = foregroundInteractive,
                 )
-            }
             }
         }
     }
@@ -887,6 +893,7 @@ private fun CapsuleMiniPlayButton(
 
     // One animated width owns both the perimeter and the child layout. The Row
     // remeasures its weighted metadata as the video opens, so nothing overlaps.
+    val mediaTravel = LocalPlayerMediaTravel.current
     val renderPreview = preview && allowVideoPreview
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val targetWidth = if (preview) capsuleMiniVideoWidth(screenWidth).dp else MiniMediaHeight
@@ -907,7 +914,13 @@ private fun CapsuleMiniPlayButton(
         contentAlignment =
             Alignment.Center,
         modifier = Modifier.size(width = animatedWidth, height = MiniMediaHeight)
-            .miniPlayerProgress(progress),
+            .graphicsLayer {
+                val p = mediaTravel?.invoke() ?: 0f
+                alpha = playerMediaSourceAlpha(p)
+                val dissolve = 1f - alpha
+                scaleX = 1f - 0.045f * dissolve
+                scaleY = scaleX
+            }.miniPlayerProgress(progress),
     ) {
         Box(
             contentAlignment =

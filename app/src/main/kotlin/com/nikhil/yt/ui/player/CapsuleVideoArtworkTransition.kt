@@ -16,6 +16,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
+import com.nikhil.yt.ui.component.playerMediaDestinationAlpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
@@ -153,7 +155,15 @@ internal fun CapsuleVideoArtworkTransition(
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val mediaTravel = LocalPlayerMediaTravel.current
+    BoxWithConstraints(modifier.fillMaxSize().graphicsLayer {
+        val reveal = mediaTravel?.invoke()?.let(::playerMediaDestinationAlpha) ?: 1f
+        alpha = reveal
+        val dissolve = 1f - reveal
+        scaleX = 1f - 0.035f * dissolve
+        scaleY = scaleX
+        translationY = 6.dp.toPx() * dissolve
+    }, contentAlignment = Alignment.Center) {
         val slotWidth = constraints.maxWidth.coerceAtLeast(1)
         val slotHeight = constraints.maxHeight.coerceAtLeast(1)
         val coverWidth = if (fillArtworkSlot) slotWidth else min(slotWidth, slotHeight)

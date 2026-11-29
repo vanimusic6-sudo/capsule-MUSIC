@@ -68,7 +68,23 @@ internal data class CapsuleVideoAmbientFrame(
     val field: CapsuleColorField,
 )
 
-/** Only the mounted full player provides a sink; all other video surfaces are inert. */
+/** A full-player sample is a warm fallback when the compact output reattaches. */
+internal val LocalMiniVideoPalette = staticCompositionLocalOf<CapsuleVideoAmbientFrame?> { null }
+
+/** Three regional pigments feed the existing material palette, never its geometry. */
+internal fun capsuleMiniVideoPalette(fallback: List<Color>, bands: List<Color>?): List<Color> {
+    if (bands.isNullOrEmpty()) return fallback
+    return List(3) { index ->
+        val first = index * bands.size / 3
+        val end = ((index + 1) * bands.size / 3).coerceAtLeast(first + 1).coerceAtMost(bands.size)
+        val region = bands.subList(first.coerceAtMost(bands.lastIndex), end)
+        Color(region.map { it.red }.average().toFloat(),
+            region.map { it.green }.average().toFloat(),
+            region.map { it.blue }.average().toFloat())
+    }
+}
+
+/** Only the active video output provides a sink; other surfaces are inert. */
 internal val LocalCapsuleVideoAmbientEnabled = staticCompositionLocalOf { false }
 internal val LocalCapsuleVideoAmbientSink =
     staticCompositionLocalOf<((CapsuleVideoAmbientFrame) -> Unit)?> { null }

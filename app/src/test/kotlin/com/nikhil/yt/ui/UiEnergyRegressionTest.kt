@@ -90,7 +90,7 @@ class UiEnergyRegressionTest {
             "val decorativeMotion = visualsActive && LocalCapsuleBackgroundMotionEnabled.current",
         ))
         assertTrue(normalized.contains(
-            "animated = decorativeMotion && !miniVideoActive && isPlaying && playbackState == Player.STATE_READY",
+            "animated = decorativeMotion && isPlaying && playbackState == Player.STATE_READY",
         ))
     }
 

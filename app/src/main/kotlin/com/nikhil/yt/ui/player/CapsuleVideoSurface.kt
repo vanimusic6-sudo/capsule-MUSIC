@@ -8,6 +8,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.view.TextureView
 import android.view.View
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -86,9 +89,14 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     val frame = still?.takeIf { it.exiting ||
         (!player.playWhenReady && it.mediaId == player.currentMediaItem?.mediaId) }
     val handoffBitmap = handoff?.takeIf {
-        it.mediaId == state.mediaId && (!outputActive || !it.presented)
+        it.mediaId == state.mediaId
     }?.bitmap
     val visibleBitmap = frame?.bitmap ?: handoffBitmap
+    val handoffOpacity by animateFloatAsState(
+        targetValue = if (frame != null || !outputActive || handoff?.presented != true) 1f else 0f,
+        animationSpec = tween(if (frame != null || !outputActive || handoff?.presented != true) 0 else 180),
+        label = "videoFrameDissolve",
+    )
     // Decoder dimensions can arrive after the first frame. A provisional 16:9
     // slot must never become a permanent lock for square/portrait clips.
     val coded = player.videoSize
@@ -117,7 +125,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
             Image(
                 bitmap = remember(visibleBitmap) { visibleBitmap.asImageBitmap() },
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = handoffOpacity },
                 contentScale = contentScale,
             )
         }

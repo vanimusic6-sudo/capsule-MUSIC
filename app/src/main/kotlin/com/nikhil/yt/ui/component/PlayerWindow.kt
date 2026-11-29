@@ -52,6 +52,7 @@ internal fun PlayerWindow(
     backgroundContent: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val mediaTravel = remember(state) { { state.visualProgress } }
     val arbiter = remember(state) { MiniPlayerGestureArbiter() }
     val insets = WindowInsets.systemBars
     val direction = LocalLayoutDirection.current
@@ -141,6 +142,7 @@ internal fun PlayerWindow(
                 CompositionLocalProvider(
                     LocalCapsuleBackgroundMotionEnabled provides sourceClock,
                     LocalMiniPlayerGestureArbiter provides arbiter,
+                    LocalPlayerMediaTravel provides mediaTravel,
                 ) { collapsedContent() }
             }
         }
@@ -201,6 +203,7 @@ internal fun PlayerWindow(
                     CompositionLocalProvider(
                         LocalCapsuleBackgroundMotionEnabled provides (pageDraws && !state.isAnimationRunning),
                         LocalPlayerSceneTransition provides sceneTransitioning,
+                        LocalPlayerMediaTravel provides mediaTravel,
                     ) {
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
@@ -232,3 +235,6 @@ internal val LocalPlayerNavigationHeight = staticCompositionLocalOf { 0.dp }
 
 /** A cached artwork enters with the page instead of starting a separate reveal. */
 internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
+
+/** Shared position for a reversible optical media handoff; null outside PlayerWindow. */
+internal val LocalPlayerMediaTravel = staticCompositionLocalOf<(() -> Float)?> { null }
