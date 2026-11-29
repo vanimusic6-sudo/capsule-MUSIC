@@ -19,6 +19,8 @@ import kotlin.math.abs
 // A 340ms active cadence and longer idle backoff feed the SAME smooth shader;
 // they do not cap or slow the actual Media3 video decoder.
 internal const val VIDEO_AMBIENT_CAPTURE_INTERVAL_MS = 340L
+// Overlap successive frame samples without changing native material effects.
+internal const val MINI_VIDEO_PALETTE_BLEND_MS = 620
 internal fun capsuleVideoAmbientCaptureIntervalMs(unchangedSamples: Int): Long = when {
     unchangedSamples < 3 -> VIDEO_AMBIENT_CAPTURE_INTERVAL_MS
     unchangedSamples < 8 -> 640L

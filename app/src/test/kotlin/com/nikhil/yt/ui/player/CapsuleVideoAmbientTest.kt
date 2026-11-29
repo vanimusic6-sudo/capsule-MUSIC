@@ -49,6 +49,12 @@ class CapsuleVideoAmbientTest {
         bitmap.recycle()
     }
 
+    @Test fun compactMotionKeepsPauseFeedbackAndOverlappingColorSamples() {
+        assertTrue(capsuleMiniPauseScale(false) in 0.8f..0.95f)
+        assertTrue(capsuleMiniPauseScale(true) == 1f)
+        assertTrue(MINI_VIDEO_PALETTE_BLEND_MS > VIDEO_AMBIENT_CAPTURE_INTERVAL_MS)
+    }
+
     @Test fun bufferingAndRecoveryKeepTheLastVideoPaletteVisible() {
         val initial = CapsuleVideoPlaybackState(
             preferredMode = CapsulePlaybackMode.VIDEO,

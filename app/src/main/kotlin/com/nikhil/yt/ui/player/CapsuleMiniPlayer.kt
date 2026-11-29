@@ -88,6 +88,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -147,9 +148,9 @@ private val CapsuleMiniError =
     Color(0xFFFF8A8A)
 
 // Avoid Material's inherited 24sp line height being applied to both metadata
-// lines in a fixed 64dp mini player. Keep the actual text sizes unchanged.
+// lines in a fixed 64dp mini player. Use the system sans family with explicit weights.
 private val CapsuleMiniMetadataTextStyle =
-    TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+    TextStyle(fontFamily = FontFamily.SansSerif, platformStyle = PlatformTextStyle(includeFontPadding = false))
 
 /** Reserve vertical space for full glyphs even with large system text scaling. */
 internal fun capsuleMiniMetadataVerticalPadding(fontScale: Float) =
@@ -227,9 +228,9 @@ fun CapsuleMiniPlayer(
     val targetPalette = remember(basePalette, videoBands, themed) {
         if (themed) basePalette else capsuleMiniVideoPalette(basePalette, videoBands)
     }
-    val color0 by animateColorAsState(targetPalette[0], tween(if (visualsActive) 280 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "miniPigment0")
-    val color1 by animateColorAsState(targetPalette[1], tween(if (visualsActive) 280 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "miniPigment1")
-    val color2 by animateColorAsState(targetPalette[2], tween(if (visualsActive) 280 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "miniPigment2")
+    val color0 by animateColorAsState(targetPalette[0], tween(if (visualsActive) MINI_VIDEO_PALETTE_BLEND_MS else 0, easing = FastOutSlowInEasing), label = "miniPigment0")
+    val color1 by animateColorAsState(targetPalette[1], tween(if (visualsActive) MINI_VIDEO_PALETTE_BLEND_MS else 0, easing = FastOutSlowInEasing), label = "miniPigment1")
+    val color2 by animateColorAsState(targetPalette[2], tween(if (visualsActive) MINI_VIDEO_PALETTE_BLEND_MS else 0, easing = FastOutSlowInEasing), label = "miniPigment2")
     val materialPalette = remember(color0, color1, color2) { listOf(color0, color1, color2) }
 
     if (!visualsActive && !(keepWarm && onScreen)) {
@@ -910,6 +911,19 @@ private fun CapsuleMiniPlayButton(
         animationSpec = tween(if (visible) 220 else 0), label = "miniVideoReveal",
     )
     val videoFullyRevealed by remember { derivedStateOf { videoOpacity.value >= 0.999f } }
+    // Scale the entire outlined tile together, keeping its measured touch target
+    // and decoder viewport stable. isPlaying is the playback intent (not buffering).
+    val mediaPauseScale = animateFloatAsState(
+        targetValue = capsuleMiniPauseScale(isPlaying),
+        animationSpec = tween(if (visible) 300 else 0, easing = FastOutSlowInEasing),
+        label = "miniMediaPauseScale",
+    )
+    val pauseOverlay = animateFloatAsState(
+        targetValue = if (isPlaying) 0f else 1f,
+        animationSpec = tween(if (visible) 220 else 0, easing = FastOutSlowInEasing),
+        label = "miniPauseOverlay",
+    )
+    val pauseOverlayVisible by remember { derivedStateOf { pauseOverlay.value > 0f } }
     Box(
         contentAlignment =
             Alignment.Center,
@@ -918,7 +932,7 @@ private fun CapsuleMiniPlayButton(
                 val p = mediaTravel?.invoke() ?: 0f
                 alpha = playerMediaSourceAlpha(p)
                 val dissolve = 1f - alpha
-                scaleX = 1f - 0.045f * dissolve
+                scaleX = (1f - 0.045f * dissolve) * mediaPauseScale.value
                 scaleY = scaleX
             }.miniPlayerProgress(progress),
     ) {
@@ -976,14 +990,11 @@ private fun CapsuleMiniPlayButton(
                 }
             }
 
-            if (
-                !isPlaying ||
-                playbackState ==
-                Player.STATE_ENDED
-            ) {
+            if (!isPlaying || pauseOverlayVisible) {
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer { alpha = pauseOverlay.value }
                         .background(
                             Color.Black.copy(alpha = 0.4f),
                             MiniMediaInnerShape,
@@ -1007,7 +1018,7 @@ private fun CapsuleMiniPlayButton(
                     tint =
                         Color.White,
                     modifier =
-                        Modifier.size(20.dp),
+                        Modifier.size(20.dp).graphicsLayer { alpha = pauseOverlay.value },
                 )
             }
         }
@@ -1055,6 +1066,7 @@ internal fun CapsuleMiniSongMetadata(
     modifier: Modifier = Modifier,
 ) {
     val fontScale = LocalDensity.current.fontScale
+    val compactTypography = fontScale >= 1.45f || hasError
     val metadataGap = when {
         fontScale >= 1.9f -> 1.dp
         fontScale >= 1.45f -> 2.dp
@@ -1074,11 +1086,11 @@ internal fun CapsuleMiniSongMetadata(
                     metadata.title,
                 color =
                     LocalContentColor.current,
-                fontSize = 14.sp,
-                lineHeight = if (fontScale >= 1.9f) 16.sp else 17.sp,
+                fontSize = if (compactTypography) 14.sp else 16.sp,
+                lineHeight = if (fontScale >= 1.9f) 16.sp else if (compactTypography) 17.sp else 20.sp,
                 style = CapsuleMiniMetadataTextStyle,
                 fontWeight =
-                    FontWeight.Medium,
+                    FontWeight.Bold,
                 maxLines = 1,
                 overflow =
                     TextOverflow.Clip,
@@ -1137,10 +1149,11 @@ internal fun CapsuleMiniSongMetadata(
                     text = metadata.artists.map { it.name }.filter { it.isNotBlank() }.joinToString(" • "),
                     color =
                         LocalContentColor.current.copy(
-                            alpha = 0.7f,
+                            alpha = 0.82f,
                         ),
-                    fontSize = 12.sp,
-                    lineHeight = if (fontScale >= 1.9f) 14.sp else 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (compactTypography) 12.sp else 14.sp,
+                    lineHeight = if (fontScale >= 1.9f) 14.sp else if (compactTypography) 15.sp else 17.sp,
                     style = CapsuleMiniMetadataTextStyle,
                     maxLines = 1,
                     overflow =

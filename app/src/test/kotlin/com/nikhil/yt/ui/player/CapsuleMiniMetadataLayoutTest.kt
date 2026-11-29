@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 class CapsuleMiniMetadataLayoutTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun assertMetadataFits(fontScale: Float, explicit: Boolean) {
+    private fun assertMetadataFits(fontScale: Float, explicit: Boolean, mediaWidth: Int = 56) {
         val metadata = MediaMetadata(
             id = "mini-narrow", title = "Life Goes On",
             artists = listOf(MediaMetadata.Artist(null, "Giulio Cercato")),
@@ -60,7 +60,7 @@ class CapsuleMiniMetadataLayoutTest {
                             ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Spacer(Modifier.width(44.dp))
+                            Spacer(Modifier.width(mediaWidth.dp))
                             Spacer(Modifier.width(12.dp))
                             CapsuleMiniSongMetadata(
                                 mediaMetadata = metadata,
@@ -91,6 +91,9 @@ class CapsuleMiniMetadataLayoutTest {
             compose.onNodeWithText("E", useUnmergedTree = true).assertExists()
         }
     }
+
+    @Test fun narrowVideoWindowKeepsLargerBoldTextInsideDock() =
+        assertMetadataFits(fontScale = 1f, explicit = true, mediaWidth = 96)
 
     @Test fun narrowPhoneDisplaysArtistAtLargeFontScale() =
         assertMetadataFits(fontScale = 1.6f, explicit = false)

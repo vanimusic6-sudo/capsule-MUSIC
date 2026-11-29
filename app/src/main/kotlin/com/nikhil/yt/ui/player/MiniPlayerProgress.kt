@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
+/** Optical pause feedback; the measured surface and touch bounds stay unchanged. */
+internal fun capsuleMiniPauseScale(playbackIntent: Boolean): Float = if (playbackIntent) 1f else 0.88f
+
 internal val MiniMediaHeight = 56.dp
 internal val MiniMediaRadius = 12.dp
 internal val MiniMediaStroke = 1.5.dp
