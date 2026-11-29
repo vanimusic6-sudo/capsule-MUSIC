@@ -708,6 +708,8 @@ class CapsuleVideoSessionTest {
         advanceTimeBy(261); runCurrent()
         f.clip.state = Player.STATE_BUFFERING; f.clip.playing = false; f.clip.event()
         advanceTimeBy(12_100); runCurrent()
+        assertTrue("Loader has a chance to retry after the first read timeout", f.failures.isEmpty())
+        advanceTimeBy(CAPSULE_VIDEO_REBUFFER_IDLE_MS - 12_100 + 500); runCurrent()
         assertEquals(1, f.failures.size)
         assertTrue(f.failures.single() is java.net.SocketTimeoutException)
         assertEquals(1f, f.music.volume)

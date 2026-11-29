@@ -75,7 +75,11 @@ internal const val CAPSULE_SOUND_RAMP_STEPS = 5
 internal const val CAPSULE_VIDEO_MIN_BUFFER_MS = 30_000
 internal const val CAPSULE_VIDEO_MAX_BUFFER_MS = 75_000
 internal const val CAPSULE_VIDEO_START_BUFFER_MS = 1_800
-internal const val CAPSULE_VIDEO_REBUFFER_MS = 8_000
+// Do not require another eight seconds of media before recovering on a weak link.
+internal const val CAPSULE_VIDEO_REBUFFER_MS = 5_000
+// Allow the 12s transport read deadline and one loader reconnect to complete.
+internal const val CAPSULE_VIDEO_REBUFFER_IDLE_MS = 20_000L
+internal const val CAPSULE_VIDEO_REBUFFER_HARD_MS = 30_000L
 internal const val CAPSULE_VIDEO_TARGET_BUFFER_BYTES = 32 * 1024 * 1024
 
 /**
@@ -979,7 +983,7 @@ internal class CapsuleVideoSession(
                 // healthy long clip at eight seconds while it is still synchronizing.
                 // Keep both the no-progress deadline and a hard overall startup bound.
                 if (startupIdleMs >= startupBudgetMs || startupMs >= 30_000L ||
-                    stallMs >= 12_000L || rebufferMs >= 30_000L || frozenClockMs >= 12_000L
+                    stallMs >= CAPSULE_VIDEO_REBUFFER_IDLE_MS || rebufferMs >= CAPSULE_VIDEO_REBUFFER_HARD_MS || frozenClockMs >= 12_000L
                 ) {
                     Timber.tag("CapsuleVideo").w(
                         "VIDEO readiness timeout surface=%s frame=%s selectedAudio=%s videoState=%s playing=%s musicMs=%s videoMs=%s rebufferMs=%s frozenClockMs=%s",
@@ -1064,7 +1068,7 @@ internal class CapsuleVideoSession(
 
     private fun fail(cause: Throwable) {
         val failed = id ?: return
-        Timber.tag("CapsuleVideo").w(cause, "session-failure id=%s; MUSIC restored", failed)
+        Timber.tag("CapsuleVideo").w("session-failure id=%s type=%s; MUSIC restored", failed, cause.javaClass.simpleName)
         stop(synchronizeMusic = false)
         onFailure(failed, cause)
     }

@@ -1336,11 +1336,20 @@ class MusicService :
         restoreMusicAfterVideoFailure()
         com.nikhil.yt.playback.video.sabr.SabrVideoRegistry.remove(mediaId)
         activeResolvedVideo?.let { YouTubeVideoResolver.retireLocalStream(it.videoId) }
-        Timber.tag("CapsuleVideo").w(failure, "VIDEO session failed; original MUSIC continues")
+        // HTTP exceptions can embed signed playback URLs. Log the type/status, not the raw message or stack.
+        val status = generateSequence(failure) { it.cause }.take(12)
+            .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode
+        Timber.tag("CapsuleVideo").w("VIDEO session failed type=%s status=%s; original MUSIC continues",
+            failure.javaClass.simpleName, status?.toString() ?: "none")
         videoPlaybackState.value = state.copy(
             preferredMode = CapsulePlaybackMode.AUDIO, mode = CapsulePlaybackMode.AUDIO,
             phase = CapsuleVideoPhase.REQUEST_ERROR, firstFrameReady = false,
-            message = failure.message ?: "VIDEO unavailable — original AUDIO continues",
+            message = when {
+                com.nikhil.yt.playback.video.isVideoAccessStop(failure) -> "VIDEO access unavailable — AUDIO continues"
+                status != null -> "VIDEO HTTP $status — AUDIO continues"
+                else -> "VIDEO unavailable — original AUDIO continues"
+            },
             requestBlockedUntilMs = guard?.blockedUntilMs ?: 0L,
             requestBlockReason = guard?.reason,
         )
@@ -1359,7 +1368,10 @@ class MusicService :
             it is java.io.IOException ||
                 it is androidx.media3.datasource.HttpDataSource.HttpDataSourceException
         }
-        if (!recoverable || stream == null || videoRecoveryAttempts >= com.nikhil.yt.playback.video.VIDEO_RECOVERY_MAX_ATTEMPTS ||
+        val unsafeTransport = generateSequence(failure) { it.cause }.take(12).any {
+            it is javax.net.ssl.SSLException || it is java.net.ProtocolException
+        }
+        if (!recoverable || unsafeTransport || stream == null || videoRecoveryAttempts >= com.nikhil.yt.playback.video.VIDEO_RECOVERY_MAX_ATTEMPTS ||
             com.nikhil.yt.playback.video.isVideoAccessStop(failure) ||
             CapsuleVideoRequestGuard.isBlocked()
         ) { failVideoSession(mediaId, failure); return }

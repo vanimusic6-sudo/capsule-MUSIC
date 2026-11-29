@@ -62,6 +62,7 @@ internal fun isTerminalVideoLoadFailure(error: Throwable): Boolean =
  * parsing/decoder errors under the guise of a transport restart. */
 internal fun canRestartVideoTransport(error: Throwable): Boolean {
     if (isVideoAccessStop(error) || isTerminalVideoLoadFailure(error) || error.isExpectedAudioCdnInterruption()) return false
+    if (generateSequence(error as Throwable?) { it.cause }.take(12).any { it is javax.net.ssl.SSLException || it is java.net.ProtocolException }) return false
     return generateSequence(error as Throwable?) { it.cause }.take(12).any {
         it is java.net.SocketTimeoutException || it is java.net.SocketException ||
             it is java.io.EOFException || it is java.net.UnknownHostException ||
@@ -69,9 +70,9 @@ internal fun canRestartVideoTransport(error: Throwable): Boolean {
     }
 }
 
-internal class CapsuleVideoLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(1) {
+internal class CapsuleVideoLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(2) {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        if (isTerminalVideoLoadFailure(info.exception) || info.exception.isExpectedAudioCdnInterruption()) return C.TIME_UNSET
+        if (isVideoAccessStop(info.exception) || isTerminalVideoLoadFailure(info.exception) || info.exception.isExpectedAudioCdnInterruption()) return C.TIME_UNSET
         if (!canRestartVideoTransport(info.exception)) return super.getRetryDelayMsFor(info)
         // Bounded loader-level recovery preserves the selected representation and buffer.
         return when (info.errorCount) { 1 -> 250L; 2 -> 1_000L; else -> C.TIME_UNSET }

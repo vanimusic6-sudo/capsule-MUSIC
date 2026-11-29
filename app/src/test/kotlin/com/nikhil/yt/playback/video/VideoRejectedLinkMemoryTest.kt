@@ -11,6 +11,7 @@ class VideoRejectedLinkMemoryTest {
         org.junit.Assert.assertFalse(canRestartVideoTransport(VideoRetiredLinkException()))
         org.junit.Assert.assertFalse(canRestartVideoTransport(java.io.IOException("bad media format")))
         org.junit.Assert.assertFalse(canRestartVideoTransport(java.io.InterruptedIOException("Canceled")))
+        org.junit.Assert.assertFalse(canRestartVideoTransport(javax.net.ssl.SSLException("certificate error", java.net.SocketException("reset"))))
     }
 
     @Test fun accessVerdictsNeverEnterTransportRecovery() {
