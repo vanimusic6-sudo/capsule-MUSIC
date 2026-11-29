@@ -13,6 +13,16 @@ class VideoRejectedLinkMemoryTest {
         org.junit.Assert.assertFalse(canRestartVideoTransport(java.io.InterruptedIOException("Canceled")))
     }
 
+    @Test fun videoRecoveryReducesQualityWithoutChangingThePreference() {
+        val auto = com.nikhil.yt.constants.CapsuleVideoQuality.AUTO
+        val low = com.nikhil.yt.constants.CapsuleVideoQuality.P360
+        val mid = com.nikhil.yt.constants.CapsuleVideoQuality.P480
+        assertEquals(mid, capsuleVideoRecoveryQuality(auto, 720, 2))
+        assertEquals(low, capsuleVideoRecoveryQuality(auto, 480, 2))
+        assertEquals(low, capsuleVideoRecoveryQuality(auto, 720, 3))
+        assertEquals(low, capsuleVideoRecoveryQuality(low, 720, 1))
+    }
+
     @Test fun rejectsOnlyTheExactLinkForABoundedInterval() {
         var now = 0L
         val memory = VideoRejectedLinkMemory { now }

@@ -1359,7 +1359,7 @@ class MusicService :
             it is java.io.IOException ||
                 it is androidx.media3.datasource.HttpDataSource.HttpDataSourceException
         }
-        if (!recoverable || stream == null || videoRecoveryAttempts >= 2 ||
+        if (!recoverable || stream == null || videoRecoveryAttempts >= com.nikhil.yt.playback.video.VIDEO_RECOVERY_MAX_ATTEMPTS ||
             com.nikhil.yt.playback.video.isVideoAccessStop(failure) ||
             CapsuleVideoRequestGuard.isBlocked()
         ) { failVideoSession(mediaId, failure); return }
@@ -1370,7 +1370,17 @@ class MusicService :
         videoRecoveryJob?.cancel()
         videoRecoveryJob = scope.launch {
             var lastFailure = failure
-            while (videoRecoveryAttempts < 2 && !CapsuleVideoRequestGuard.isBlocked()) {
+            while (videoRecoveryAttempts < com.nikhil.yt.playback.video.VIDEO_RECOVERY_MAX_ATTEMPTS && !CapsuleVideoRequestGuard.isBlocked()) {
+                // Wait briefly for an actual network return, not a loop of dead CDN/extractor calls.
+                if (!connectivityObserver.isCurrentlyConnected()) {
+                    val resumed = kotlinx.coroutines.withTimeoutOrNull(com.nikhil.yt.playback.video.VIDEO_RECOVERY_OFFLINE_WAIT_MS) {
+                        while (!connectivityObserver.isCurrentlyConnected()) delay(500L)
+                        true
+                    } == true
+                    if (!resumed) break
+                }
+                if (lease != videoSessionGeneration || player.currentMediaItem?.mediaId != mediaId ||
+                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO || CapsuleVideoRequestGuard.isBlocked()) return@launch
                 val attempt = ++videoRecoveryAttempts
                 val transientTransport = com.nikhil.yt.playback.video.canRestartVideoTransport(lastFailure)
                 // Keep validated DASH/HLS/progressive URLs and cached segments
@@ -1388,17 +1398,20 @@ class MusicService :
                         startVideoSession(mediaId, stream)
                         return@launch
                     }
-                    break
+                    // A second transport failure must use the remaining recovery budget,
+                    // not drop directly to AUDIO. Lower the representation instead.
                 }
-                // Always try the dedicated parsers before renewing a WEB reserve.
                 val refreshWebFirst = false
+                val recoveryQuality = com.nikhil.yt.playback.video.capsuleVideoRecoveryQuality(
+                    capsuleVideoQuality, stream.videoFormat.height ?: stream.maxHeight, attempt,
+                )
                 Timber.tag("CapsuleVideo").i(
                     "VIDEO recover clip=%s attempt=%s backend=%s refreshWeb=%s",
                     stream.videoId, attempt, stream.backend, refreshWebFirst,
                 )
                 val result = withContext(Dispatchers.IO) {
                     YouTubeVideoResolver.recover(
-                        stream, capsuleVideoQuality, muxedOnly = attempt == 2,
+                        stream, recoveryQuality, muxedOnly = attempt >= com.nikhil.yt.playback.video.VIDEO_RECOVERY_MAX_ATTEMPTS,
                         refreshWebFirst = refreshWebFirst,
                     )
                 }
@@ -1412,7 +1425,12 @@ class MusicService :
                     return@launch
                 }
                 lastFailure = result.exceptionOrNull() ?: lastFailure
-                if (com.nikhil.yt.playback.video.isVideoAccessStop(lastFailure)) break
+                if (com.nikhil.yt.playback.video.isVideoAccessStop(lastFailure) ||
+                    (lastFailure as? YouTubeVideoResolver.VideoBackendException)?.failure in setOf(
+                        com.nikhil.yt.playback.video.CapsuleVideoFailure.BOT_BLOCKED,
+                        com.nikhil.yt.playback.video.CapsuleVideoFailure.RATE_LIMITED,
+                        com.nikhil.yt.playback.video.CapsuleVideoFailure.UNAVAILABLE,
+                    )) break
             }
             videoRecoveryJob = null
             if (lease == videoSessionGeneration && player.currentMediaItem?.mediaId == mediaId)
@@ -5454,7 +5472,10 @@ class MusicService :
                 // the existing AUDIO cache/stream factory is untouched.
                 // HLS already loads bounded media segments and manifests.
                 // A progressive Range wrapper must never wrap an m3u8 file.
-                if (boundedProgressive) CapsuleVideoChunkedDataSource.Factory(httpUpstream) {
+                if (boundedProgressive) CapsuleVideoChunkedDataSource.Factory(
+                    httpUpstream,
+                    retireIdleConnections = { videoTransportClient.connectionPool.evictAll() },
+                ) {
                     connectivityManager.activeNetwork?.networkHandle
                 } else httpUpstream,
             )

@@ -17,6 +17,27 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class CapsuleVideoChunkedDataSourceTest {
+    @Test fun resetOnRangeOpenReconnectsOnceWithIdenticalOffsetAndLength() {
+        val bytes = ByteArray(4096) { (it % 251).toByte() }
+        val cdn = MemoryCdn(bytes)
+        val opens = mutableListOf<DataSpec>()
+        val flaky = object : DataSource by cdn {
+            override fun getResponseHeaders() = cdn.responseHeaders
+            override fun open(dataSpec: DataSpec): Long {
+                opens += dataSpec
+                if (opens.size == 2) throw java.net.SocketException("Connection reset")
+                return cdn.open(dataSpec)
+            }
+        }
+        val source = CapsuleVideoChunkedDataSource(flaky, chunkBytes = 1024)
+        try {
+            source.open(DataSpec(uri))
+            assertArrayEquals(bytes, readAll(source))
+            assertEquals(opens[1].position, opens[2].position)
+            assertEquals(opens[1].length, opens[2].length)
+        } finally { source.close() }
+    }
+
     @Test fun defaultLongVideoStartsWithSmallRangeAndKeepsOneContinuousByteStream() {
         val bytes = ByteArray(3 * 1024 * 1024) { (it % 251).toByte() }
         val cdn = MemoryCdn(bytes)

@@ -57,6 +57,7 @@ internal class CapsuleVideoChunkedDataSource(
     upstream: DataSource,
     chunkBytes: Long = CAPSULE_VIDEO_CHUNK_BYTES,
     currentNetworkIdentity: () -> Long? = { null },
+    retireIdleConnections: (() -> Unit)? = null,
 ) : ProgressiveRangeSource(
     upstream = upstream,
     planFor = { spec ->
@@ -75,15 +76,22 @@ internal class CapsuleVideoChunkedDataSource(
     },
     networkIdentity = currentNetworkIdentity,
     canResume = ::isRecoverableVideoReadFailure,
+    // Same narrow, single reconnect contract as MUSIC. No retries of HTTP
+    // refusals, a cancelled read, or a full no-byte socket timeout.
+    canRetryRangeOpen = { failure -> isRecoverableVideoReadFailure(failure, false) },
+    afterRangeClose = retireIdleConnections?.let { retire ->
+        { idleMs -> if (idleMs >= 45_000L) retire() }
+    },
 ) {
     init { require(chunkBytes > 0L) }
 
     internal class Factory(
         private val upstreamFactory: DataSource.Factory,
         private val chunkBytes: Long = CAPSULE_VIDEO_CHUNK_BYTES,
+        private val retireIdleConnections: (() -> Unit)? = null,
         private val currentNetworkIdentity: () -> Long? = { null },
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            CapsuleVideoChunkedDataSource(upstreamFactory.createDataSource(), chunkBytes, currentNetworkIdentity)
+            CapsuleVideoChunkedDataSource(upstreamFactory.createDataSource(), chunkBytes, currentNetworkIdentity, retireIdleConnections)
     }
 }

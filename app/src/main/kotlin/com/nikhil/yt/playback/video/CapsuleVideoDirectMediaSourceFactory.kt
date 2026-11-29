@@ -139,7 +139,9 @@ internal class CapsuleVideoDirectMediaSourceFactory(
             check(manifest.getPeriod(0).adaptationSets.any { it.type == C.TRACK_TYPE_VIDEO } &&
                 manifest.getPeriod(0).adaptationSets.any { it.type == C.TRACK_TYPE_AUDIO })
             Timber.tag("CapsuleVideo").i("source-direct indexed DASH clip=%s maxHeight=%s", videoId, stream.maxHeight)
-            return DashMediaSource.Factory(CapsuleVideoTransportFactory(hlsUpstream, stream.userAgent, keys, stream.requestHeaders))
+            // Indexed DASH uses the same validated, adaptive byte ranges as direct MP4.
+            // HLS playlists and encrypted segment URLs still use their own unmodified source.
+            return DashMediaSource.Factory(CapsuleVideoTransportFactory(upstream, stream.userAgent, keys, stream.requestHeaders))
                 .setLoadErrorHandlingPolicy(errorPolicy).apply { drmProvider?.let(::setDrmSessionManagerProvider) }
                 .createMediaSource(manifest, mediaItem.buildUpon().setMimeType(MimeTypes.APPLICATION_MPD).setCustomCacheKey(null).build())
         }

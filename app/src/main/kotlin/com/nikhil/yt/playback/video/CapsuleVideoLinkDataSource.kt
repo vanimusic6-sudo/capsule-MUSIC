@@ -61,13 +61,24 @@ internal fun canRestartVideoTransport(error: Throwable): Boolean {
     if (isTerminalVideoLoadFailure(error) || error.isExpectedAudioCdnInterruption()) return false
     return generateSequence(error as Throwable?) { it.cause }.take(12).any {
         it is java.net.SocketTimeoutException || it is java.net.SocketException ||
-            it is java.io.EOFException || it is java.net.UnknownHostException
+            it is java.io.EOFException || it is java.net.UnknownHostException ||
+            (it is InvalidResponseCodeException && it.responseCode in setOf(408, 502, 504))
     }
 }
 
 internal class CapsuleVideoLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(1) {
-    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-        if (isTerminalVideoLoadFailure(info.exception)) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (isTerminalVideoLoadFailure(info.exception) || info.exception.isExpectedAudioCdnInterruption()) return C.TIME_UNSET
+        if (!canRestartVideoTransport(info.exception)) return super.getRetryDelayMsFor(info)
+        // Bounded loader-level recovery preserves the selected representation and buffer.
+        return when (info.errorCount) { 1 -> 250L; 2 -> 1_000L; else -> C.TIME_UNSET }
+    }
+
+    override fun getFallbackSelectionFor(
+        options: LoadErrorHandlingPolicy.FallbackOptions,
+        info: LoadErrorHandlingPolicy.LoadErrorInfo,
+    ): LoadErrorHandlingPolicy.FallbackSelection? =
+        if (isVideoAccessStop(info.exception)) null else super.getFallbackSelectionFor(options, info)
 }
 
 private val SAFE_VIDEO_CACHE_KEY = Regex("capsule:video(?:-stream)?:(?:(?:audio|video):)?[A-Za-z0-9_-]{11}:[0-9]+")
