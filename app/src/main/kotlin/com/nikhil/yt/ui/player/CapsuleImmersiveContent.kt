@@ -1060,6 +1060,7 @@ internal fun CapsuleImmersiveContent(
             presentingVideo = isVideo,
             needsSurface = needsVideoSurface,
             transitionKey = mediaMetadata.id,
+            videoSourceSize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id),
             sharedProgress = sharedVideoProgress,
             // Cover the final resampled pixel of the separate background layer.
             // A single dp of overlap conceals an otherwise visible sheet seam
@@ -1067,7 +1068,7 @@ internal fun CapsuleImmersiveContent(
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(artworkHeight + 1.dp),
             fillArtworkSlot = true,
             // Keep the full-bleed artwork, but morph into the same rounded
-            // 16:9 video window used by the other player styles.
+            // aspect-correct video window used by the other player styles.
             artworkCornerRadius = 0.dp,
             // Smaller circular finish; radius now grows continuously with
             // the container instead of jumping near the end of the morph.

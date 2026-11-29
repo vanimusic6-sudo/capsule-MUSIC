@@ -592,6 +592,7 @@ fun CapsulePlayerContent(
                     presentingVideo = isCapsuleVideoPlaying,
                     needsSurface = needsVideoSurface,
                     transitionKey = mediaMetadata.id,
+                    videoSourceSize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id),
                     fillArtworkSlot = useClayLayout,
                     artworkCornerRadius = 16.dp,
                     // No late corner pop: keep the same silhouette radius

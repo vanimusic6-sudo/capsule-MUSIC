@@ -15,6 +15,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.nikhil.yt.playback.video.CapsulePlaybackMode
 import com.nikhil.yt.playback.video.CapsuleVideoPhase
@@ -32,6 +33,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "w400dp-h800dp")
 class CapsuleVideoArtworkTransitionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun realAspectFitsBothScreenLimits() {
+        assertEquals(IntSize(360, 203), capsuleVideoTargetSize(360, 480, Size(16f, 9f)))
+        assertEquals(IntSize(360, 135), capsuleVideoTargetSize(360, 480, Size(8f, 3f)))
+        assertEquals(IntSize(270, 480), capsuleVideoTargetSize(360, 480, Size(9f, 16f)))
+        assertEquals(IntSize(360, 360), capsuleVideoTargetSize(360, 480, Size(1f, 1f)))
+        assertEquals(IntSize(360, 450), capsuleVideoTargetSize(360, 480, Size(4f, 5f)))
+        assertEquals(IntSize(360, 203), capsuleVideoTargetSize(360, 480, Size(Float.NaN, 0f)))
+        assertEquals(IntSize(1, 480), capsuleVideoTargetSize(360, 480, Size(1f, 10000f)))
+    }
 
     @Test fun noVideoDecoderOrBlackWindowBeforeArtworkLoadsInAudioMode() {
         val needsSurface = mutableStateOf(false)

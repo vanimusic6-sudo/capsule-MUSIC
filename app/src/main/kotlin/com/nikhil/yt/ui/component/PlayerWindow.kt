@@ -53,6 +53,16 @@ internal fun PlayerWindow(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val mediaTravel = remember(state) { { state.visualProgress } }
+    val pageVerticalScale = remember(state) { {
+        val p = state.visualProgress
+        val velocity = state.frameVelocityFraction
+        val impulse = if (state.isExpandedOrExpanding && velocity.isFinite() && velocity > 0f)
+            playerSilkPhase(velocity, 0f, 2.5f) *
+                playerSilkPhase(p, 0.025f, 0.18f) *
+                (1f - playerSilkPhase(p, 0.55f, 0.95f))
+        else 0f
+        1f + 0.025f * impulse
+    } }
     val arbiter = remember(state) { MiniPlayerGestureArbiter() }
     val insets = WindowInsets.systemBars
     val direction = LocalLayoutDirection.current
@@ -204,20 +214,13 @@ internal fun PlayerWindow(
                         LocalCapsuleBackgroundMotionEnabled provides (pageDraws && !state.isAnimationRunning),
                         LocalPlayerSceneTransition provides sceneTransitioning,
                         LocalPlayerMediaTravel provides mediaTravel,
+                        LocalPlayerPageVerticalScale provides pageVerticalScale,
                     ) {
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
                         Box(Modifier.fillMaxSize().graphicsLayer {
-                            val p = state.visualProgress
-                            val velocity = state.frameVelocityFraction
-                            // Stretch the moving material very slightly only while rising.
-                            // The outer aperture and closing spring remain untouched.
-                            val impulse = if (state.isExpandedOrExpanding && velocity.isFinite() && velocity > 0f)
-                                playerSilkPhase(velocity, 0f, 2.5f) *
-                                    playerSilkPhase(p, 0.025f, 0.18f) *
-                                    (1f - playerSilkPhase(p, 0.55f, 0.95f))
-                            else 0f
-                            scaleY = 1f + 0.025f * impulse
+                            // Preserve the shell impulse; VIDEO cancels it locally.
+                            scaleY = pageVerticalScale()
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                         }.background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
@@ -238,3 +241,6 @@ internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
 
 /** Shared position for a reversible optical media handoff; null outside PlayerWindow. */
 internal val LocalPlayerMediaTravel = staticCompositionLocalOf<(() -> Float)?> { null }
+
+/** Read on the graphics layer, so aspect correction never relayouts the page. */
+internal val LocalPlayerPageVerticalScale = staticCompositionLocalOf<(() -> Float)?> { null }

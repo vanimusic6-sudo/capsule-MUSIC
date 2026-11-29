@@ -100,16 +100,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     )
     // Decoder dimensions can arrive after the first frame. A provisional 16:9
     // slot must never become a permanent lock for square/portrait clips.
-    val coded = player.videoSize
-    val decoderSize = presentation.videoSizeDp ?: coded.takeIf { it.width > 0 && it.height > 0 }
-        ?.let { Size(it.width * it.pixelWidthHeightRatio, it.height.toFloat()) }
-    val streamSize = state.width?.takeIf { it > 0 }?.let { width ->
-        state.height?.takeIf { it > 0 }?.let { height -> Size(width.toFloat(), height.toFloat()) }
-    }
-    val viewportSize = rememberCapsuleVideoViewportSize(
-        player.currentMediaItem?.mediaId, decoderSize, streamSize,
-        visibleBitmap?.let { Size(it.width.toFloat(), it.height.toFloat()) },
-    )
+    val viewportSize = rememberCapsuleVideoDisplaySize(service, state.mediaId)
     // A compact window always has the matching artwork underneath. Never expose a
     // black matte while the new native surface is still waiting for its first frame.
     Box(modifier.clipToBounds().background(if (contentScale != ContentScale.Crop &&
@@ -135,6 +126,28 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
         }
       }
     }
+}
+
+/** The contour and both TextureView leases use the same track-scoped display
+ * dimensions. A retained bitmap is never allowed to determine the native ratio.
+ * Keep the last real dimensions through a decoder reset or closing dissolve. */
+@Composable
+internal fun rememberCapsuleVideoDisplaySize(service: MusicService, mediaId: String?): Size {
+    val state = service.videoPlaybackState.collectAsState().value
+    val player = service.videoRenderPlayer
+    val matching = mediaId != null && state.mediaId == mediaId
+    val streamSize = if (matching) state.width?.takeIf { it > 0 }?.let { width ->
+        state.height?.takeIf { it > 0 }?.let { height -> Size(width.toFloat(), height.toFloat()) }
+    } else null
+    val decoderSize = if (player != null && matching && state.needsSurface) {
+        val presentation = rememberPresentationState(player, keepContentOnReset = false)
+        val coded = player.videoSize
+        if (player.currentMediaItem?.mediaId == mediaId) {
+            presentation.videoSizeDp ?: coded.takeIf { it.width > 0 && it.height > 0 }
+                ?.let { Size(it.width * it.pixelWidthHeightRatio, it.height.toFloat()) }
+        } else null
+    } else null
+    return rememberCapsuleVideoViewportSize(mediaId, decoderSize, streamSize, null)
 }
 
 /** Real dimensions replace provisional metadata immediately; resets retain only a known size. */

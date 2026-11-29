@@ -16,6 +16,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntSize
+import com.nikhil.yt.ui.component.LocalPlayerPageVerticalScale
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
 import com.nikhil.yt.ui.component.playerMediaDestinationAlpha
 import androidx.compose.ui.Modifier
@@ -67,7 +70,7 @@ internal fun capsulePhotoOpacity(progress: Float, style: CapsuleVideoBlendStyle)
 }
 
 /**
- * All designs use the same 16:9 output and GPU-clipped shared silhouette.
+ * All designs use the source display aspect and GPU-clipped shared silhouette.
  * Both children retain FIXED measured sizes. Only graphics layers redraw
  * on each spring frame, so TextureView never gets laid out/resized per frame.
  *
@@ -96,6 +99,7 @@ internal fun CapsuleVideoArtworkTransition(
     outline: Color = Color.Transparent,
     artworkClickable: Boolean = false,
     onArtworkClick: () -> Unit = {},
+    videoSourceSize: Size? = null,
     video: @Composable (active: Boolean) -> Unit,
     artwork: @Composable () -> Unit,
 ) {
@@ -156,12 +160,14 @@ internal fun CapsuleVideoArtworkTransition(
     }
 
     val mediaTravel = LocalPlayerMediaTravel.current
+    val pageVerticalScale = LocalPlayerPageVerticalScale.current
     BoxWithConstraints(modifier.fillMaxSize().graphicsLayer {
         val reveal = mediaTravel?.invoke()?.let(::playerMediaDestinationAlpha) ?: 1f
         alpha = reveal
         val dissolve = 1f - reveal
         scaleX = 1f - 0.035f * dissolve
-        scaleY = scaleX
+        // The page's decorative vertical impulse must not stretch a movie.
+        scaleY = scaleX / if (presentingVideo) (pageVerticalScale?.invoke() ?: 1f) else 1f
         translationY = 6.dp.toPx() * dissolve
     }, contentAlignment = Alignment.Center) {
         val slotWidth = constraints.maxWidth.coerceAtLeast(1)
@@ -181,12 +187,13 @@ internal fun CapsuleVideoArtworkTransition(
         val videoHeightLimit = if (independentVideoViewport)
             (windowHeight * 0.40f).roundToInt().coerceAtLeast(1)
         else slotHeight
-        val videoWidth = minOf(
-            if (independentVideoViewport) sharedWindowWidth else availableVideoWidth,
-            sharedWindowWidth,
-            (videoHeightLimit * 16f / 9f).roundToInt().coerceAtLeast(1),
+        val videoBounds = capsuleVideoTargetSize(
+            minOf(if (independentVideoViewport) sharedWindowWidth else availableVideoWidth, sharedWindowWidth),
+            videoHeightLimit,
+            videoSourceSize,
         )
-        val videoHeight = (videoWidth * 9f / 16f).roundToInt().coerceAtLeast(1)
+        val videoWidth = videoBounds.width
+        val videoHeight = videoBounds.height
         // A small, fixed overscan is reserved around Immersion so the jelly
         // silhouette cannot be cropped by its own graphics layer at the peak.
         val overscan = with(density) { (if (immersive) 8.dp else 5.dp).roundToPx() }
@@ -317,7 +324,7 @@ internal fun CapsuleVideoArtworkTransition(
                             val contourWidth = widthAt(p, lead.value)
                             val contourHeight = heightAt(p, lead.value)
                             // Fill (not Fit) the morphing mask during the short
-                            // handover. TextureView stays 16:9 and measured ONCE:
+                            // handover. TextureView keeps the decoded aspect:
                             // scaling this containing layer is purely GPU work.
                             // A uniform crop is preferable to black gutters and
                             // to distorted video frames/corner 'catch-up'.
@@ -333,7 +340,7 @@ internal fun CapsuleVideoArtworkTransition(
                             val lag = capsuleVideoContentLag(p, lead.value, immersive)
                             // Immersion: VIDEO dissolves while gently growing,
                             // never bending its rectangular window or distorting
-                            // the decoded 16:9 frame. Both axes scale together.
+                            // the decoded frame. Both axes scale together.
                             val dissolveStretch = if (immersive)
                                 capsuleImmersionVideoDissolveStretch(capsulePhotoOpacity(p, blendStyle)) else 0f
                             val total = fill * (1f + kotlin.math.abs(lag) * 0.012f + dissolveStretch)
@@ -407,6 +414,23 @@ internal fun CapsuleVideoArtworkTransition(
             }
         }
     }
+}
+
+/** Fit the actual frame inside both screen limits, preserving portrait, square
+ * and ultrawide ratios. Unknown/invalid metadata has a provisional 16:9 slot;
+ * it is only shown once the normal first-frame gate allows VIDEO presentation. */
+internal fun capsuleVideoTargetSize(maxWidth: Int, maxHeight: Int, source: Size?): IntSize {
+    val widthLimit = maxWidth.coerceAtLeast(1)
+    val heightLimit = maxHeight.coerceAtLeast(1)
+    val ratio = source?.takeIf {
+        it.width.isFinite() && it.height.isFinite() && it.width > 0f && it.height > 0f
+    }?.let { it.width.toDouble() / it.height.toDouble() } ?: (16.0 / 9.0)
+    val width = minOf(widthLimit.toDouble(), heightLimit.toDouble() * ratio)
+    val height = width / ratio
+    return IntSize(
+        width.roundToInt().coerceIn(1, widthLimit),
+        height.roundToInt().coerceIn(1, heightLimit),
+    )
 }
 
 internal fun transitionDimension(cover: Int, video: Int, progress: Float): Int =
