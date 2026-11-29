@@ -1088,11 +1088,11 @@ internal fun CapsuleMiniSongMetadata(
                     metadata.title,
                 color =
                     LocalContentColor.current,
-                fontSize = if (compactTypography) 14.sp else 16.sp,
-                lineHeight = if (fontScale >= 1.9f) 16.sp else if (compactTypography) 17.sp else 20.sp,
+                fontSize = if (compactTypography) 14.sp else 15.sp,
+                lineHeight = if (fontScale >= 1.9f) 16.sp else if (compactTypography) 17.sp else 19.sp,
                 style = CapsuleMiniMetadataTextStyle,
                 fontWeight =
-                    FontWeight.Bold,
+                    FontWeight.SemiBold,
                 maxLines = 1,
                 overflow =
                     TextOverflow.Clip,
@@ -1151,11 +1151,11 @@ internal fun CapsuleMiniSongMetadata(
                     text = metadata.artists.map { it.name }.filter { it.isNotBlank() }.joinToString(" • "),
                     color =
                         LocalContentColor.current.copy(
-                            alpha = 0.82f,
+                            alpha = 0.76f,
                         ),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = if (compactTypography) 12.sp else 14.sp,
-                    lineHeight = if (fontScale >= 1.9f) 14.sp else if (compactTypography) 15.sp else 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = if (compactTypography) 12.sp else 13.sp,
+                    lineHeight = if (fontScale >= 1.9f) 14.sp else if (compactTypography) 15.sp else 16.sp,
                     style = CapsuleMiniMetadataTextStyle,
                     maxLines = 1,
                     overflow =
@@ -1265,7 +1265,7 @@ private fun CapsuleFavoriteButton(
                     LocalContentColor.current.copy(alpha = 0.65f)
                 },
             modifier =
-                Modifier.size(if (standardStyle) 32.dp else 28.dp),
+                Modifier.size(if (standardStyle) 28.dp else 24.dp),
             userActionToken = userActionToken,
         )
     }
