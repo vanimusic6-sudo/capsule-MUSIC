@@ -12,19 +12,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal data class CapsuleRetainedVideoFrame(val mediaId: String, val bitmap: Bitmap, val exiting: Boolean)
+internal data class CapsuleVideoHandoffFrame(val mediaId: String, val bitmap: Bitmap, val presented: Boolean = false)
 
 /** One still per clip. Surface reconstruction never replaces a user's paused frame. */
 internal class CapsuleVideoFrameRetention(private val player: Player, private val scope: CoroutineScope) {
     private val mutableFrame = MutableStateFlow<CapsuleRetainedVideoFrame?>(null)
     val frame = mutableFrame.asStateFlow()
+    private val mutableHandoff = MutableStateFlow<CapsuleVideoHandoffFrame?>(null)
+    val handoff = mutableHandoff.asStateFlow()
+    private var handoffExpiry: Job? = null
+    private var handoffSource: Any? = null
     private var owner: Any? = null
     private var capture: (() -> Bitmap?)? = null
     private var expiry: Job? = null
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                mutableHandoff.value?.mediaId?.let { it != player.currentMediaItem?.mediaId } == true) clearHandoff()
             if (mutableFrame.value?.exiting == true) return // Player.stop() must not clear the reverse-motion still.
             if (player.playWhenReady) {
-                clear()
+                clearStill()
             } else {
                 if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
                     events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
@@ -40,6 +48,9 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
     init { player.addListener(listener) }
 
     fun registerCapture(owner: Any, capture: () -> Bitmap?) {
+        // The receiving view may attach before the outgoing view is disposed.
+        // Capture the old, still-bound TextureView before changing ownership.
+        this.owner?.takeIf { it !== owner }?.let(::retainHandoffFrame)
         this.owner = owner
         this.capture = capture
     }
@@ -48,6 +59,38 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
         this.owner = null
         capture = null
     }
+    /** Snapshot only on an output lease change, not every playback frame. */
+    fun retainHandoffFrame(source: Any) {
+        if (owner !== source || !player.playWhenReady || mutableFrame.value?.exiting == true) return
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        if (handoffSource === source && mutableHandoff.value?.presented == false) return
+        val bitmap = capture?.invoke() ?: return
+        handoffExpiry?.cancel()
+        handoffSource = source
+        mutableHandoff.value = CapsuleVideoHandoffFrame(mediaId, bitmap)
+    }
+
+    /** Only the current native output can retire the snapshot. The outgoing
+     * compact/full window keeps it briefly while the whole shell crossfades. */
+    fun onHandoffFramePresented(receiver: Any) {
+        val current = mutableHandoff.value ?: return
+        if (owner !== receiver || current.presented ||
+            current.mediaId != player.currentMediaItem?.mediaId) return
+        val presented = current.copy(presented = true)
+        mutableHandoff.value = presented
+        handoffExpiry?.cancel()
+        handoffExpiry = scope.launch {
+            delay(1_200L)
+            if (mutableHandoff.value === presented) clearHandoff()
+        }
+    }
+
+    private fun clearHandoff() {
+        handoffExpiry?.cancel(); handoffExpiry = null
+        handoffSource = null
+        mutableHandoff.value = null
+    }
+
     fun retainPausedFrame() {
         if (player.playWhenReady || mutableFrame.value != null) return
         val mediaId = player.currentMediaItem?.mediaId ?: return
@@ -57,7 +100,8 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
     fun retainExitFrame() {
         if (mutableFrame.value?.exiting == true) return
         val mediaId = player.currentMediaItem?.mediaId ?: return
-        val bitmap = mutableFrame.value?.takeIf { it.mediaId == mediaId }?.bitmap ?: capture?.invoke() ?: return
+        val bitmap = mutableFrame.value?.takeIf { it.mediaId == mediaId }?.bitmap ?: capture?.invoke()
+            ?: mutableHandoff.value?.takeIf { it.mediaId == mediaId }?.bitmap ?: return
         expiry?.cancel()
         val still = CapsuleRetainedVideoFrame(mediaId, bitmap, exiting = true)
         mutableFrame.value = still
@@ -68,6 +112,10 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
         }
     }
     fun clear() {
+        clearHandoff()
+        clearStill()
+    }
+    private fun clearStill() {
         expiry?.cancel(); expiry = null
         // Let Bitmap/ImageBitmap references retire normally; never recycle a frame being drawn.
         mutableFrame.value = null

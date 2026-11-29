@@ -899,7 +899,7 @@ private fun CapsuleMiniPlayButton(
     val progress = rememberMiniProgress(position, duration, mediaMetadata?.id, discontinuity,
         running = visible && interactionEnabled && isPlaying && playbackState == Player.STATE_READY)
     val videoOpacity = animateFloatAsState(
-        targetValue = if (renderPreview) 1f else 0f,
+        targetValue = if (preview && visible) 1f else 0f,
         animationSpec = tween(if (visible) 220 else 0), label = "miniVideoReveal",
     )
     val videoFullyRevealed by remember { derivedStateOf { videoOpacity.value >= 0.999f } }
@@ -949,16 +949,17 @@ private fun CapsuleMiniPlayButton(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (renderPreview) {
-                // Only the active mini output samples tiny video frames; no extra decoder.
+            if (preview && visible) {
+                // Keep the still composited throughout the shell's travel, even
+                // after the native decoder lease has moved to the full player.
                 CompositionLocalProvider(
-                    LocalCapsuleVideoAmbientEnabled provides (videoAmbientSink != null),
+                    LocalCapsuleVideoAmbientEnabled provides (renderPreview && videoAmbientSink != null),
                     LocalCapsuleVideoAmbientSink provides videoAmbientSink,
-                    LocalCapsuleVideoOutputEnabled provides true,
+                    LocalCapsuleVideoOutputEnabled provides renderPreview,
                 ) {
                     CapsuleVideoSurface(playerConnection.service,
                         Modifier.fillMaxSize().graphicsLayer { alpha = videoOpacity.value },
-                        keepScreenAwake = false, contentScale = ContentScale.Crop)
+                        active = renderPreview, keepScreenAwake = false, contentScale = ContentScale.Crop)
                 }
             }
 

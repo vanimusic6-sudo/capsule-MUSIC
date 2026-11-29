@@ -86,6 +86,42 @@ class CapsuleVideoFrameRetentionTest {
         assertNull(retained.frame.value)
         retained.release()
     }
+    @Test fun playingSurfaceHandoffSurvivesPlaybackEventsUntilReceiverPresents() = runTest {
+        val clip = Clip().apply { play = true }
+        val retained = CapsuleVideoFrameRetention(clip.player, this)
+        val old = Any(); val next = Any()
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        var reads = 0
+        retained.registerCapture(old) { reads++; bitmap }
+        retained.retainHandoffFrame(old)
+        retained.retainHandoffFrame(old)
+        retained.registerCapture(next) { null }
+        retained.unregisterCapture(old)
+        clip.event(Player.EVENT_PLAYBACK_STATE_CHANGED)
+        retained.onHandoffFramePresented(old)
+        advanceTimeBy(2_000); runCurrent()
+        assertSame(bitmap, retained.handoff.value!!.bitmap)
+        assertFalse(retained.handoff.value!!.presented)
+        assertEquals(1, reads)
+        retained.onHandoffFramePresented(next)
+        assertTrue(retained.handoff.value!!.presented)
+        advanceTimeBy(1_201); runCurrent()
+        assertNull(retained.handoff.value)
+        retained.release()
+    }
+    @Test fun incomingRegistrationCapturesOutgoingAndTrackChangeInvalidatesIt() = runTest {
+        val clip = Clip().apply { play = true }
+        val retained = CapsuleVideoFrameRetention(clip.player, this)
+        val old = Any(); val next = Any()
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        retained.registerCapture(old) { bitmap }
+        retained.registerCapture(next) { null }
+        assertSame(bitmap, retained.handoff.value!!.bitmap)
+        clip.id = "next"
+        clip.event(Player.EVENT_MEDIA_ITEM_TRANSITION)
+        assertNull(retained.handoff.value)
+        retained.release()
+    }
     @Test fun retiringAnOldSurfaceCannotRemoveTheReplacementCaptureSource() = runTest {
         val clip = Clip(); val retained = CapsuleVideoFrameRetention(clip.player, this)
         val old = Any(); val new = Any()

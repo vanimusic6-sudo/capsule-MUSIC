@@ -80,9 +80,15 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
         return
     }
     val still by retention.frame.collectAsState()
+    val handoff by retention.handoff.collectAsState()
+    val outputActive = active && LocalCapsuleVideoOutputEnabled.current
     val presentation = rememberPresentationState(player, keepContentOnReset = state.presentingVideo)
     val frame = still?.takeIf { it.exiting ||
         (!player.playWhenReady && it.mediaId == player.currentMediaItem?.mediaId) }
+    val handoffBitmap = handoff?.takeIf {
+        it.mediaId == state.mediaId && (!outputActive || !it.presented)
+    }?.bitmap
+    val visibleBitmap = frame?.bitmap ?: handoffBitmap
     // Decoder dimensions can arrive after the first frame. A provisional 16:9
     // slot must never become a permanent lock for square/portrait clips.
     val coded = player.videoSize
@@ -93,11 +99,11 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     }
     val viewportSize = rememberCapsuleVideoViewportSize(
         player.currentMediaItem?.mediaId, decoderSize, streamSize,
-        frame?.let { Size(it.bitmap.width.toFloat(), it.bitmap.height.toFloat()) },
+        visibleBitmap?.let { Size(it.width.toFloat(), it.height.toFloat()) },
     )
-    Box(modifier.clipToBounds().background(Color.Black)) {
+    Box(modifier.clipToBounds().background(if (outputActive || visibleBitmap != null) Color.Black else Color.Transparent)) {
       CapsuleVideoViewport(viewportSize, contentScale = contentScale) {
-        if (active && LocalCapsuleVideoOutputEnabled.current) {
+        if (outputActive) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {
                 CapsuleVideoTextureOutput(
@@ -107,9 +113,9 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
                 )
             }
         }
-        if (frame != null) {
+        if (visibleBitmap != null) {
             Image(
-                bitmap = remember(frame.bitmap) { frame.bitmap.asImageBitmap() },
+                bitmap = remember(visibleBitmap) { visibleBitmap.asImageBitmap() },
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
@@ -180,7 +186,11 @@ private fun CapsuleVideoTextureOutput(
         // and capture registration must belong to this composition only.
         onReset = null,
         update = { view -> if (texture !== view) texture = view },
-        onRelease = { retention.retainPausedFrame(); player.clearVideoTextureView(it) },
+        onRelease = {
+            retention.retainHandoffFrame(it)
+            retention.retainPausedFrame()
+            player.clearVideoTextureView(it)
+        },
     )
     val view = texture
     val ambientMemory = remember(view, audioMediaId) { CapsuleVideoAmbientCaptureMemory() }
@@ -189,7 +199,7 @@ private fun CapsuleVideoTextureOutput(
     val ambientSceneFilter = remember(view, audioMediaId) { CapsuleVideoLightFilter() }
     if (view != null) {
         DisposableEffect(view, player, retention) {
-            retention.registerCapture(view) {
+            view.captureFrame = {
                 if (view.hasVideoFrame && view.isAvailable && view.width > 0 && view.height > 0) {
                     // Read once on pause/exit, never on a playback timer. Bound the one retained bitmap.
                     val scale = minOf(1f, 960f / view.width, 540f / view.height)
@@ -200,7 +210,14 @@ private fun CapsuleVideoTextureOutput(
             val listener = object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     view.hasVideoFrame = true
-                    view.postOnAnimation { retention.retainPausedFrame() }
+                    view.postOnAnimation {
+                        view.postOnAnimation {
+                            if (view.hasVideoFrame && view.isAvailable && view.isAttachedToWindow) {
+                                retention.onHandoffFramePresented(view)
+                                retention.retainPausedFrame()
+                            }
+                        }
+                    }
                 }
                 override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                     view.hasVideoFrame = false
@@ -208,8 +225,9 @@ private fun CapsuleVideoTextureOutput(
             }
             player.addListener(listener)
             onDispose {
+                retention.retainHandoffFrame(view)
                 retention.retainPausedFrame()
-                retention.unregisterCapture(view)
+                // Native binding owns capture registration until it clears the texture.
                 player.removeListener(listener)
             }
         }
@@ -323,19 +341,26 @@ private fun CapsuleVideoTextureOutput(
                     // Register the logical output first; a frame callback from a
                     // fast cached decoder must never arrive before the session
                     // knows that this real TextureView is available.
+                    view.hasVideoFrame = false
+                    retention.registerCapture(view) { view.captureFrame?.invoke() }
                     service.attachVideoSurface(owner)
                     player.setVideoTextureView(view)
                     Timber.tag("CapsuleVideo").i("VIDEO surface-bound available=true width=%d height=%d", view.width, view.height)
                 },
                 onDetached = {
+                    retention.retainHandoffFrame(view)
+                    retention.retainPausedFrame()
+                    retention.unregisterCapture(view)
                     service.detachVideoSurface(owner)
                     player.clearVideoTextureView(view)
                 },
             )
             onDispose {
+                retention.retainHandoffFrame(view)
                 binding.dispose()
-                retention.retainPausedFrame()
+                retention.unregisterCapture(view)
                 player.clearVideoTextureView(view)
+                view.captureFrame = null
             }
         }
     }
@@ -346,14 +371,17 @@ private fun CapsuleVideoTextureOutput(
 
 private class CapsuleFrameTextureView(context: Context, private val retention: CapsuleVideoFrameRetention) : TextureView(context) {
     var hasVideoFrame = false
+    var captureFrame: (() -> Bitmap?)? = null
     override fun onWindowVisibilityChanged(visibility: Int) {
         if (visibility != View.VISIBLE) {
+            retention.retainHandoffFrame(this)
             retention.retainPausedFrame()
             hasVideoFrame = false
         }
         super.onWindowVisibilityChanged(visibility)
     }
     override fun onDetachedFromWindow() {
+        retention.retainHandoffFrame(this)
         retention.retainPausedFrame()
         hasVideoFrame = false
         super.onDetachedFromWindow()
