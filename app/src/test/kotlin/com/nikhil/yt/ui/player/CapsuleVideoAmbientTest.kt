@@ -18,6 +18,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CapsuleVideoAmbientTest {
+    @Test fun miniVideoPaletteUsesRegionalColorsWithoutChangingFallback() {
+        val red = androidx.compose.ui.graphics.Color.Red
+        val green = androidx.compose.ui.graphics.Color.Green
+        val blue = androidx.compose.ui.graphics.Color.Blue
+        val fallback = listOf(blue, green, red)
+        assertTrue(capsuleMiniVideoPalette(fallback, null) == fallback)
+        assertTrue(capsuleMiniVideoPalette(fallback, emptyList()) == fallback)
+        assertTrue(capsuleMiniVideoPalette(fallback, listOf(red, green, blue)) == listOf(red, green, blue))
+        assertTrue(capsuleMiniVideoPalette(fallback, listOf(red)) == List(3) { red })
+    }
+
     @Test fun bufferingAndRecoveryKeepTheLastVideoPaletteVisible() {
         val initial = CapsuleVideoPlaybackState(
             preferredMode = CapsulePlaybackMode.VIDEO,

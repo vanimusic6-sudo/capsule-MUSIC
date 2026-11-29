@@ -62,6 +62,22 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class, qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayerOpeningMotionTest {
+    @Test fun mediaDissolveIsContinuousAndReversibleWithOverlap() {
+        assertEquals(1f, playerMediaSourceAlpha(0f), 0f)
+        assertEquals(0f, playerMediaDestinationAlpha(0f), 0f)
+        assertEquals(0f, playerMediaSourceAlpha(1f), 0f)
+        assertEquals(1f, playerMediaDestinationAlpha(1f), 0f)
+        assertTrue(playerMediaSourceAlpha(0.45f) > 0f)
+        assertTrue(playerMediaDestinationAlpha(0.45f) > 0f)
+        for (i in 1..1000) {
+            val p = i / 1000f
+            val prior = (i - 1) / 1000f
+            assertTrue(playerMediaSourceAlpha(p) <= playerMediaSourceAlpha(prior) + 0.000001f)
+            assertTrue(playerMediaDestinationAlpha(p) >= playerMediaDestinationAlpha(prior) - 0.000001f)
+            assertTrue(abs(playerMediaSourceAlpha(p) - playerMediaSourceAlpha(prior)) < 0.01f)
+            assertTrue(abs(playerMediaDestinationAlpha(p) - playerMediaDestinationAlpha(prior)) < 0.01f)
+        }
+    }
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private lateinit var state: BottomSheetState
     private val foreground = mutableStateOf(true)
