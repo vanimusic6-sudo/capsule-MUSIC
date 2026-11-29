@@ -27,7 +27,7 @@ class CapsuleVideoCompanionTest {
         assertEquals(2_000L, predictedVideoSeekLeadMs(true, 3_800L, 2_000L, 2_500L, 1_700L))
     }
 
-    @Test fun videoStartupEstimatorLearnsOnlyFromPreparedDashAndSabr() {
+    @Test fun videoStartupEstimatorLearnsIndependentlyFromPreparedSupportedDeliveries() {
         val estimator = CapsuleVideoReadinessEstimator()
         assertEquals(null, estimator.prediction(CapsuleVideoDelivery.DASH))
         estimator.observe(CapsuleVideoDelivery.DASH, 2_500L)
@@ -43,8 +43,11 @@ class CapsuleVideoCompanionTest {
         estimator.observe(CapsuleVideoDelivery.SABR, 5_000L)
         assertEquals(4_250L, estimator.prediction(CapsuleVideoDelivery.SABR))
         estimator.observe(CapsuleVideoDelivery.PROGRESSIVE, 2_000L)
-        estimator.observe(CapsuleVideoDelivery.PROGRESSIVE, 1_000L)
         assertEquals(null, estimator.prediction(CapsuleVideoDelivery.PROGRESSIVE))
+        estimator.observe(CapsuleVideoDelivery.PROGRESSIVE, 1_000L)
+        assertEquals(1_750L, estimator.prediction(CapsuleVideoDelivery.PROGRESSIVE))
+        assertEquals(2_250L, estimator.prediction(CapsuleVideoDelivery.DASH))
+        assertEquals(4_250L, estimator.prediction(CapsuleVideoDelivery.SABR))
     }
 
     @Test fun indexedDashDurationSupportsHoursMinutesFractionalSeconds() {
