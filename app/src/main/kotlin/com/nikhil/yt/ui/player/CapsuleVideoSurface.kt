@@ -105,11 +105,16 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     val viewportSize = displaySize ?: rememberCapsuleVideoDisplaySize(
         service, state.mediaId ?: frame?.mediaId ?: player.currentMediaItem?.mediaId,
     )
+    // The full contour has already fitted the real aspect to integral pixels.
+    // A second Fit can round its child down and expose the black matte by a
+    // pixel. Crop here only absorbs the contour's pixel rounding; the source
+    // remains uniformly scaled. Standalone Fit and MINI keep their policies.
+    val viewportScale = if (displaySize != null) ContentScale.Crop else contentScale
     // A compact window always has the matching artwork underneath. Never expose a
     // black matte while the new native surface is still waiting for its first frame.
     Box(modifier.clipToBounds().background(if (contentScale != ContentScale.Crop &&
         (outputActive || visibleBitmap != null)) Color.Black else Color.Transparent)) {
-      CapsuleVideoViewport(viewportSize, contentScale = contentScale) {
+      CapsuleVideoViewport(viewportSize, contentScale = viewportScale) {
         if (outputActive) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {
@@ -125,7 +130,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
                 bitmap = remember(visibleBitmap) { visibleBitmap.asImageBitmap() },
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (holdFrame) 1f else handoffOpacity },
-                contentScale = contentScale,
+                contentScale = viewportScale,
             )
         }
       }

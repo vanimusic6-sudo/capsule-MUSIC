@@ -197,8 +197,11 @@ internal fun CapsuleVideoArtworkTransition(
         // A small, fixed overscan is reserved around Immersion so the jelly
         // silhouette cannot be cropped by its own graphics layer at the peak.
         val overscan = with(density) { (if (immersive) 8.dp else 5.dp).roundToPx() }
-        val frameWidth = max(coverWidth, videoWidth) + overscan * 2
-        val frameHeight = max(coverHeight, videoHeight) + overscan * 2
+        // Centre the native window on whole pixels. An odd parent-child size
+        // difference otherwise puts the Compose contour half a pixel away
+        // from the integer-positioned AndroidView.
+        val frameWidth = capsuleVideoAlignedFrameDimension(coverWidth, videoWidth, overscan)
+        val frameHeight = capsuleVideoAlignedFrameDimension(coverHeight, videoHeight, overscan)
         val frameWidthDp = with(density) { frameWidth.toDp() }
         val frameHeightDp = with(density) { frameHeight.toDp() }
         val coverWidthDp = with(density) { coverWidth.toDp() }
@@ -208,7 +211,6 @@ internal fun CapsuleVideoArtworkTransition(
         val coverOffset = with(density) { artworkOffsetY.toPx() }
         val artworkRadius = with(density) { artworkCornerRadius.toPx() }
         val videoRadius = with(density) { videoCornerRadius.toPx() }
-        val shadowPx = with(density) { 6.dp.toPx() }
         // Fixed per layout; avoid repeated density conversion and Stroke allocation in draw.
         val contourPullPx = with(density) { (if (immersive) 6.dp else 4.dp).toPx() }
         val contentLagPx = with(density) { (if (immersive) 1.dp else 2.dp).toPx() }
@@ -279,7 +281,9 @@ internal fun CapsuleVideoArtworkTransition(
                         addPath(capsuleStickyContourPath(left, top, w, h, radius, pullPx))
                     }
                     clip = true
-                    shadowElevation = if (immersive) 0f else shadowPx * smoothVideoStep(p)
+                    // The picture itself is the edge; no second elevated silhouette
+                    // or dark halo protruding around the video.
+                    shadowElevation = 0f
                     translationY = coverOffset * (1f - p.coerceIn(0f, 1f))
                 }
                 .drawWithContent {
@@ -414,6 +418,12 @@ internal fun CapsuleVideoArtworkTransition(
             }
         }
     }
+}
+
+/** Give the fixed VIDEO child and the shared contour an identical pixel centre. */
+internal fun capsuleVideoAlignedFrameDimension(cover: Int, video: Int, overscan: Int): Int {
+    val frame = max(cover, video) + overscan * 2
+    return frame + (frame - video) % 2
 }
 
 /** Fit the actual frame inside both screen limits, preserving portrait, square

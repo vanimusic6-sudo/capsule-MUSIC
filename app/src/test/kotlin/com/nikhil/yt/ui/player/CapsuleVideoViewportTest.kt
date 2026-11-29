@@ -80,6 +80,24 @@ class CapsuleVideoViewportTest {
         compose.runOnIdle { assertEquals(21f / 9f, actual.width / actual.height, 0.001f) }
     }
 
+    @Test fun fittedVideoContourHasNoUncoveredRoundingStrip() {
+        var slot = Rect.Zero
+        var live = Rect.Zero
+        compose.setContent {
+            Box(Modifier.size(321.dp, 181.dp).onGloballyPositioned { slot = it.boundsInRoot() }) {
+                CapsuleVideoViewport(Size(1920f, 1080f), contentScale = androidx.compose.ui.layout.ContentScale.Crop) {
+                    Box(Modifier.fillMaxSize().onGloballyPositioned { live = it.boundsInRoot() })
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertTrue(live.width > 0 && live.height > 0)
+            assertTrue(live.width >= slot.width - 1f)
+            assertTrue(live.height >= slot.height - 1f)
+            assertEquals(16f / 9f, live.width / live.height, 0.02f)
+        }
+    }
+
     private fun verify(aspect: Size) {
         val paused = mutableStateOf(false)
         val active = mutableStateOf(true)

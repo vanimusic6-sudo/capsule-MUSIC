@@ -34,6 +34,17 @@ import org.robolectric.annotation.Config
 class CapsuleVideoArtworkTransitionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun videoMaskAndIntegerChildShareCentreAtOddPixelSizes() {
+        for (cover in listOf(319, 320, 321, 481)) {
+            for (video in listOf(135, 203, 270, 360, 479)) {
+                val frame = capsuleVideoAlignedFrameDimension(cover, video, 5)
+                assertTrue(frame >= maxOf(cover, video) + 10)
+                assertTrue(frame <= maxOf(cover, video) + 11)
+                assertEquals(0, (frame - video) % 2)
+            }
+        }
+    }
+
     @Test fun realAspectFitsBothScreenLimits() {
         assertEquals(IntSize(360, 203), capsuleVideoTargetSize(360, 480, Size(16f, 9f)))
         assertEquals(IntSize(360, 135), capsuleVideoTargetSize(360, 480, Size(8f, 3f)))
