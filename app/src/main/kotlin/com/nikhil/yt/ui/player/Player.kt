@@ -294,10 +294,19 @@ fun BottomSheetPlayer(
         }
 
     val onScreen = appIsOnScreen()
-    val videoOutputPlacement by remember(state, onScreen) {
+    val requestedVideoOutput by remember(state, onScreen) {
         derivedStateOf {
             capsuleVideoOutputPlacement(onScreen, state.isCollapsed, state.isExpandedOrExpanding,
                 state.isDismissedOrDismissing, state.visualProgress)
+        }
+    }
+    // Capture while the outgoing TextureView is still attached and bound.
+    // Disposing it first can make getBitmap return an empty buffer on some GPUs.
+    var videoOutputPlacement by remember(state, playerConnection) { mutableStateOf(requestedVideoOutput) }
+    LaunchedEffect(requestedVideoOutput, playerConnection) {
+        if (videoOutputPlacement != requestedVideoOutput) {
+            playerConnection.service.videoFrameRetention?.retainCurrentHandoffFrame()
+            videoOutputPlacement = requestedVideoOutput
         }
     }
     com.nikhil.yt.ui.component.PlayerTransitionLifetime(state, onScreen)

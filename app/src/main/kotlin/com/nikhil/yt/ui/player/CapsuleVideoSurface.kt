@@ -92,9 +92,10 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
         it.mediaId == state.mediaId
     }?.bitmap
     val visibleBitmap = frame?.bitmap ?: handoffBitmap
+    val holdFrame = frame != null || !outputActive || handoff?.presented != true
     val handoffOpacity by animateFloatAsState(
-        targetValue = if (frame != null || !outputActive || handoff?.presented != true) 1f else 0f,
-        animationSpec = tween(if (frame != null || !outputActive || handoff?.presented != true) 0 else 180),
+        targetValue = if (holdFrame) 1f else 0f,
+        animationSpec = tween(if (holdFrame) 0 else 180),
         label = "videoFrameDissolve",
     )
     // Decoder dimensions can arrive after the first frame. A provisional 16:9
@@ -109,7 +110,10 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
         player.currentMediaItem?.mediaId, decoderSize, streamSize,
         visibleBitmap?.let { Size(it.width.toFloat(), it.height.toFloat()) },
     )
-    Box(modifier.clipToBounds().background(if (outputActive || visibleBitmap != null) Color.Black else Color.Transparent)) {
+    // A compact window always has the matching artwork underneath. Never expose a
+    // black matte while the new native surface is still waiting for its first frame.
+    Box(modifier.clipToBounds().background(if (contentScale != ContentScale.Crop &&
+        (outputActive || visibleBitmap != null)) Color.Black else Color.Transparent)) {
       CapsuleVideoViewport(viewportSize, contentScale = contentScale) {
         if (outputActive) {
             val revision = service.videoSurfaceRevision.collectAsState().value
@@ -125,7 +129,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
             Image(
                 bitmap = remember(visibleBitmap) { visibleBitmap.asImageBitmap() },
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = handoffOpacity },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (holdFrame) 1f else handoffOpacity },
                 contentScale = contentScale,
             )
         }
@@ -166,6 +170,8 @@ private fun CapsuleVideoTextureOutput(
 ) {
     val owner = remember(service, player) { Any() }
     var texture by remember { mutableStateOf<CapsuleFrameTextureView?>(null) }
+    // Readiness belongs to this particular output lease, not the shared decoder.
+    var nativeFrameReady by remember { mutableStateOf(false) }
     val host = LocalView.current
     // Media3 listener pauses the capture coroutine outright, instead of
     // waking on a timer every four seconds while the video is paused/buffering.
@@ -188,7 +194,7 @@ private fun CapsuleVideoTextureOutput(
         onDispose { player.removeListener(listener); if (keepScreenAwake) host.keepScreenOn = wasKeepingScreenOn }
     }
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (nativeFrameReady) 1f else 0f },
         factory = { CapsuleFrameTextureView(it, retention).also { view -> texture = view } },
         // Do not pool a TextureView across output leases: its native surface
         // and capture registration must belong to this composition only.
@@ -217,15 +223,20 @@ private fun CapsuleVideoTextureOutput(
             }
             val listener = object : Player.Listener {
                 override fun onRenderedFirstFrame() {
-                    view.hasVideoFrame = true
-                    view.postOnAnimation {
-                        view.postOnAnimation {
-                            if (view.hasVideoFrame && view.isAvailable && view.isAttachedToWindow) {
-                                retention.onHandoffFramePresented(view)
-                                retention.retainPausedFrame()
-                            }
-                        }
+                    if (!retention.isCaptureOwner(view)) return
+                    // The codec callback precedes the TextureView's actual update.
+                    // Check the receiving texture's timestamp before revealing it.
+                    fun awaitPresentedFrame(attempt: Int) {
+                        if (!retention.isCaptureOwner(view) || !view.isAvailable || !view.isAttachedToWindow) return
+                        val timestamp = view.surfaceTexture?.timestamp ?: 0L
+                        if (timestamp != 0L || attempt >= 12) {
+                            view.hasVideoFrame = true
+                            nativeFrameReady = true
+                            retention.onHandoffFramePresented(view)
+                            retention.retainPausedFrame()
+                        } else view.postOnAnimation { awaitPresentedFrame(attempt + 1) }
                     }
+                    view.postOnAnimation { view.postOnAnimation { awaitPresentedFrame(0) } }
                 }
                 override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                     view.hasVideoFrame = false
@@ -350,6 +361,7 @@ private fun CapsuleVideoTextureOutput(
                     // fast cached decoder must never arrive before the session
                     // knows that this real TextureView is available.
                     view.hasVideoFrame = false
+                    nativeFrameReady = false
                     retention.registerCapture(view) { view.captureFrame?.invoke() }
                     service.attachVideoSurface(owner)
                     player.setVideoTextureView(view)
@@ -372,7 +384,7 @@ private fun CapsuleVideoTextureOutput(
             }
         }
     }
-    if (coverSurface && !firstFrameReady) {
+    if (keepScreenAwake && coverSurface && !firstFrameReady && !nativeFrameReady) {
         Box(Modifier.fillMaxSize().background(Color.Black))
     }
 }

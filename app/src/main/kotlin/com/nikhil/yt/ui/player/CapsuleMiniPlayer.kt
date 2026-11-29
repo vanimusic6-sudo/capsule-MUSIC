@@ -937,7 +937,6 @@ private fun CapsuleMiniPlayButton(
         targetValue = if (preview && visible) 1f else 0f,
         animationSpec = tween(if (visible) 220 else 0), label = "miniVideoReveal",
     )
-    val videoFullyRevealed by remember { derivedStateOf { videoOpacity.value >= 0.999f } }
     // Scale the entire outlined tile together, keeping its measured touch target
     // and decoder viewport stable. isPlaying is the playback intent (not buffering).
     val mediaPauseScale = animateFloatAsState(
@@ -993,16 +992,14 @@ private fun CapsuleMiniPlayButton(
                         }
                     },
         ) {
-            // Artwork stays beneath the entering video, never above its TextureView.
-            // The width morph also moves title/artist and actions in real layout.
-            if (!renderPreview || !videoFullyRevealed) {
-                AsyncImage(
-                    model = mediaMetadata?.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            // Keep the already-decoded cover below the native layer as a safety net.
+            // The retained video frame covers it during normal mini/full handoffs.
+            AsyncImage(
+                model = mediaMetadata?.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
             if (preview && visible) {
                 // Keep the still composited throughout the shell's travel, even
                 // after the native decoder lease has moved to the full player.

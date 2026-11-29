@@ -111,6 +111,31 @@ class CapsuleVideoFrameRetentionTest {
         assertNull(retained.handoff.value)
         retained.release()
     }
+    @Test fun captureBeforeDetachSurvivesUnavailableOldTextureAndRapidReversal() = runTest {
+        val clip = Clip().apply { play = true }
+        val retained = CapsuleVideoFrameRetention(clip.player, this)
+        val old = Any(); val next = Any(); val third = Any()
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        var available = true
+        retained.registerCapture(old) { if (available) bitmap else null }
+        retained.retainCurrentHandoffFrame()
+        available = false
+        retained.unregisterCapture(old)
+        retained.registerCapture(next) { null }
+        assertSame(bitmap, retained.handoff.value!!.bitmap)
+        retained.onHandoffFramePresented(next)
+        retained.retainCurrentHandoffFrame() // reverse before the next capture succeeds
+        retained.unregisterCapture(next)
+        retained.registerCapture(third) { null }
+        assertSame(bitmap, retained.handoff.value!!.bitmap)
+        assertFalse(retained.handoff.value!!.presented)
+        retained.onHandoffFramePresented(next)
+        assertFalse(retained.handoff.value!!.presented)
+        assertTrue(retained.isCaptureOwner(third))
+        retained.onHandoffFramePresented(third)
+        assertTrue(retained.handoff.value!!.presented)
+        retained.release()
+    }
     @Test fun incomingRegistrationCapturesOutgoingAndTrackChangeInvalidatesIt() = runTest {
         val clip = Clip().apply { play = true }
         val retained = CapsuleVideoFrameRetention(clip.player, this)

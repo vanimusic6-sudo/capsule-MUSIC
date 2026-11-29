@@ -62,12 +62,20 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
         this.owner = null
         capture = null
     }
+    fun isCaptureOwner(source: Any): Boolean = owner === source
+
+    /** Called before the UI changes the output lease, while the old view is still alive. */
+    fun retainCurrentHandoffFrame() { owner?.let(::retainHandoffFrame) }
+
     /** Snapshot only on an output lease change, not every playback frame. */
     fun retainHandoffFrame(source: Any) {
-        if (owner !== source || !player.playWhenReady || mutableFrame.value?.exiting == true) return
+        if (owner !== source || mutableFrame.value?.exiting == true) return
         val mediaId = player.currentMediaItem?.mediaId ?: return
         if (handoffSource === source && mutableHandoff.value?.presented == false) return
-        val bitmap = capture?.invoke() ?: return
+        val bitmap = mutableFrame.value?.takeIf { !player.playWhenReady && it.mediaId == mediaId }?.bitmap
+            ?: capture?.invoke()
+            ?: mutableHandoff.value?.takeIf { it.mediaId == mediaId }?.bitmap
+            ?: return
         handoffExpiry?.cancel()
         handoffSource = source
         handoffReceiver = null
