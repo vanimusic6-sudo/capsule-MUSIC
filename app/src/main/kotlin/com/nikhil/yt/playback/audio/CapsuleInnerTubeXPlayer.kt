@@ -450,13 +450,18 @@ object CapsuleInnerTubeXPlayer {
     ): ExtractedStream {
         var lastFailure: Exception? = null
         var transientFallbacks = 0
+        var onlyFormatFailures = true
         var entitlementRecoveryProfile: String? = null
         val attempted = linkedSetOf<String>()
 
         while (true) {
             // Recomputing a plan after quarantining a failed profile must not slide
             // its three-entry window through every client in the catalogue.
-            if (attempted.size >= CapsuleAudioFallbackPolicy.MAX_RESOLVE_ATTEMPTS) {
+            val attemptLimit = if (!forceSabr && !download && onlyFormatFailures &&
+                priorityProvider() == AudioResolvePriority.PLAYBACK)
+                CapsuleAudioFallbackPolicy.MAX_FORMAT_COMPATIBILITY_ATTEMPTS
+            else CapsuleAudioFallbackPolicy.MAX_RESOLVE_ATTEMPTS
+            if (attempted.size >= attemptLimit) {
                 throw lastFailure ?: IllegalStateException("AUDIO client attempt budget exhausted")
             }
             val priorityBeforeAttempt = priorityProvider()
@@ -559,6 +564,13 @@ object CapsuleInnerTubeXPlayer {
                         wireGenerationBeforeAttempt = wireGeneration,
                     )
                 val priorityAfterFailure = priorityProvider()
+                val extraction = failure as? StreamResolveException
+                val statuses = extraction?.diagnostics?.attempts.orEmpty().mapNotNull { attempt ->
+                    attempt.outcome.takeIf { it.startsWith("playability:") }?.removePrefix("playability:")
+                }
+                onlyFormatFailures = onlyFormatFailures && CapsuleAudioFallbackPolicy.formatCompatibilityFailure(
+                    kind, extraction?.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM, statuses,
+                )
                 failure.audioAccessStopOrNull()?.let { stop ->
                     if (stop.reason == AudioAccessStopReason.ACCESS_DENIED)
                         AudioAccessGate.discipline.recordTrack(videoId)

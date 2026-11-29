@@ -23,6 +23,12 @@ internal object CapsuleAudioFallbackPolicy {
 
     private val supportedProfiles = AudioClientOrder.supportedProfiles.toSet()
     const val MAX_RESOLVE_ATTEMPTS = 2
+    // One extra foreground compatibility attempt only after two explicit
+    // technical no-format outcomes. No access, rate-limit or network failures.
+    const val MAX_FORMAT_COMPATIBILITY_ATTEMPTS = 3
+
+    fun formatCompatibilityFailure(kind: YouTubeFailureKind, noPlayableStream: Boolean, statuses: List<String>): Boolean =
+        kind == YouTubeFailureKind.NONE && noPlayableStream && statuses.isNotEmpty() && statuses.all { it == "OK" }
     private const val NORMAL_FALLBACK_DELAY_MS = 0L
     private const val BOT_FALLBACK_DELAY_MS = 1_000L
 

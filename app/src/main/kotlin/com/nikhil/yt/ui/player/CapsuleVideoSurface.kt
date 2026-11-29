@@ -146,7 +146,10 @@ internal fun rememberCapsuleVideoViewportSize(
     var lastKnown by remember(videoKey) { mutableStateOf<Size?>(null) }
     val measured = decoderSize.valid() ?: streamSize.valid()
     SideEffect { if (measured != null && measured != lastKnown) lastKnown = measured }
-    return retainedSize.valid() ?: measured ?: lastKnown ?: Size(16f, 9f)
+    // A snapshot is a view-sized bitmap, not authoritative coded geometry.
+    // In particular MINI uses Crop, while FULL uses Fit. A handoff must not
+    // resize the decoder to the outgoing mini window and then back again.
+    return measured ?: lastKnown ?: retainedSize.valid() ?: Size(16f, 9f)
 }
 
 @Composable

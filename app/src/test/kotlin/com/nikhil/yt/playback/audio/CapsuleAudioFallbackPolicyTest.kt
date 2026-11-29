@@ -278,6 +278,16 @@ class CapsuleAudioFallbackPolicyTest {
         assertEquals(0L, CapsuleAudioFallbackPolicy.fallbackDelayMs(YouTubeFailureKind.RATE_LIMITED))
     }
 
+    @Test fun extraFormatCompatibilityAttemptRequiresPositivePlayableEvidence() {
+        val policy = CapsuleAudioFallbackPolicy
+        assertTrue(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("OK")))
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, emptyList()))
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("OK", "LOGIN_REQUIRED")))
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.BOT_CHECK, true, listOf("OK")))
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.RATE_LIMITED, true, listOf("OK")))
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, false, listOf("OK")))
+    }
+
     @Test
     fun networkAndRateFailuresDoNotRotateIdentity() {
         assertTrue(CapsuleAudioFallbackPolicy.canFallbackAfter(YouTubeFailureKind.TRANSIENT))

@@ -39,6 +39,7 @@ internal fun isRecoverableVideoReadFailure(failure: IOException, rangeHasProgres
     val causes = generateSequence(failure as Throwable?) { it.cause }.take(8).toList()
     if (Thread.currentThread().isInterrupted || causes.any {
             it is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException ||
+                it is javax.net.ssl.SSLException || it is java.net.ProtocolException ||
                 it is java.util.concurrent.CancellationException || it is InterruptedException ||
                 (it is java.io.InterruptedIOException && it !is SocketTimeoutException)
         }) return false
@@ -79,6 +80,7 @@ internal class CapsuleVideoChunkedDataSource(
     // Same narrow, single reconnect contract as MUSIC. No retries of HTTP
     // refusals, a cancelled read, or a full no-byte socket timeout.
     canRetryRangeOpen = { failure -> isRecoverableVideoReadFailure(failure, false) },
+    retryOpenPerCompletedRange = true,
     afterRangeClose = retireIdleConnections?.let { retire ->
         { idleMs -> if (idleMs >= 45_000L) retire() }
     },

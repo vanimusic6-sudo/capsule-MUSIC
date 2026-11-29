@@ -62,6 +62,24 @@ class CapsuleVideoViewportTest {
         assertEquals("Changing aspect never replaces the native output", 1, creates)
     }
 
+    @Test fun miniHandoffBitmapNeverOverridesDecodedWideFrame() {
+        val decoder = mutableStateOf<Size?>(Size(2100f, 900f))
+        val still = mutableStateOf<Size?>(Size(960f, 540f))
+        var actual = Size.Zero
+        compose.setContent {
+            actual = rememberCapsuleVideoViewportSize("wide", decoder.value, null, still.value)
+        }
+        compose.runOnIdle {
+            assertEquals(21f / 9f, actual.width / actual.height, 0.001f)
+            decoder.value = null
+        }
+        compose.runOnIdle {
+            assertEquals(21f / 9f, actual.width / actual.height, 0.001f)
+            still.value = null
+        }
+        compose.runOnIdle { assertEquals(21f / 9f, actual.width / actual.height, 0.001f) }
+    }
+
     private fun verify(aspect: Size) {
         val paused = mutableStateOf(false)
         val active = mutableStateOf(true)

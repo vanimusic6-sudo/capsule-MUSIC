@@ -38,6 +38,26 @@ class CapsuleVideoChunkedDataSourceTest {
         } finally { source.close() }
     }
 
+    @Test fun separateLateRangeResetsCanRecoverWithoutDuplicatingBytes() {
+        val bytes = ByteArray(24 * 1024) { (it % 251).toByte() }
+        val cdn = MemoryCdn(bytes)
+        val failures = mutableSetOf<Long>()
+        val upstream = object : DataSource by cdn {
+            override fun getResponseHeaders() = cdn.responseHeaders
+            override fun open(dataSpec: DataSpec): Long {
+                if (dataSpec.position in setOf(2048L, 20_480L) && failures.add(dataSpec.position))
+                    throw java.net.SocketException("Connection reset")
+                return cdn.open(dataSpec)
+            }
+        }
+        val source = CapsuleVideoChunkedDataSource(upstream, chunkBytes = 1024)
+        try {
+            source.open(DataSpec(uri))
+            assertArrayEquals(bytes, readAll(source))
+            assertEquals(setOf(2048L, 20_480L), failures)
+        } finally { source.close() }
+    }
+
     @Test fun defaultLongVideoStartsWithSmallRangeAndKeepsOneContinuousByteStream() {
         val bytes = ByteArray(3 * 1024 * 1024) { (it % 251).toByte() }
         val cdn = MemoryCdn(bytes)

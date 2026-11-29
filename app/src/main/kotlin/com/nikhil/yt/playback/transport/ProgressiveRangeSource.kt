@@ -25,6 +25,7 @@ internal open class ProgressiveRangeSource(
     private val canResume: (IOException, Boolean) -> Boolean,
     private val canRetryRangeOpen: (IOException) -> Boolean = { false },
     private val afterRangeClose: ((Long) -> Unit)? = null,
+    private val retryOpenPerCompletedRange: Boolean = false,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : DataSource {
     private var request: DataSpec? = null
@@ -151,6 +152,9 @@ internal open class ProgressiveRangeSource(
             closeRangeLease()
             val next = slice(selected.rate.onChunkComplete())
             resumed = false
+            // Only a fully delivered previous range earns another reconnect.
+            // Never rearm on a failing open, read, seek cancellation or HTTP refusal.
+            if (retryOpenPerCompletedRange && position > rangeStart) rangeOpenRetried = false
             rangeStart = position
             openRangeWithReconnect(next)
             acceptRange(next, responseRange())
