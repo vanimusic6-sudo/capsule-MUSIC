@@ -18,8 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
-import com.nikhil.yt.ui.component.playerVideoDestinationAlpha
-import com.nikhil.yt.ui.component.playerVideoWindowScale
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
 import com.nikhil.yt.ui.component.playerMediaDestinationAlpha
 import androidx.compose.ui.Modifier
@@ -165,8 +163,9 @@ internal fun CapsuleVideoArtworkTransition(
     BoxWithConstraints(modifier.fillMaxSize().graphicsLayer {
         val stableVideo = surfaceActive || presentingVideo
         val p = mediaTravel?.invoke()
-        val reveal = if (p == null) 1f else if (stableVideo)
-            playerVideoDestinationAlpha(p) else playerMediaDestinationAlpha(p)
+        // Already-playing video is rendered in its final state. The outer
+        // PlayerWindow alone owns the opening/closing motion and opacity.
+        val reveal = if (stableVideo || p == null) 1f else playerMediaDestinationAlpha(p)
         alpha = reveal
         val dissolve = 1f - reveal
         // The movie travels with the page. No secondary scale, counter-scale
@@ -213,16 +212,6 @@ internal fun CapsuleVideoArtworkTransition(
         val coverHeightDp = with(density) { coverHeight.toDp() }
         val videoWidthDp = with(density) { videoWidth.toDp() }
         val videoHeightDp = with(density) { videoHeight.toDp() }
-        // The compact tile already fits the whole decoded frame. Use the
-        // same fit policy as the source of the page-opening scale, not the
-        // dimensions of a 16:9 placeholder or a square album.
-        val compactWidthPx = with(density) {
-            (capsuleMiniVideoWidth(configuration.screenWidthDp).dp - MiniMediaInset * 2).toPx()
-        }
-        val compactHeightPx = with(density) { (MiniMediaHeight - MiniMediaInset * 2).toPx() }
-        val compactVideoScale = capsuleVideoMorphFitScale(
-            compactWidthPx, compactHeightPx, videoWidth, videoHeight,
-        )
         val directVideoShape = remember(videoCornerRadius) { RoundedCornerShape(videoCornerRadius) }
         val coverOffset = with(density) { artworkOffsetY.toPx() }
         val artworkRadius = with(density) { artworkCornerRadius.toPx() }
@@ -355,13 +344,13 @@ internal fun CapsuleVideoArtworkTransition(
                             // uniformly inside the moving contour, never zoom
                             // past the final native rectangle and never crop
                             // encoded black bars or the sides of a wide movie.
-                            val morphScale = capsuleVideoMorphFitScale(
+                            // Only the actual AUDIO/VIDEO mode switch may
+                            // morph the contour. Mini/full travel is irrelevant.
+                            val scale = if (presentingVideo && p >= 0.999f &&
+                                abs(lead.value - 1f) <= 0.001f) 1f
+                            else capsuleVideoMorphFitScale(
                                 contourWidth, contourHeight, videoWidth, videoHeight,
                             )
-                            val pageScale = mediaTravel?.invoke()?.let {
-                                playerVideoWindowScale(it, compactVideoScale)
-                            } ?: 1f
-                            val scale = morphScale * pageScale
                             scaleX = scale
                             scaleY = scale
                             // Native output, retained bitmap and matte share

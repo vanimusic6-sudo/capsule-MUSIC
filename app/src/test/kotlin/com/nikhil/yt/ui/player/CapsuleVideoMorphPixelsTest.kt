@@ -42,8 +42,8 @@ import java.io.File
 class CapsuleVideoMorphPixelsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun letterboxedMovieGrowsAsOneRoundedWindowDuringPageTravel() {
-        val travel = mutableStateOf(0.52f)
+    @Test fun letterboxedMovieKeepsFinalRoundedBoundsDuringPageTravel() {
+        val travel = mutableStateOf(0f)
         compose.setContent {
             Box(Modifier.size(320.dp, 300.dp).background(Color.Green).testTag("media-slot")) {
                 CompositionLocalProvider(LocalPlayerMediaTravel provides { travel.value }) {
@@ -54,7 +54,7 @@ class CapsuleVideoMorphPixelsTest {
                         video = {
                             Box(Modifier.fillMaxSize().background(Color.Black)) {
                                 // Simulated encoded letterbox bars: the live
-                                // picture and bars must grow at the same rate.
+                                // picture and bars must retain their final geometry.
                                 Box(Modifier.fillMaxSize().graphicsLayer { scaleY = 0.64f }
                                     .background(Color.Red))
                             }
@@ -70,7 +70,7 @@ class CapsuleVideoMorphPixelsTest {
                 val y = image.height / 2
                 val x = image.width / 2
                 // Exclude the unchanged green backdrop. The black bands
-                // are counted as part of the same animated video contour.
+                // are counted as part of the same fixed video contour.
                 fun isMovie(pixel: Int) = AndroidColor.green(pixel) < 245
                 val width = (0 until image.width).count { isMovie(image.getPixel(it, y)) }
                 val height = (0 until image.height).count { isMovie(image.getPixel(x, it)) }
@@ -82,17 +82,15 @@ class CapsuleVideoMorphPixelsTest {
                 return androidx.compose.ui.unit.IntSize(width, height)
             } finally { image.recycle() }
         }
-        val opening = bounds("letterboxed-opening")
-        compose.runOnIdle { travel.value = 0.70f }
-        val later = bounds("letterboxed-later")
-        compose.runOnIdle { travel.value = 1f }
-        val settled = bounds("letterboxed-settled")
-        assertTrue(opening.width < later.width && later.width < settled.width)
-        for (size in listOf(opening, later, settled)) {
-            assertEquals(16f / 9f, size.width.toFloat() / size.height, 0.06f)
+        val initial = bounds("letterboxed-opening")
+        assertEquals(16f / 9f, initial.width.toFloat() / initial.height, 0.06f)
+        // Sample opening, settled, interrupted closing and reversed opening.
+        for ((index, progress) in listOf(0.12f, 0.38f, 0.52f, 0.70f, 1f,
+            0.70f, 0.38f, 0f, 0.52f, 1f).withIndex()) {
+            compose.runOnIdle { travel.value = progress }
+            assertEquals("Movie bounds must not depend on page travel",
+                initial, bounds("letterboxed-travel-$index"))
         }
-        compose.runOnIdle { travel.value = 0.52f }
-        assertEquals(opening, bounds("letterboxed-reversed"))
     }
 
     @Test fun sculptedMorphKeepsOpaqueContentWhileTheFrameChangesShape() {

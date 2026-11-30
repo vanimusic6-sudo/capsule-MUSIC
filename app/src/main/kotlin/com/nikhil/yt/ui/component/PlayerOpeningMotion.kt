@@ -370,20 +370,5 @@ internal fun playerPageContour(progress: Float, miniRadius: Float, density: Floa
 internal fun playerMediaSourceAlpha(progress: Float): Float = 1f - playerSilkPhase(progress, 0.23f, 0.67f)
 internal fun playerMediaDestinationAlpha(progress: Float): Float = playerSilkPhase(progress, 0.17f, 0.72f)
 
-/** The page aperture is still moving at low progress. Avoid visibly revealing
- * a full-size movie through a narrow slice of that aperture. The compact
- * video retains the shell's own fade until the destination is exposed. */
-internal fun playerVideoDestinationAlpha(progress: Float): Float =
-    playerSilkPhase(progress, 0.38f, 0.72f)
-
-/** One reversible uniform GPU scale for the entire rounded movie, including
- * any encoded letterbox bars. The native view is measured at its final size.
- * Begin at the fitted compact picture size, never at a stretched full window. */
-internal fun playerVideoWindowScale(progress: Float, compactScale: Float): Float {
-    val start = if (compactScale.isFinite()) compactScale.coerceIn(0.01f, 1f) else 1f
-    val fraction = playerSilkPhase(progress, 0.20f, 0.88f)
-    return start + (1f - start) * fraction
-}
-
 internal fun playerPageMediaScale(stableVideo: Boolean, impulse: Float): Float =
     if (stableVideo || !impulse.isFinite()) 1f else 1f + 0.025f * impulse.coerceIn(0f, 1f)
