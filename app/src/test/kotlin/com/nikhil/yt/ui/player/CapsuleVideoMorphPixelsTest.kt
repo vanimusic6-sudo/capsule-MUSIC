@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Size
+import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
@@ -38,6 +41,59 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CapsuleVideoMorphPixelsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun letterboxedMovieGrowsAsOneRoundedWindowDuringPageTravel() {
+        val travel = mutableStateOf(0.52f)
+        compose.setContent {
+            Box(Modifier.size(320.dp, 300.dp).background(Color.Green).testTag("media-slot")) {
+                CompositionLocalProvider(LocalPlayerMediaTravel provides { travel.value }) {
+                    CapsuleVideoArtworkTransition(
+                        presentingVideo = true, needsSurface = true,
+                        fillArtworkSlot = true, videoSourceSize = Size(16f, 9f),
+                        videoCornerRadius = 16.dp,
+                        video = {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                // Simulated encoded letterbox bars: the live
+                                // picture and bars must grow at the same rate.
+                                Box(Modifier.fillMaxSize().graphicsLayer { scaleY = 0.64f }
+                                    .background(Color.Red))
+                            }
+                        },
+                        artwork = { Box(Modifier.fillMaxSize()) },
+                    )
+                }
+            }
+        }
+        fun bounds(name: String): androidx.compose.ui.unit.IntSize {
+            val image = snapshot(name)
+            try {
+                val y = image.height / 2
+                val x = image.width / 2
+                // Exclude the unchanged green backdrop. The black bands
+                // are counted as part of the same animated video contour.
+                fun isMovie(pixel: Int) = AndroidColor.green(pixel) < 245
+                val width = (0 until image.width).count { isMovie(image.getPixel(it, y)) }
+                val height = (0 until image.height).count { isMovie(image.getPixel(x, it)) }
+                assertTrue(width > 0 && height > 0)
+                val left = (image.width - width) / 2
+                val top = (image.height - height) / 2
+                assertTrue("rounded corner must not show the square black matte",
+                    AndroidColor.green(image.getPixel(left + 1, top + 1)) > 220)
+                return androidx.compose.ui.unit.IntSize(width, height)
+            } finally { image.recycle() }
+        }
+        val opening = bounds("letterboxed-opening")
+        compose.runOnIdle { travel.value = 0.70f }
+        val later = bounds("letterboxed-later")
+        compose.runOnIdle { travel.value = 1f }
+        val settled = bounds("letterboxed-settled")
+        assertTrue(opening.width < later.width && later.width < settled.width)
+        for (size in listOf(opening, later, settled)) {
+            assertEquals(16f / 9f, size.width.toFloat() / size.height, 0.06f)
+        }
+        compose.runOnIdle { travel.value = 0.52f }
+        assertEquals(opening, bounds("letterboxed-reversed"))
+    }
 
     @Test fun sculptedMorphKeepsOpaqueContentWhileTheFrameChangesShape() {
         val presenting = mutableStateOf(false)

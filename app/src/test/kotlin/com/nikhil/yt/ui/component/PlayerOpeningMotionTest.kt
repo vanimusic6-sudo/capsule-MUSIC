@@ -73,6 +73,25 @@ class PlayerOpeningMotionTest {
         assertEquals(1.025f, playerPageMediaScale(false, 1f), 0f)
     }
 
+    @Test fun videoWindowExpandsUniformlyFromCompactSizeWithoutOvershoot() {
+        for (compact in listOf(0.08f, 0.18f, 0.32f, 0.65f, 1f)) {
+            assertEquals(compact, playerVideoWindowScale(0f, compact), 0.000001f)
+            assertEquals(1f, playerVideoWindowScale(1f, compact), 0.000001f)
+            var previous = compact
+            for (step in 0..1000) {
+                val p = step / 1000f
+                val scale = playerVideoWindowScale(p, compact)
+                assertTrue(scale >= previous - 0.000001f)
+                assertTrue(scale in compact..1f)
+                assertTrue(scale - previous < 0.004f)
+                previous = scale
+            }
+        }
+        assertTrue(playerVideoWindowScale(0.38f, 0.2f) < 0.4f)
+        assertEquals(1f, playerVideoWindowScale(1.2f, 0.2f), 0f)
+        assertEquals(1f, playerVideoWindowScale(0.5f, Float.NaN), 0f)
+    }
+
     @Test fun videoRevealWaitsForApertureAndOverlapsCompactShell() {
         assertEquals(0f, playerVideoDestinationAlpha(0.38f), 0f)
         assertEquals(1f, playerVideoDestinationAlpha(0.72f), 0f)

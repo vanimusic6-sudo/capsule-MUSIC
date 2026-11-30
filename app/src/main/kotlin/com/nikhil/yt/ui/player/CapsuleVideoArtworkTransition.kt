@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
 import com.nikhil.yt.ui.component.playerVideoDestinationAlpha
+import com.nikhil.yt.ui.component.playerVideoWindowScale
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
 import com.nikhil.yt.ui.component.playerMediaDestinationAlpha
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -211,6 +213,17 @@ internal fun CapsuleVideoArtworkTransition(
         val coverHeightDp = with(density) { coverHeight.toDp() }
         val videoWidthDp = with(density) { videoWidth.toDp() }
         val videoHeightDp = with(density) { videoHeight.toDp() }
+        // The compact tile already fits the whole decoded frame. Use the
+        // same fit policy as the source of the page-opening scale, not the
+        // dimensions of a 16:9 placeholder or a square album.
+        val compactWidthPx = with(density) {
+            (capsuleMiniVideoWidth(configuration.screenWidthDp).dp - MiniMediaInset * 2).toPx()
+        }
+        val compactHeightPx = with(density) { (MiniMediaHeight - MiniMediaInset * 2).toPx() }
+        val compactVideoScale = capsuleVideoMorphFitScale(
+            compactWidthPx, compactHeightPx, videoWidth, videoHeight,
+        )
+        val directVideoShape = remember(videoCornerRadius) { RoundedCornerShape(videoCornerRadius) }
         val coverOffset = with(density) { artworkOffsetY.toPx() }
         val artworkRadius = with(density) { artworkCornerRadius.toPx() }
         val videoRadius = with(density) { videoCornerRadius.toPx() }
@@ -279,10 +292,19 @@ internal fun CapsuleVideoArtworkTransition(
                     // RoundRect and an elastic path mid-flight: the change in
                     // corner curvature itself caused an apparent sharp 'pop'.
                     val pullPx = contourPullPx * adhesion
-                    shape = GenericShape { _, _ ->
-                        addPath(capsuleStickyContourPath(left, top, w, h, radius, pullPx))
+                    // At the video endpoint the exact-sized movie owns its
+                    // rounded outline. A large generic-path parent clipped
+                    // a nested TextureView/bitmap inconsistently while the
+                    // entire page was also translucent. Keep the elastic
+                    // path only for the actual album/video morph.
+                    val settledVideo = presentingVideo && p >= 0.999f &&
+                        abs(leading - 1f) <= 0.001f
+                    if (!settledVideo) {
+                        shape = GenericShape { _, _ ->
+                            addPath(capsuleStickyContourPath(left, top, w, h, radius, pullPx))
+                        }
                     }
-                    clip = true
+                    clip = !settledVideo
                     // The picture itself is the edge; no second elevated silhouette
                     // or dark halo protruding around the video.
                     shadowElevation = 0f
@@ -333,11 +355,20 @@ internal fun CapsuleVideoArtworkTransition(
                             // uniformly inside the moving contour, never zoom
                             // past the final native rectangle and never crop
                             // encoded black bars or the sides of a wide movie.
-                            val scale = capsuleVideoMorphFitScale(
+                            val morphScale = capsuleVideoMorphFitScale(
                                 contourWidth, contourHeight, videoWidth, videoHeight,
                             )
+                            val pageScale = mediaTravel?.invoke()?.let {
+                                playerVideoWindowScale(it, compactVideoScale)
+                            } ?: 1f
+                            val scale = morphScale * pageScale
                             scaleX = scale
                             scaleY = scale
+                            // Native output, retained bitmap and matte share
+                            // one exact rectangular render node and outline.
+                            // No square black surface can precede its corners.
+                            shape = directVideoShape
+                            clip = true
                             // The native VIDEO can stay mounted for recovery
                             // while becoming optically invisible under the
                             // outgoing photo. An actual zero-alpha renderer
