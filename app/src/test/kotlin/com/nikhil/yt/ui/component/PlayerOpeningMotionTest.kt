@@ -62,6 +62,33 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class, qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayerOpeningMotionTest {
+    @Test fun videoPageNeverInheritsTheAudioOpeningImpulse() {
+        for (i in -100..200) {
+            val impulse = i / 100f
+            assertEquals(1f, playerPageMediaScale(true, impulse), 0f)
+            assertTrue(playerPageMediaScale(false, impulse) in 1f..1.025f)
+        }
+        assertEquals(1f, playerPageMediaScale(true, Float.NaN), 0f)
+        assertEquals(1f, playerPageMediaScale(false, Float.NaN), 0f)
+        assertEquals(1.025f, playerPageMediaScale(false, 1f), 0f)
+    }
+
+    @Test fun videoRevealWaitsForApertureAndOverlapsCompactShell() {
+        assertEquals(0f, playerVideoDestinationAlpha(0.38f), 0f)
+        assertEquals(1f, playerVideoDestinationAlpha(0.72f), 0f)
+        for (i in 0..1000) {
+            val p = i / 1000f
+            val alpha = playerVideoDestinationAlpha(p)
+            assertTrue(alpha in 0f..1f)
+            assertTrue(playerMiniDrawAlpha(p) + alpha > 0f)
+            if (i > 0) {
+                val prior = playerVideoDestinationAlpha((i - 1) / 1000f)
+                assertTrue(alpha >= prior - 0.000001f)
+                assertTrue(alpha - prior < 0.01f)
+            }
+        }
+    }
+
     @Test fun mediaDissolveIsContinuousAndReversibleWithOverlap() {
         assertEquals(1f, playerMediaSourceAlpha(0f), 0f)
         assertEquals(0f, playerMediaDestinationAlpha(0f), 0f)

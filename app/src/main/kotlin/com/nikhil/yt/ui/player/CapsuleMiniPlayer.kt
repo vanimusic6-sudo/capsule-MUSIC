@@ -957,9 +957,11 @@ private fun CapsuleMiniPlayButton(
         modifier = Modifier.size(width = animatedWidth, height = MiniMediaHeight)
             .graphicsLayer {
                 val p = mediaTravel?.invoke() ?: 0f
-                alpha = playerMediaSourceAlpha(p)
+                // In VIDEO the moving shell already owns the compact fade.
+                // A second media fade and zoom reveal the cover too early.
+                alpha = if (preview) 1f else playerMediaSourceAlpha(p)
                 val dissolve = 1f - alpha
-                val scale = (1f - 0.045f * dissolve) * mediaPauseScale.value
+                val scale = if (preview) 1f else (1f - 0.045f * dissolve) * mediaPauseScale.value
                 // The surrounding mini card retains its physical squash, but
                 // the entire video tile (including its outline) does not.
                 val correction = if (preview) parentAspectCorrection?.invoke() ?: 1f else 1f

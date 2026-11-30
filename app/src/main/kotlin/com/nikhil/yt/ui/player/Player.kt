@@ -109,6 +109,7 @@ import com.nikhil.yt.ui.component.playerHandoffSurfaceAlpha
 import com.nikhil.yt.ui.component.playerClassicSurfaceAlpha
 import com.nikhil.yt.ui.component.playerBackdropContentAlpha
 import com.nikhil.yt.ui.component.LocalBottomSheetPageState
+import com.nikhil.yt.ui.component.LocalPlayerStableVideoWindow
 import com.nikhil.yt.ui.component.LocalMenuState
 import com.nikhil.yt.ui.component.MenuPresentation
 import com.nikhil.yt.ui.component.rememberBottomSheetState
@@ -611,6 +612,10 @@ fun BottomSheetPlayer(
         }
     }
 
+    CompositionLocalProvider(
+        LocalPlayerStableVideoWindow provides
+            (videoPlaybackState.presentingVideo || videoPlaybackState.needsSurface),
+    ) {
     BottomSheet(
         state = state,
         modifier = modifier,
@@ -823,6 +828,7 @@ fun BottomSheetPlayer(
                 },
             pureBlack = pureBlack,
         )
+    }
     }
 }
 

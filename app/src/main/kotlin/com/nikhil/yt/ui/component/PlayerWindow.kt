@@ -53,6 +53,9 @@ internal fun PlayerWindow(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val mediaTravel = remember(state) { { state.visualProgress } }
+    // Video must not inherit the decorative page stretch. Inverse scaling
+    // a child around its own centre cannot undo a parent's top-pivot stretch.
+    val stableVideoWindow = rememberUpdatedState(LocalPlayerStableVideoWindow.current)
     val pageVerticalScale = remember(state) { {
         val p = state.visualProgress
         val velocity = state.frameVelocityFraction
@@ -61,7 +64,7 @@ internal fun PlayerWindow(
                 playerSilkPhase(p, 0.025f, 0.18f) *
                 (1f - playerSilkPhase(p, 0.55f, 0.95f))
         else 0f
-        1f + 0.025f * impulse
+        playerPageMediaScale(stableVideoWindow.value, impulse)
     } }
     val arbiter = remember(state) { MiniPlayerGestureArbiter() }
     val insets = WindowInsets.systemBars
@@ -219,7 +222,7 @@ internal fun PlayerWindow(
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
                         Box(Modifier.fillMaxSize().graphicsLayer {
-                            // Preserve the shell impulse; VIDEO cancels it locally.
+                            // Audio retains the shell impulse; video is rigid at its source.
                             scaleY = pageVerticalScale()
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                         }.background(backgroundColor)) {
@@ -241,6 +244,9 @@ internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
 
 /** Shared position for a reversible optical media handoff; null outside PlayerWindow. */
 internal val LocalPlayerMediaTravel = staticCompositionLocalOf<(() -> Float)?> { null }
+
+/** A live movie uses rigid page geometry, regardless of player skin. */
+internal val LocalPlayerStableVideoWindow = staticCompositionLocalOf { false }
 
 /** Read on the graphics layer, so aspect correction never relayouts the page. */
 internal val LocalPlayerPageVerticalScale = staticCompositionLocalOf<(() -> Float)?> { null }

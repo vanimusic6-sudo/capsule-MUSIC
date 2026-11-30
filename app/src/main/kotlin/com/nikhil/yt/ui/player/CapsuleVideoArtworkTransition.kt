@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
-import com.nikhil.yt.ui.component.LocalPlayerPageVerticalScale
+import com.nikhil.yt.ui.component.playerVideoDestinationAlpha
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
 import com.nikhil.yt.ui.component.playerMediaDestinationAlpha
 import androidx.compose.ui.Modifier
@@ -160,15 +160,18 @@ internal fun CapsuleVideoArtworkTransition(
     }
 
     val mediaTravel = LocalPlayerMediaTravel.current
-    val pageVerticalScale = LocalPlayerPageVerticalScale.current
     BoxWithConstraints(modifier.fillMaxSize().graphicsLayer {
-        val reveal = mediaTravel?.invoke()?.let(::playerMediaDestinationAlpha) ?: 1f
+        val stableVideo = surfaceActive || presentingVideo
+        val p = mediaTravel?.invoke()
+        val reveal = if (p == null) 1f else if (stableVideo)
+            playerVideoDestinationAlpha(p) else playerMediaDestinationAlpha(p)
         alpha = reveal
         val dissolve = 1f - reveal
-        scaleX = 1f - 0.035f * dissolve
-        // The page's decorative vertical impulse must not stretch a movie.
-        scaleY = scaleX / if (presentingVideo) (pageVerticalScale?.invoke() ?: 1f) else 1f
-        translationY = 6.dp.toPx() * dissolve
+        // The movie travels with the page. No secondary scale, counter-scale
+        // or translation around a different pivot during mini/full opening.
+        scaleX = if (stableVideo) 1f else 1f - 0.035f * dissolve
+        scaleY = scaleX
+        translationY = if (stableVideo) 0f else 6.dp.toPx() * dissolve
     }, contentAlignment = Alignment.Center) {
         val slotWidth = constraints.maxWidth.coerceAtLeast(1)
         val slotHeight = constraints.maxHeight.coerceAtLeast(1)

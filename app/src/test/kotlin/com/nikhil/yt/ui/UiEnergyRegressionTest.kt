@@ -46,7 +46,11 @@ class UiEnergyRegressionTest {
         // removing its surface for a fake energy saving causes black flashes.
         val video = source("com/nikhil/yt/ui/player/CapsuleVideoArtworkTransition.kt")
         assertTrue(video.contains("body.isRunning || lead.isRunning"))
-        assertTrue(video.contains("capsuleVideoContentLag(p, lead.value, immersive)"))
+        // A decoder lease must survive the morph, but decorative inertia
+        // belongs to the contour, not the decoded frame itself.
+        assertTrue(video.contains("val scale = capsuleVideoMorphFitScale("))
+        assertTrue(!video.contains("val lag = capsuleVideoContentLag(p, lead.value, immersive)"))
+        assertTrue(video.contains("scaleX = if (stableVideo) 1f"))
     }
 
     @Test fun `disabledDiscordRPCNeverPollsDataStoreDuringPlayerEvents`() {
