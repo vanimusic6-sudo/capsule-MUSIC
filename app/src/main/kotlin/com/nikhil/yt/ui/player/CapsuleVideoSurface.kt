@@ -45,7 +45,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import android.view.ViewTreeObserver
 import androidx.media3.common.Player
-import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.media3.ui.compose.state.rememberPresentationState
 import com.nikhil.yt.playback.MusicService
 import com.nikhil.yt.playback.video.CapsuleVideoFrameRetention
@@ -67,7 +69,7 @@ internal val LocalCapsuleVideoOutputEnabled = staticCompositionLocalOf { true }
 
 /** The decoder may redraw a frame while paused after a new surface. Keep the user's still above it. */
 @Composable
-internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, contentScale: ContentScale = ContentScale.Fit, displaySize: Size? = null) {
+internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, displaySize: Size? = null) {
     // Cold first VIDEO request: the companion does not exist when the surface
     // composable first enters composition. Subscribe BEFORE the early return,
     // otherwise creation of the companion does not cause this view to recompose.
@@ -105,16 +107,13 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     val viewportSize = displaySize ?: rememberCapsuleVideoDisplaySize(
         service, state.mediaId ?: frame?.mediaId ?: player.currentMediaItem?.mediaId,
     )
-    // The full contour has already fitted the real aspect to integral pixels.
-    // A second Fit can round its child down and expose the black matte by a
-    // pixel. Crop here only absorbs the contour's pixel rounding; the source
-    // remains uniformly scaled. Standalone Fit and MINI keep their policies.
-    val viewportScale = if (displaySize != null) ContentScale.Crop else contentScale
-    // A compact window always has the matching artwork underneath. Never expose a
-    // black matte while the new native surface is still waiting for its first frame.
-    Box(modifier.clipToBounds().background(if (contentScale != ContentScale.Crop &&
-        (outputActive || visibleBitmap != null)) Color.Black else Color.Transparent)) {
-      CapsuleVideoViewport(viewportSize, contentScale = viewportScale) {
+    // FULL already owns a fitted integral rectangle. Measure the native child
+    // exactly once in that rectangle, never crop or fit it a second time.
+    // MINI fits the entire decoded frame in its fixed rounded preview.
+    // Thus a retained TextureView bitmap also contains the whole picture.
+    val showMatte = visibleBitmap != null || (outputActive && (keepScreenAwake || state.firstFrameReady))
+    Box(modifier.clipToBounds().background(if (showMatte) Color.Black else Color.Transparent)) {
+      CapsuleVideoViewport(viewportSize, exactBounds = displaySize != null) {
         if (outputActive) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {
@@ -130,7 +129,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
                 bitmap = remember(visibleBitmap) { visibleBitmap.asImageBitmap() },
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (holdFrame) 1f else handoffOpacity },
-                contentScale = viewportScale,
+                contentScale = ContentScale.Fit,
             )
         }
       }
@@ -169,16 +168,29 @@ internal fun rememberCapsuleVideoViewportSize(
     val measured = decoderSize.valid() ?: streamSize.valid()
     SideEffect { if (measured != null && measured != lastKnown) lastKnown = measured }
     // A snapshot is a view-sized bitmap, not authoritative coded geometry.
-    // In particular MINI uses Crop, while FULL uses Fit. A handoff must not
+    // MINI and FULL have different window sizes. A handoff must not
     // resize the decoder to the outgoing mini window and then back again.
     return measured ?: lastKnown ?: retainedSize.valid() ?: Size(16f, 9f)
 }
 
 @Composable
-internal fun CapsuleVideoViewport(sourceSize: Size?, contentScale: ContentScale = ContentScale.Fit, content: @Composable () -> Unit) {
-    // Full player preserves the entire frame; mini uses a centered crop.
-    // Both live and retained frames use the same scaled viewport.
-    Box(Modifier.fillMaxSize().resizeWithContentScale(contentScale, sourceSize)) { content() }
+internal fun CapsuleVideoViewport(sourceSize: Size?, exactBounds: Boolean = false, content: @Composable () -> Unit) {
+    // Single integer-pixel measurement for the entire native/still stack.
+    // Do not combine a size modifier, an aspect modifier and a second image
+    // crop: their independent rounding/overflow produces different frames.
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = { Box(Modifier.fillMaxSize()) { content() } },
+    ) { measurables, constraints ->
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+        val fitted = if (exactBounds || width == 0 || height == 0) IntSize(width, height)
+            else capsuleVideoTargetSize(width, height, sourceSize)
+        val frame = measurables.single().measure(Constraints.fixed(fitted.width, fitted.height))
+        layout(width, height) {
+            frame.place((width - fitted.width) / 2, (height - fitted.height) / 2)
+        }
+    }
 }
 
 @Composable

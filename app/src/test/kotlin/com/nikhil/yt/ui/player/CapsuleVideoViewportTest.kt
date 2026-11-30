@@ -80,21 +80,52 @@ class CapsuleVideoViewportTest {
         compose.runOnIdle { assertEquals(21f / 9f, actual.width / actual.height, 0.001f) }
     }
 
-    @Test fun fittedVideoContourHasNoUncoveredRoundingStrip() {
+    @Test fun fullContourMeasuresNativeAndStillAtTheIdenticalIntegerBounds() {
         var slot = Rect.Zero
         var live = Rect.Zero
+        var still = Rect.Zero
         compose.setContent {
             Box(Modifier.size(321.dp, 181.dp).onGloballyPositioned { slot = it.boundsInRoot() }) {
-                CapsuleVideoViewport(Size(1920f, 1080f), contentScale = androidx.compose.ui.layout.ContentScale.Crop) {
-                    Box(Modifier.fillMaxSize().onGloballyPositioned { live = it.boundsInRoot() })
+                CapsuleVideoViewport(Size(1920f, 1080f), exactBounds = true) {
+                    AndroidView(factory = { View(it) }, modifier = Modifier.fillMaxSize()
+                        .onGloballyPositioned { live = it.boundsInRoot() })
+                    Box(Modifier.fillMaxSize().onGloballyPositioned { still = it.boundsInRoot() })
                 }
             }
         }
         compose.runOnIdle {
             assertTrue(live.width > 0 && live.height > 0)
-            assertTrue(live.width >= slot.width - 1f)
-            assertTrue(live.height >= slot.height - 1f)
-            assertEquals(16f / 9f, live.width / live.height, 0.02f)
+            assertEquals(slot, live)
+            assertEquals(live, still)
+        }
+    }
+
+    @Test fun ultrawideMiniRetainsWholePictureDuringResizeAndHandoff() {
+        val expanded = mutableStateOf(false)
+        val aspect = Size(2400f, 900f)
+        var native = Rect.Zero
+        var outer = Rect.Zero
+        var still = Rect.Zero
+        compose.setContent {
+            Box(Modifier.size(if (expanded.value) 320.dp else 84.dp,
+                if (expanded.value) 180.dp else 46.dp).onGloballyPositioned { outer = it.boundsInRoot() }) {
+                CapsuleVideoViewport(aspect) {
+                    if (!expanded.value) AndroidView(factory = { View(it) }, modifier = Modifier.fillMaxSize()
+                        .onGloballyPositioned { native = it.boundsInRoot() })
+                    else Box(Modifier.fillMaxSize().onGloballyPositioned { still = it.boundsInRoot() })
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertTrue(native.width > 0 && native.height > 0)
+            assertTrue(native.width <= outer.width && native.height <= outer.height)
+            assertEquals(8f / 3f, native.width / native.height, 0.09f)
+            expanded.value = true
+        }
+        compose.runOnIdle {
+            assertTrue(still.width > 0 && still.height > 0)
+            assertTrue(still.width <= outer.width && still.height <= outer.height)
+            assertEquals(8f / 3f, still.width / still.height, 0.03f)
         }
     }
 

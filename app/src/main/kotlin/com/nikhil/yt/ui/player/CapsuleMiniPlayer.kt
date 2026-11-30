@@ -1010,7 +1010,7 @@ private fun CapsuleMiniPlayButton(
                 ) {
                     CapsuleVideoSurface(playerConnection.service,
                         Modifier.fillMaxSize().graphicsLayer { alpha = videoOpacity.value },
-                        active = renderPreview, keepScreenAwake = false, contentScale = ContentScale.Crop)
+                        active = renderPreview, keepScreenAwake = false)
                 }
             }
 
