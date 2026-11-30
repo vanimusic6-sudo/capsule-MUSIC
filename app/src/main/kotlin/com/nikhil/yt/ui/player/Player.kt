@@ -219,6 +219,22 @@ fun BottomSheetPlayer(
     val playbackError by playerConnection.error.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val videoPlaybackState by playerConnection.service.videoPlaybackState.collectAsState()
+    // Keep one authoritative track-scoped aspect alive even when the FULL
+    // subtree is disposed, so opening cannot regress to provisional 16:9.
+    val sharedVideoSize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata?.id)
+    val sharedVideoGeometry = remember(mediaMetadata?.id, sharedVideoSize) {
+        CapsuleSharedVideoGeometry(mediaMetadata?.id, sharedVideoSize)
+    }
+    val miniVideoAspectCorrection: () -> Float = remember(state) {
+        {
+            if (state.classicPlayerPresentation) {
+                val p = state.visualProgress
+                val x = com.nikhil.yt.ui.component.playerMiniApproach(p)
+                val y = com.nikhil.yt.ui.component.playerMiniHeightScale(p)
+                if (x.isFinite() && y.isFinite() && x > 0f && y > 0f) x / y else 1f
+            } else 1f
+        }
+    }
     val videoAmbientEnabled by rememberPreference(CapsuleVideoAmbientBackgroundKey, false)
     // Read the last real video colour field BEFORE the video surface resumes.
     // A process/Activity restart must not show the ordinary album wallpaper
@@ -623,7 +639,11 @@ fun BottomSheetPlayer(
         },
         collapsedContent = {
             val miniVisible = onScreen && state.compactSurfaceVisible
-            CompositionLocalProvider(LocalMiniVideoPalette provides retainedVideoAmbient) {
+            CompositionLocalProvider(
+                LocalMiniVideoPalette provides retainedVideoAmbient,
+                LocalCapsuleVideoGeometry provides sharedVideoGeometry,
+                LocalCapsuleMiniVideoAspectCorrection provides miniVideoAspectCorrection,
+            ) {
             MiniPlayer(
                 // Avoid propagating the full-player's 300ms progress clock into a subtree that is
                 // completely covered. As soon as the collapse animation leaves the expanded
@@ -711,6 +731,7 @@ fun BottomSheetPlayer(
                     // Same sink works for Light and Immersion without touching
                     // the Media3 service or starting another renderer.
                     CompositionLocalProvider(
+                        LocalCapsuleVideoGeometry provides sharedVideoGeometry,
                         LocalCapsuleVideoAmbientEnabled provides videoAmbientCaptureActive,
                         LocalCapsuleVideoAmbientSink provides videoAmbientSink,
                         LocalCapsuleVideoOutputEnabled provides (videoOutputPlacement == CapsuleVideoOutputPlacement.FULL),

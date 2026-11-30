@@ -213,7 +213,6 @@ internal fun CapsuleVideoArtworkTransition(
         val videoRadius = with(density) { videoCornerRadius.toPx() }
         // Fixed per layout; avoid repeated density conversion and Stroke allocation in draw.
         val contourPullPx = with(density) { (if (immersive) 6.dp else 4.dp).toPx() }
-        val contentLagPx = with(density) { (if (immersive) 1.dp else 2.dp).toPx() }
         val contourOutlineStroke = Stroke(with(density) { 1.dp.toPx() })
 
         // Immersion is a FULL-BLEED artwork dissolved into a stationary page
@@ -243,14 +242,14 @@ internal fun CapsuleVideoArtworkTransition(
             val base = sharedVideoMorphDimension(coverWidth, videoWidth, p)
             // Immersion is now a stretch-and-dissolve of the VIDEO picture,
             // not a rubber-edged geometric deformation of the viewport.
-            val sticky = if (immersive) 0f else sculptedStickyStretch(p, leading)
+            val sticky = if (immersive) 0f else sculptedStickyStretch(p.coerceIn(0f, 1f), leading)
             return base * (1f + sticky)
         }
         fun heightAt(p: Float, leading: Float): Float {
             val base = sharedVideoMorphDimension(coverHeight, videoHeight, p)
             // Immersion is now a stretch-and-dissolve of the VIDEO picture,
             // not a rubber-edged geometric deformation of the viewport.
-            val sticky = if (immersive) 0f else sculptedStickyStretch(p, leading)
+            val sticky = if (immersive) 0f else sculptedStickyStretch(p.coerceIn(0f, 1f), leading)
             return base * (1f - sticky * 0.55f)
         }
         Box(
@@ -327,29 +326,15 @@ internal fun CapsuleVideoArtworkTransition(
                             val p = body.value
                             val contourWidth = widthAt(p, lead.value)
                             val contourHeight = heightAt(p, lead.value)
-                            // Fill (not Fit) the morphing mask during the short
-                            // handover. TextureView keeps the decoded aspect:
-                            // scaling this containing layer is purely GPU work.
-                            // A uniform crop is preferable to black gutters and
-                            // to distorted video frames/corner 'catch-up'.
-                            val fill = maxOf(
-                                contourWidth / videoWidth.toFloat(),
-                                contourHeight / videoHeight.toFloat(),
-                            ).coerceIn(0.5f, 3f)
-                            // The video window is itself physical, not just
-                            // a static 16:9 picture behind a rubber cover.
-                            // A small velocity-correlated mass lag applies to
-                            // its GPU layer (not to the native decoder's size).
-                            // Keep uniform scale so faces are never stretched.
-                            val lag = capsuleVideoContentLag(p, lead.value, immersive)
-                            // Immersion: VIDEO dissolves while gently growing,
-                            // never bending its rectangular window or distorting
-                            // the decoded frame. Both axes scale together.
-                            val dissolveStretch = if (immersive)
-                                capsuleImmersionVideoDissolveStretch(capsulePhotoOpacity(p, blendStyle)) else 0f
-                            val total = fill * (1f + kotlin.math.abs(lag) * 0.012f + dissolveStretch)
-                            scaleX = total
-                            scaleY = total
+                            // The decoded frame is never a rubber sheet. Fit
+                            // uniformly inside the moving contour, never zoom
+                            // past the final native rectangle and never crop
+                            // encoded black bars or the sides of a wide movie.
+                            val scale = capsuleVideoMorphFitScale(
+                                contourWidth, contourHeight, videoWidth, videoHeight,
+                            )
+                            scaleX = scale
+                            scaleY = scale
                             // The native VIDEO can stay mounted for recovery
                             // while becoming optically invisible under the
                             // outgoing photo. An actual zero-alpha renderer
@@ -359,7 +344,7 @@ internal fun CapsuleVideoArtworkTransition(
                                 1f - capsulePhotoOpacity(p, blendStyle)
                             else
                                 capsuleVideoRenderAlpha(capsulePhotoOpacity(p, blendStyle), blendStyle)
-                            translationY = lag * contentLagPx
+                            translationY = 0f
                         }
                         .background(Color.Black),
                     contentAlignment = Alignment.Center,
@@ -418,6 +403,16 @@ internal fun CapsuleVideoArtworkTransition(
             }
         }
     }
+}
+
+/** The video is always fitted, including every intermediate/reversed morph frame. */
+internal fun capsuleVideoMorphFitScale(
+    contourWidth: Float, contourHeight: Float, videoWidth: Int, videoHeight: Int,
+): Float {
+    if (!contourWidth.isFinite() || !contourHeight.isFinite() ||
+        contourWidth <= 0f || contourHeight <= 0f || videoWidth <= 0 || videoHeight <= 0
+    ) return 0f
+    return minOf(contourWidth / videoWidth, contourHeight / videoHeight, 1f)
 }
 
 /** Give the fixed VIDEO child and the shared contour an identical pixel centre. */

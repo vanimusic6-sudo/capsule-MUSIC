@@ -62,6 +62,29 @@ class CapsuleVideoViewportTest {
         assertEquals("Changing aspect never replaces the native output", 1, creates)
     }
 
+    @Test fun decoderAspectSurvivesStaleManifestAndOutputRecreation() {
+        val decoder = mutableStateOf<Size?>(Size(2400f, 900f))
+        val manifest = mutableStateOf<Size?>(Size(1920f, 1080f))
+        val clip = mutableStateOf("wide")
+        var actual = Size.Zero
+        compose.setContent {
+            actual = rememberCapsuleVideoViewportSize(clip.value, decoder.value, manifest.value, null)
+        }
+        compose.runOnIdle {
+            assertEquals(8f / 3f, actual.width / actual.height, 0.001f)
+            decoder.value = null
+        }
+        compose.runOnIdle {
+            assertEquals(8f / 3f, actual.width / actual.height, 0.001f)
+            manifest.value = Size(640f, 480f)
+        }
+        compose.runOnIdle {
+            assertEquals(8f / 3f, actual.width / actual.height, 0.001f)
+            clip.value = "new"
+        }
+        compose.runOnIdle { assertEquals(4f / 3f, actual.width / actual.height, 0.001f) }
+    }
+
     @Test fun miniHandoffBitmapNeverOverridesDecodedWideFrame() {
         val decoder = mutableStateOf<Size?>(Size(2100f, 900f))
         val still = mutableStateOf<Size?>(Size(960f, 540f))

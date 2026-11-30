@@ -67,6 +67,11 @@ internal fun capsuleVideoOutputPlacement(
 /** Full and mini windows must not both attach to the same decoder. */
 internal val LocalCapsuleVideoOutputEnabled = staticCompositionLocalOf { true }
 
+// Owned above the two output leases, not by their independently mounted views.
+internal data class CapsuleSharedVideoGeometry(val mediaId: String?, val size: Size)
+internal val LocalCapsuleVideoGeometry = staticCompositionLocalOf<CapsuleSharedVideoGeometry?> { null }
+internal val LocalCapsuleMiniVideoAspectCorrection = staticCompositionLocalOf<(() -> Float)?> { null }
+
 /** The decoder may redraw a frame while paused after a new surface. Keep the user's still above it. */
 @Composable
 internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, displaySize: Size? = null) {
@@ -88,10 +93,14 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     val handoff by retention.handoff.collectAsState()
     val outputActive = active && LocalCapsuleVideoOutputEnabled.current
     val presentation = rememberPresentationState(player, keepContentOnReset = state.presentingVideo)
-    val frame = still?.takeIf { it.exiting ||
-        (!player.playWhenReady && it.mediaId == player.currentMediaItem?.mediaId) }
+    val geometry = LocalCapsuleVideoGeometry.current
+    // An exiting still is only valid for the current AUDIO item. The stopped
+    // video player may no longer have a media item during the reverse animation.
+    val expectedMediaId = geometry?.mediaId ?: state.mediaId ?: player.currentMediaItem?.mediaId
+    val frame = still?.takeIf { it.mediaId == expectedMediaId &&
+        (it.exiting || !player.playWhenReady) }
     val handoffBitmap = handoff?.takeIf {
-        it.mediaId == state.mediaId
+        it.mediaId == expectedMediaId
     }?.bitmap
     val visibleBitmap = frame?.bitmap ?: handoffBitmap
     val holdFrame = frame != null || !outputActive || handoff?.presented != true
@@ -105,7 +114,7 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     // FULL receives the contour's exact geometry, including its retained size
     // on closing. MINI independently resolves the same track's decoder size.
     val viewportSize = displaySize ?: rememberCapsuleVideoDisplaySize(
-        service, state.mediaId ?: frame?.mediaId ?: player.currentMediaItem?.mediaId,
+        service, expectedMediaId,
     )
     // FULL already owns a fitted integral rectangle. Measure the native child
     // exactly once in that rectangle, never crop or fit it a second time.
@@ -141,6 +150,8 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
  * Keep the last real dimensions through a decoder reset or closing dissolve. */
 @Composable
 internal fun rememberCapsuleVideoDisplaySize(service: MusicService, mediaId: String?): Size {
+    val shared = LocalCapsuleVideoGeometry.current
+    if (shared != null && mediaId != null && shared.mediaId == mediaId) return shared.size
     val state = service.videoPlaybackState.collectAsState().value
     val player = service.videoRenderPlayer
     val matching = mediaId != null && state.mediaId == mediaId
@@ -164,13 +175,18 @@ internal fun rememberCapsuleVideoViewportSize(
     videoKey: String?, decoderSize: Size?, streamSize: Size?, retainedSize: Size?,
 ): Size {
     fun Size?.valid() = this?.takeIf { it.width.isFinite() && it.height.isFinite() && it.width > 0f && it.height > 0f }
-    var lastKnown by remember(videoKey) { mutableStateOf<Size?>(null) }
-    val measured = decoderSize.valid() ?: streamSize.valid()
-    SideEffect { if (measured != null && measured != lastKnown) lastKnown = measured }
-    // A snapshot is a view-sized bitmap, not authoritative coded geometry.
-    // MINI and FULL have different window sizes. A handoff must not
-    // resize the decoder to the outgoing mini window and then back again.
-    return measured ?: lastKnown ?: retainedSize.valid() ?: Size(16f, 9f)
+    var lastDecoder by remember(videoKey) { mutableStateOf<Size?>(null) }
+    var lastStream by remember(videoKey) { mutableStateOf<Size?>(null) }
+    val decoded = decoderSize.valid()
+    val reported = streamSize.valid()
+    SideEffect {
+        if (decoded != null && decoded != lastDecoder) lastDecoder = decoded
+        if (reported != null && reported != lastStream) lastStream = reported
+    }
+    // Decoder geometry outranks manifest estimates even while the decoder
+    // briefly resets its size during an output lease transfer. A view-sized
+    // snapshot must never resize a known movie to the outgoing mini window.
+    return decoded ?: lastDecoder ?: reported ?: lastStream ?: retainedSize.valid() ?: Size(16f, 9f)
 }
 
 @Composable

@@ -922,6 +922,7 @@ private fun CapsuleMiniPlayButton(
     // One animated width owns both the perimeter and the child layout. The Row
     // remeasures its weighted metadata as the video opens, so nothing overlaps.
     val mediaTravel = LocalPlayerMediaTravel.current
+    val parentAspectCorrection = LocalCapsuleMiniVideoAspectCorrection.current
     val renderPreview = preview && allowVideoPreview
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val targetWidth = if (preview) capsuleMiniVideoWidth(screenWidth).dp else MiniMediaHeight
@@ -958,8 +959,12 @@ private fun CapsuleMiniPlayButton(
                 val p = mediaTravel?.invoke() ?: 0f
                 alpha = playerMediaSourceAlpha(p)
                 val dissolve = 1f - alpha
-                scaleX = (1f - 0.045f * dissolve) * mediaPauseScale.value
-                scaleY = scaleX
+                val scale = (1f - 0.045f * dissolve) * mediaPauseScale.value
+                // The surrounding mini card retains its physical squash, but
+                // the entire video tile (including its outline) does not.
+                val correction = if (preview) parentAspectCorrection?.invoke() ?: 1f else 1f
+                scaleX = scale / maxOf(1f, correction)
+                scaleY = scale * minOf(1f, correction)
             }.miniPlayerProgress(progress),
     ) {
         Box(

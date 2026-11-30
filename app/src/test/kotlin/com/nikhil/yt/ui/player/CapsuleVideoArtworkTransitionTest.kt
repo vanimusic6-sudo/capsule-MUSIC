@@ -45,6 +45,23 @@ class CapsuleVideoArtworkTransitionTest {
         }
     }
 
+    @Test fun videoNeverCropsOrOverscalesDuringAnyMorphFrame() {
+        for ((w, h) in listOf(360 to 203, 360 to 135, 270 to 480, 360 to 360, 360 to 270)) {
+            for (step in -5..105) {
+                val p = step / 100f
+                val cw = sharedVideoMorphDimension(320, w, p)
+                val ch = sharedVideoMorphDimension(320, h, p)
+                val scale = capsuleVideoMorphFitScale(cw, ch, w, h)
+                assertTrue(scale in 0f..1f)
+                assertTrue(w * scale <= cw + 0.001f)
+                assertTrue(h * scale <= ch + 0.001f)
+            }
+            assertEquals(1f, capsuleVideoMorphFitScale(w.toFloat(), h.toFloat(), w, h), 0f)
+        }
+        assertEquals(0f, capsuleVideoMorphFitScale(Float.NaN, 10f, 10, 10), 0f)
+        assertEquals(0f, capsuleVideoMorphFitScale(10f, 10f, 0, 10), 0f)
+    }
+
     @Test fun realAspectFitsBothScreenLimits() {
         assertEquals(IntSize(360, 203), capsuleVideoTargetSize(360, 480, Size(16f, 9f)))
         assertEquals(IntSize(360, 135), capsuleVideoTargetSize(360, 480, Size(8f, 3f)))
