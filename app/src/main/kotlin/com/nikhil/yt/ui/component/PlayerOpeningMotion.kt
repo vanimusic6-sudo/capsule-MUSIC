@@ -136,18 +136,6 @@ internal fun playerMiniInterfaceAlpha(progress: Float): Float =
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
     playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.76f)
 
-/**
- * The shell opens upwards, but the native scene is already measured in
- * destination coordinates. Give it a short, continuous upward travel
- * rather than carrying the entire screen down with the shell's top edge.
- * Lower controls are therefore inside the viewport during the main motion.
- * The moving shell clips the scene; the image/decoder is never resized.
- */
-internal fun playerSceneContentTravelY(frameTop: Float, density: Float): Float {
-    if (!frameTop.isFinite() || !density.isFinite() || density <= 0f || frameTop <= 0f) return 0f
-    return 32f * density * (frameTop / (frameTop + 160f * density))
-}
-
 /** The page already has an optical envelope: do not square the foreground fade. */
 internal fun playerSceneForegroundLayerAlpha(progress: Float, velocityFraction: Float): Float =
     playerLayerAlpha(playerFullInterfaceAlpha(progress), playerTravelPresentationOpacity(progress, velocityFraction))

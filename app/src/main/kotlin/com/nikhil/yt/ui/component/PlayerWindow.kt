@@ -129,9 +129,7 @@ internal fun PlayerWindow(
         // The actual compact card moves, not a captured replica.
         if (onDismiss == null || !state.isDismissed) {
             Box(
-                // The compact material passes behind the rising destination,
-                // not over its artwork as an empty, floating dark strip.
-                Modifier.zIndex(0.75f)
+                Modifier.zIndex(2f)
                     .offset { IntOffset(0, (state.expandedBound - state.collapsedBound).roundToPx()) }
                     .fillMaxWidth().height(miniHeight)
                     .graphicsLayer {
@@ -227,13 +225,8 @@ internal fun PlayerWindow(
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
                         Box(Modifier.fillMaxSize().graphicsLayer {
-                            // The shell's top is not the content's origin.
-                            // Reveal a prepared scene from the bottom upwards,
-                            // with a short shared translation for ALL contents.
-                            val p = state.visualProgress
-                            val frameTop = (state.expandedBound - state.collapsedBound).toPx()
-                                .coerceIn(0f, size.height) * (1f - playerFrameGeometryProgress(p))
-                            translationY = playerSceneContentTravelY(frameTop, density) - frameTop
+                            // Preserve the established physical page trajectory.
+                            // Only foreground opacity is adjusted during handoff.
                             scaleY = pageVerticalScale()
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                         }.background(backgroundColor)) {
