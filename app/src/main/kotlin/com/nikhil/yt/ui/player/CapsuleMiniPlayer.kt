@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.Animatable
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
+import com.nikhil.yt.ui.component.LocalPlayerMiniInterfaceAlpha
 import com.nikhil.yt.ui.component.playerMediaSourceAlpha
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -181,6 +182,7 @@ fun CapsuleMiniPlayer(
     val onScreen = appIsOnScreen()
     val visualsActive = visible && onScreen
     val decorativeMotion = visualsActive && LocalCapsuleBackgroundMotionEnabled.current
+    val miniInterfaceAlpha = LocalPlayerMiniInterfaceAlpha.current
 
     val mediaMetadata by
         playerConnection.mediaMetadata.collectAsState()
@@ -683,7 +685,8 @@ fun CapsuleMiniPlayer(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = foregroundAlpha().coerceIn(0f, 1f)
+                            alpha = foregroundAlpha().coerceIn(0f, 1f) *
+                                (miniInterfaceAlpha?.invoke() ?: 1f)
                         }
                         .padding(
                             horizontal = 10.dp,
@@ -928,7 +931,9 @@ private fun CapsuleMiniPlayButton(
     val targetWidth = if (preview) capsuleMiniVideoWidth(screenWidth).dp else MiniMediaHeight
     val animatedWidth by animateDpAsState(
         targetValue = targetWidth,
-        animationSpec = tween(if (visible) 320 else 0, easing = FastOutSlowInEasing),
+        // An audio cover is square from the first audio frame. Only
+        // entering the wider video mode animates the layout width.
+        animationSpec = tween(if (visible && preview) 320 else 0, easing = FastOutSlowInEasing),
         label = "miniMediaMorph",
     )
     val discontinuity by playerConnection.positionDiscontinuityRevision.collectAsState()
@@ -954,17 +959,21 @@ private fun CapsuleMiniPlayButton(
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier = Modifier.size(width = animatedWidth, height = MiniMediaHeight)
+        modifier = Modifier.miniMediaSize {
+            if (preview) animatedWidth / MiniMediaHeight else 1f
+        }
             .graphicsLayer {
                 val p = mediaTravel?.invoke() ?: 0f
                 // In VIDEO the moving shell already owns the compact fade.
                 // A second media fade and zoom reveal the cover too early.
                 alpha = if (preview) 1f else playerMediaSourceAlpha(p)
                 val dissolve = 1f - alpha
-                val scale = if (preview) 1f else (1f - 0.045f * dissolve) * mediaPauseScale.value
+                // The opening handoff never zooms VIDEO, but pause feedback
+                // still scales the entire tile and progress together.
+                val scale = mediaPauseScale.value * if (preview) 1f else (1f - 0.045f * dissolve)
                 // The surrounding mini card retains its physical squash, but
                 // the entire video tile (including its outline) does not.
-                val correction = if (preview) parentAspectCorrection?.invoke() ?: 1f else 1f
+                val correction = parentAspectCorrection?.invoke() ?: 1f
                 scaleX = scale / maxOf(1f, correction)
                 scaleY = scale * minOf(1f, correction)
             }.miniPlayerProgress(progress),

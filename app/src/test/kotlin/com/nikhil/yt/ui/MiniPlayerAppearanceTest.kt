@@ -41,6 +41,11 @@ import com.nikhil.yt.ui.player.MiniMediaInnerRadius
 import com.nikhil.yt.ui.player.MiniMediaStroke
 import com.nikhil.yt.ui.player.MiniMediaTrackInset
 import com.nikhil.yt.ui.player.MiniMediaTrackRadius
+import com.nikhil.yt.ui.player.capsuleMiniMediaSize
+import com.nikhil.yt.ui.player.miniMediaSize
+import com.nikhil.yt.ui.player.capsuleMiniPauseScale
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.layout.Row
 import com.nikhil.yt.ui.player.CapsuleVideoViewport
 import androidx.compose.ui.geometry.Size
 import java.io.File
@@ -171,6 +176,33 @@ class MiniPlayerAppearanceTest {
         assertEquals(0f, capsuleMiniProgressFraction(-50, 100), 0f)
         assertEquals(1f, capsuleMiniProgressFraction(Long.MAX_VALUE, 100), 0f)
         assertEquals(0.5f, capsuleMiniProgressFraction(50, 100), 0f)
+    }
+
+    @Test fun mediaTileStaysSquareEvenWhenTheRowHasLessVerticalSpace() {
+        for (w in listOf(40, 48, 56, 90, 180)) {
+            for (h in listOf(32, 45, 48, 56, 64)) {
+                val audio = capsuleMiniMediaSize(w, h, 56, 1f)
+                assertEquals(audio.width, audio.height)
+                assertEquals(minOf(w, h, 56), audio.height)
+                val video = capsuleMiniMediaSize(w, h, 56, 96f / 56f)
+                assertTrue(video.width <= w && video.height <= h)
+                assertTrue(kotlin.math.abs(video.width - video.height * 96f / 56f) <= 1f)
+            }
+        }
+        assertEquals(IntSize.Zero, capsuleMiniMediaSize(0, 56, 56, 1f))
+        assertEquals(0.88f, capsuleMiniPauseScale(false), 0f)
+        assertEquals(1f, capsuleMiniPauseScale(true), 0f)
+    }
+
+    @Test fun measuredAudioTileIsSquareInsideConstrainedRow() {
+        compose.setContent {
+            Row(Modifier.size(180.dp, 50.dp)) {
+                Box(Modifier.miniMediaSize { 1f }.testTag("square-tile").background(Color.Red))
+            }
+        }
+        val bounds = compose.onNodeWithTag("square-tile").fetchSemanticsNode().boundsInRoot
+        assertEquals(bounds.width, bounds.height, 0f)
+        assertTrue(bounds.height > 0f)
     }
 
     @Test fun whiteArtworkAndWideVideoKeepDarkGapOutsideTheirClip() {

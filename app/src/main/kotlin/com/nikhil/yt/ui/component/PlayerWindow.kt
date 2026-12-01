@@ -53,6 +53,7 @@ internal fun PlayerWindow(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val mediaTravel = remember(state) { { state.visualProgress } }
+    val miniInterfaceAlpha = remember(state) { { playerMiniInterfaceAlpha(state.visualProgress) } }
     // Video must not inherit the decorative page stretch. Inverse scaling
     // a child around its own centre cannot undo a parent's top-pivot stretch.
     val stableVideoWindow = rememberUpdatedState(LocalPlayerStableVideoWindow.current)
@@ -156,6 +157,7 @@ internal fun PlayerWindow(
                     LocalCapsuleBackgroundMotionEnabled provides sourceClock,
                     LocalMiniPlayerGestureArbiter provides arbiter,
                     LocalPlayerMediaTravel provides mediaTravel,
+                    LocalPlayerMiniInterfaceAlpha provides miniInterfaceAlpha,
                 ) { collapsedContent() }
             }
         }
@@ -227,7 +229,12 @@ internal fun PlayerWindow(
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                         }.background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
-                            Box(Modifier.fillMaxSize(), content = content)
+                            // The background keeps moving while neither
+                            // interface is visible. Do not dispose the page or
+                            // decoder during the blank foreground interval.
+                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                alpha = playerFullInterfaceAlpha(state.visualProgress)
+                            }, content = content)
                         }
                     }
                 }
@@ -241,6 +248,9 @@ internal val LocalPlayerNavigationHeight = staticCompositionLocalOf { 0.dp }
 
 /** A cached artwork enters with the page instead of starting a separate reveal. */
 internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
+
+/** Compact foreground only; its surface/background continues to travel. */
+internal val LocalPlayerMiniInterfaceAlpha = staticCompositionLocalOf<(() -> Float)?> { null }
 
 /** Shared position for a reversible optical media handoff; null outside PlayerWindow. */
 internal val LocalPlayerMediaTravel = staticCompositionLocalOf<(() -> Float)?> { null }

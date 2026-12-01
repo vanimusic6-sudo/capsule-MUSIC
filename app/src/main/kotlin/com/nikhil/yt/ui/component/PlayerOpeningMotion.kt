@@ -127,6 +127,16 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
     return gap * playerSilkPhase(progress, 0f, PLAYER_NAV_CONTACT) +
         nav * playerNavigationTuck(progress)
 }
+// Foregrounds never overlap. The two moving materials can still blend
+// underneath, so the handoff has a short clean, content-free interval.
+// These phases are position-driven and reverse without a second clock.
+internal const val PLAYER_MINI_UI_END = 0.29f
+internal const val PLAYER_FULL_UI_START = 0.39f
+internal fun playerMiniInterfaceAlpha(progress: Float): Float =
+    1f - playerSilkPhase(progress, 0.035f, PLAYER_MINI_UI_END)
+internal fun playerFullInterfaceAlpha(progress: Float): Float =
+    playerSilkPhase(progress, PLAYER_FULL_UI_START, 0.68f)
+
 internal fun playerMiniDrawAlpha(progress: Float): Float =
     1f - playerSilkPhase(progress, 0.39f, PLAYER_MINI_FADE_END)
 internal fun playerPresentationOpacity(progress: Float): Float =

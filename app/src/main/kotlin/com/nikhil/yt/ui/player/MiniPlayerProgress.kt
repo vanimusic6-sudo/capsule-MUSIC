@@ -20,6 +20,10 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import kotlin.math.abs
 
 /** Optical pause feedback; the measured surface and touch bounds stay unchanged. */
@@ -37,6 +41,29 @@ internal val MiniMediaInset = MiniMediaTrackInset + MiniMediaStroke / 2f + MiniM
 internal val MiniMediaInnerRadius = MiniMediaTrackRadius - MiniMediaStroke / 2f - MiniMediaGap
 internal val MiniMediaShape = RoundedCornerShape(MiniMediaRadius)
 internal val MiniMediaInnerShape = RoundedCornerShape(MiniMediaInnerRadius)
+
+/** Fit the whole tile inside the actual Row constraints using one aspect
+ * ratio. Independent width/height requests can silently squash an audio
+ * square when vertical padding or narrow layouts reduce available space. */
+internal fun capsuleMiniMediaSize(
+    maxWidth: Int, maxHeight: Int, preferredHeight: Int, aspect: Float,
+): IntSize {
+    val ratio = if (aspect.isFinite()) aspect.coerceIn(1f, 2f) else 1f
+    val w = maxWidth.coerceAtLeast(0)
+    val h = maxHeight.coerceAtLeast(0)
+    val height = minOf(h, preferredHeight.coerceAtLeast(0), (w / ratio).toInt())
+    return IntSize((height * ratio).roundToInt().coerceIn(0, w), height)
+}
+
+internal fun Modifier.miniMediaSize(aspect: () -> Float): Modifier = layout { measurable, constraints ->
+    val desired = capsuleMiniMediaSize(
+        constraints.maxWidth, constraints.maxHeight, MiniMediaHeight.roundToPx(), aspect(),
+    )
+    val width = desired.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+    val height = desired.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+    val child = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { child.placeRelative(0, 0) }
+}
 
 /** All artwork and live/retained video content is clipped INSIDE the reserved gap. */
 internal fun Modifier.miniMediaViewport(): Modifier =

@@ -73,6 +73,31 @@ class PlayerOpeningMotionTest {
         assertEquals(1.025f, playerPageMediaScale(false, 1f), 0f)
     }
 
+    @Test fun foregroundHandoffHasARealBlankIntervalAndNeverOverlaps() {
+        var miniPrevious = 1f
+        var fullPrevious = 0f
+        var empty = 0
+        for (step in 0..1000) {
+            val p = step / 1000f
+            val mini = playerMiniInterfaceAlpha(p)
+            val full = playerFullInterfaceAlpha(p)
+            assertTrue(mini in 0f..miniPrevious && full in fullPrevious..1f)
+            assertEquals("No simultaneous foregrounds at $p", 0f, mini * full, 0f)
+            if (mini == 0f && full == 0f) {
+                empty++
+                assertTrue("Only the foregrounds disappear, not the material",
+                    playerMiniDrawAlpha(p) > 0f || playerPresentationOpacity(p) > 0f)
+            }
+            miniPrevious = mini
+            fullPrevious = full
+        }
+        assertTrue(empty >= 100)
+        assertEquals(0f, miniPrevious, 0f)
+        assertEquals(1f, fullPrevious, 0f)
+        assertEquals(1f, playerMiniInterfaceAlpha(0f), 0f)
+        assertEquals(0f, playerFullInterfaceAlpha(0f), 0f)
+    }
+
     @Test fun mediaDissolveIsContinuousAndReversibleWithOverlap() {
         assertEquals(1f, playerMediaSourceAlpha(0f), 0f)
         assertEquals(0f, playerMediaDestinationAlpha(0f), 0f)
