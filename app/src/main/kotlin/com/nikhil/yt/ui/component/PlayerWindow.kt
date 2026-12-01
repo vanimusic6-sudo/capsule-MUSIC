@@ -93,7 +93,10 @@ internal fun PlayerWindow(
                         leftInset, rightInset, navigationHeight.toPx())
                 }
                 val exposed = minOf(frame.height, page.size.height - frame.top) / pageVerticalScale()
-                playerApertureBlockAlpha(exposed, canvasTop + top, height)
+                playerApertureLayerAlpha(
+                    playerFullInterfaceAlpha(p),
+                    playerApertureBlockAlpha(exposed, canvasTop + top, height),
+                )
             }
         }
     }
@@ -254,9 +257,9 @@ internal fun PlayerWindow(
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                         }.background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
-                            // The background keeps moving while neither
-                            // interface is visible. Do not dispose the page or
-                            // decoder during the blank foreground interval.
+                            // The background keeps moving across the shared
+                            // foreground crossover. Keep the page and decoder
+                            // mounted even when their foreground is transparent.
                             Box(Modifier.fillMaxSize().onGloballyPositioned {
                                 pageCoordinates.value = it
                             }.graphicsLayer {

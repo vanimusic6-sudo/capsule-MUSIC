@@ -929,7 +929,9 @@ private fun CapsuleMiniPlayButton(
     val parentAspectCorrection = LocalCapsuleMiniVideoAspectCorrection.current
     val renderPreview = preview && allowVideoPreview
     val screenWidth = LocalConfiguration.current.screenWidthDp
-    val targetWidth = if (preview) capsuleMiniVideoWidth(screenWidth).dp else MiniMediaHeight
+    val tileHeight = if (preview) MiniMediaHeight else MiniArtworkSize
+    val tileRadius = if (preview) MiniMediaRadius else MiniArtworkRadius
+    val targetWidth = if (preview) capsuleMiniVideoWidth(screenWidth).dp else MiniArtworkSize
     val animatedWidth by animateDpAsState(
         targetValue = targetWidth,
         // An audio cover is square from the first audio frame. Only
@@ -960,8 +962,8 @@ private fun CapsuleMiniPlayButton(
     Box(
         contentAlignment =
             Alignment.Center,
-        modifier = Modifier.miniMediaSize {
-            if (preview) animatedWidth / MiniMediaHeight else 1f
+        modifier = Modifier.miniMediaSize(preferredHeight = tileHeight) {
+            if (preview) animatedWidth / tileHeight else 1f
         }
             .graphicsLayer {
                 val p = mediaTravel?.invoke() ?: 0f
@@ -971,11 +973,11 @@ private fun CapsuleMiniPlayButton(
                 val dissolve = 1f - alpha
                 val scale = mediaPauseScale.value * (1f - 0.045f * dissolve)
                 // The surrounding mini card retains its physical squash, but
-                // the entire video tile (including its outline) does not.
+                // the entire media tile (including its outline) does not.
                 val correction = parentAspectCorrection?.invoke() ?: 1f
                 scaleX = scale / maxOf(1f, correction)
                 scaleY = scale * minOf(1f, correction)
-            }.miniPlayerProgress(progress),
+            }.miniPlayerProgress(tileRadius, progress),
     ) {
         Box(
             contentAlignment =
@@ -983,7 +985,7 @@ private fun CapsuleMiniPlayButton(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .miniMediaViewport()
+                    .miniMediaViewport(tileRadius)
                     .semantics { contentDescription = playLabel }
                     .clickable(
                         enabled = interactionEnabled,
@@ -1036,7 +1038,7 @@ private fun CapsuleMiniPlayButton(
                         .graphicsLayer { alpha = pauseOverlay.value }
                         .background(
                             Color.Black.copy(alpha = 0.4f),
-                            MiniMediaInnerShape,
+                            miniMediaInnerShape(tileRadius),
                         ),
                 )
 

@@ -41,6 +41,9 @@ import com.nikhil.yt.ui.player.MiniMediaInnerRadius
 import com.nikhil.yt.ui.player.MiniMediaStroke
 import com.nikhil.yt.ui.player.MiniMediaTrackInset
 import com.nikhil.yt.ui.player.MiniMediaTrackRadius
+import com.nikhil.yt.ui.player.MiniArtworkSize
+import com.nikhil.yt.ui.player.MiniArtworkRadius
+import com.nikhil.yt.ui.player.MiniMediaHeight
 import com.nikhil.yt.ui.player.capsuleMiniMediaSize
 import com.nikhil.yt.ui.player.miniMediaSize
 import com.nikhil.yt.ui.player.capsuleMiniPauseScale
@@ -181,9 +184,9 @@ class MiniPlayerAppearanceTest {
     @Test fun mediaTileStaysSquareEvenWhenTheRowHasLessVerticalSpace() {
         for (w in listOf(40, 48, 56, 90, 180)) {
             for (h in listOf(32, 45, 48, 56, 64)) {
-                val audio = capsuleMiniMediaSize(w, h, 56, 1f)
+                val audio = capsuleMiniMediaSize(w, h, 48, 1f)
                 assertEquals(audio.width, audio.height)
-                assertEquals(minOf(w, h, 56), audio.height)
+                assertEquals(minOf(w, h, 48), audio.height)
                 val video = capsuleMiniMediaSize(w, h, 56, 96f / 56f)
                 assertTrue(video.width <= w && video.height <= h)
                 assertTrue(kotlin.math.abs(video.width - video.height * 96f / 56f) <= 1f)
@@ -196,13 +199,23 @@ class MiniPlayerAppearanceTest {
 
     @Test fun measuredAudioTileIsSquareInsideConstrainedRow() {
         compose.setContent {
-            Row(Modifier.size(180.dp, 50.dp)) {
-                Box(Modifier.miniMediaSize { 1f }.testTag("square-tile").background(Color.Red))
+            Row(Modifier.size(180.dp, 56.dp)) {
+                Box(Modifier.miniMediaSize(preferredHeight = MiniArtworkSize) { 1f }
+                    .miniPlayerProgress(MiniArtworkRadius) { 0.6f }
+                    .testTag("square-tile")) {
+                    Box(Modifier.fillMaxSize().miniMediaViewport(MiniArtworkRadius)) {
+                        Box(Modifier.fillMaxSize().background(Color.Red))
+                    }
+                }
             }
         }
         val bounds = compose.onNodeWithTag("square-tile").fetchSemanticsNode().boundsInRoot
         assertEquals(bounds.width, bounds.height, 0f)
-        assertTrue(bounds.height > 0f)
+        assertEquals(with(compose.density) { MiniArtworkSize.roundToPx().toFloat() }, bounds.height, 0f)
+        assertEquals(48.dp, MiniArtworkSize)
+        assertEquals(56.dp, MiniMediaHeight)
+        assertEquals(4.dp, MiniArtworkRadius - MiniMediaInset)
+        assertEquals(8.dp, MiniArtworkRadius)
     }
 
     @Test fun whiteArtworkAndWideVideoKeepDarkGapOutsideTheirClip() {

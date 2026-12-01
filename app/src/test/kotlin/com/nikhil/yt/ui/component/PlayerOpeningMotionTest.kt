@@ -73,7 +73,7 @@ class PlayerOpeningMotionTest {
         assertEquals(1.025f, playerPageMediaScale(false, 1f), 0f)
     }
 
-    @Test fun foregroundHandoffHasARealBlankIntervalAndNeverOverlaps() {
+    @Test fun foregroundHandoffHasNoHeldBlankIntervalAndNeverOverlaps() {
         var miniPrevious = 1f
         var fullPrevious = 0f
         var empty = 0
@@ -91,8 +91,11 @@ class PlayerOpeningMotionTest {
             miniPrevious = mini
             fullPrevious = full
         }
-        assertTrue(empty >= 59)
-        assertTrue("The empty interval must not linger", empty <= 62)
+        assertTrue("Only the exact crossover may be empty", empty <= 1)
+        assertEquals(0f, playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0f)
+        assertEquals(0f, playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0f)
+        assertTrue(playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF - 0.01f) > 0f)
+        assertTrue(playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF + 0.01f) > 0f)
         assertEquals(0f, miniPrevious, 0f)
         assertEquals(1f, fullPrevious, 0f)
         assertEquals(1f, playerMiniInterfaceAlpha(0f), 0f)
@@ -115,6 +118,17 @@ class PlayerOpeningMotionTest {
             assertEquals(0.5f, playerApertureBlockAlpha(400f + height / 2f, 400f, height), 0.0001f)
         }
         assertEquals(1f, playerApertureBlockAlpha(Float.NaN, 0f, 10f), 0f)
+    }
+
+    @Test fun apertureLimitsOpacityWithoutSquaringTheForegroundFade() {
+        for (i in 0..100) for (j in 0..100) {
+            val foreground = i / 100f
+            val aperture = j / 100f
+            val effective = foreground * playerApertureLayerAlpha(foreground, aperture)
+            assertEquals(minOf(foreground, aperture), effective, 0.000001f)
+        }
+        assertEquals(1f, playerApertureLayerAlpha(0.3f, 0.5f), 0f)
+        assertEquals(0f, playerApertureLayerAlpha(0.5f, 0f), 0f)
     }
 
     @Test fun foregroundFadeIsSoftAtRealDisplayFrameIntervals() {
@@ -142,7 +156,7 @@ class PlayerOpeningMotionTest {
                     priorFull = full
                     frame++
                 }
-                assertTrue("Keep at least one clean intermediate frame at $hz Hz", blankFrames >= 1)
+                assertTrue("Do not hold an empty intermediate frame at $hz Hz", blankFrames <= 1)
             }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
@@ -29,6 +30,9 @@ import kotlin.math.abs
 /** Optical pause feedback; the measured surface and touch bounds stay unchanged. */
 internal fun capsuleMiniPauseScale(playbackIntent: Boolean): Float = if (playbackIntent) 1f else 0.88f
 
+// Audio art is deliberately smaller than the rectangular video preview.
+internal val MiniArtworkSize = 48.dp
+internal val MiniArtworkRadius = 8.dp
 internal val MiniMediaHeight = 56.dp
 internal val MiniMediaRadius = 12.dp
 internal val MiniMediaStroke = 1.5.dp
@@ -55,9 +59,12 @@ internal fun capsuleMiniMediaSize(
     return IntSize((height * ratio).roundToInt().coerceIn(0, w), height)
 }
 
-internal fun Modifier.miniMediaSize(aspect: () -> Float): Modifier = layout { measurable, constraints ->
+internal fun Modifier.miniMediaSize(
+    preferredHeight: Dp = MiniMediaHeight,
+    aspect: () -> Float,
+): Modifier = layout { measurable, constraints ->
     val desired = capsuleMiniMediaSize(
-        constraints.maxWidth, constraints.maxHeight, MiniMediaHeight.roundToPx(), aspect(),
+        constraints.maxWidth, constraints.maxHeight, preferredHeight.roundToPx(), aspect(),
     )
     val width = desired.width.coerceIn(constraints.minWidth, constraints.maxWidth)
     val height = desired.height.coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -66,11 +73,15 @@ internal fun Modifier.miniMediaSize(aspect: () -> Float): Modifier = layout { me
 }
 
 /** All artwork and live/retained video content is clipped INSIDE the reserved gap. */
-internal fun Modifier.miniMediaViewport(): Modifier =
-    padding(MiniMediaInset).clip(MiniMediaInnerShape).background(Color.Black)
+internal fun miniMediaInnerShape(outerRadius: Dp) =
+    if (outerRadius == MiniMediaRadius) MiniMediaInnerShape
+    else RoundedCornerShape((outerRadius - MiniMediaInset).coerceAtLeast(0.dp))
+
+internal fun Modifier.miniMediaViewport(outerRadius: Dp = MiniMediaRadius): Modifier =
+    padding(MiniMediaInset).clip(miniMediaInnerShape(outerRadius)).background(Color.Black)
 
 internal fun capsuleMiniVideoWidth(availableDp: Int): Int =
-    // Keep title/artist space on small windows. The artwork remains 56dp.
+    // Keep title/artist space on small windows; audio uses MiniArtworkSize.
     (availableDp / 3 - 20).coerceIn(76, 96)
 
 internal fun capsuleMiniProgressFraction(position: Long, duration: Long): Float =
@@ -103,14 +114,19 @@ internal fun Modifier.miniPlayerProgress(position: Long, duration: Long): Modifi
 /** Both the inactive and active stroke use exactly the same circular-corner path.
  * Cache the path and measure until the bounds actually change (e.g. a video morph). */
 internal fun Modifier.miniPlayerProgress(progress: () -> Float): Modifier =
-    clip(MiniMediaShape).background(Color(0xFF101014)).drawWithCache {
+    miniPlayerProgress(MiniMediaRadius, progress)
+
+internal fun Modifier.miniPlayerProgress(outerRadius: Dp, progress: () -> Float): Modifier =
+    clip(if (outerRadius == MiniMediaRadius) MiniMediaShape else RoundedCornerShape(outerRadius))
+        .background(Color(0xFF101014)).drawWithCache {
         val stroke = Stroke(width = MiniMediaStroke.toPx(), cap = StrokeCap.Round)
         val inset = MiniMediaTrackInset.toPx()
         val l = inset
         val t = inset
         val r = size.width - inset
         val b = size.height - inset
-        val radius = MiniMediaTrackRadius.toPx().coerceIn(0f, minOf(r-l, b-t).coerceAtLeast(0f)/2f)
+        val radius = (outerRadius - MiniMediaTrackInset).toPx()
+            .coerceIn(0f, minOf(r-l, b-t).coerceAtLeast(0f)/2f)
         val path = Path()
         if (r > l && b > t && radius > 0f) path.apply {
             moveTo((l+r)/2f,t)
