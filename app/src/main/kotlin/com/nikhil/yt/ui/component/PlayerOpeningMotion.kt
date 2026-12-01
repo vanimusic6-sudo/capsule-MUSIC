@@ -131,13 +131,20 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
 // underneath, so the handoff has a short clean, content-free interval.
 // These phases are position-driven and reverse without a second clock.
 internal const val PLAYER_MINI_UI_END = 0.44f
-internal const val PLAYER_FULL_UI_START = 0.54f
+internal const val PLAYER_FULL_UI_START = 0.50f
 // A broader cubic optical ramp has a smaller peak slope than the quintic
 // envelope; the physical spring still supplies the smooth spatial motion.
 internal fun playerMiniInterfaceAlpha(progress: Float): Float =
     1f - playerSoftPhase(progress, 0f, PLAYER_MINI_UI_END)
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
     playerSoftPhase(progress, PLAYER_FULL_UI_START, 0.96f)
+
+/** Fade a control block into the actual exposed part of the page. A fully
+ * clipped block never appears as an opaque strip at the aperture edge. */
+internal fun playerApertureBlockAlpha(visibleHeight: Float, top: Float, height: Float): Float {
+    if (!visibleHeight.isFinite() || !top.isFinite() || !height.isFinite() || height <= 0f) return 1f
+    return playerSoftPhase((visibleHeight - top) / height, 0f, 1f)
+}
 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
     1f - playerSilkPhase(progress, 0.39f, PLAYER_MINI_FADE_END)

@@ -91,11 +91,30 @@ class PlayerOpeningMotionTest {
             miniPrevious = mini
             fullPrevious = full
         }
-        assertTrue(empty >= 100)
+        assertTrue(empty >= 59)
+        assertTrue("The empty interval must not linger", empty <= 62)
         assertEquals(0f, miniPrevious, 0f)
         assertEquals(1f, fullPrevious, 0f)
         assertEquals(1f, playerMiniInterfaceAlpha(0f), 0f)
         assertEquals(0f, playerFullInterfaceAlpha(0f), 0f)
+    }
+
+    @Test fun clippedControlBlockFadesInsteadOfEnteringAsAnOpaqueStrip() {
+        for (height in listOf(32f, 48f, 84f, 168f)) {
+            var previous = 0f
+            for (step in 0..1000) {
+                val exposed = 400f + height * step / 1000f
+                val alpha = playerApertureBlockAlpha(exposed, 400f, height)
+                assertTrue(alpha >= previous - 0.000001f)
+                assertTrue(alpha in 0f..1f)
+                assertTrue(alpha - previous < 0.003f)
+                previous = alpha
+            }
+            assertEquals(0f, playerApertureBlockAlpha(399f, 400f, height), 0f)
+            assertEquals(1f, playerApertureBlockAlpha(400f + height, 400f, height), 0f)
+            assertEquals(0.5f, playerApertureBlockAlpha(400f + height / 2f, 400f, height), 0.0001f)
+        }
+        assertEquals(1f, playerApertureBlockAlpha(Float.NaN, 0f, 10f), 0f)
     }
 
     @Test fun foregroundFadeIsSoftAtRealDisplayFrameIntervals() {
