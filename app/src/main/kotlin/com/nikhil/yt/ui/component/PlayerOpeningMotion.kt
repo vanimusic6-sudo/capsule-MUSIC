@@ -130,27 +130,27 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
 // One shared crossover with no held empty phase. The outgoing interface
 // reaches zero exactly when the incoming one starts its soft reveal.
 // The material stays visible and the same position curve reverses on close.
-internal const val PLAYER_INTERFACE_HANDOFF = 0.42f
+internal const val PLAYER_INTERFACE_HANDOFF = 0.36f
 internal fun playerMiniInterfaceAlpha(progress: Float): Float =
     1f - playerSoftPhase(progress, 0f, PLAYER_INTERFACE_HANDOFF)
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
-    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.92f)
+    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.76f)
 
-/** Fade a control block into the actual exposed part of the page. A fully
- * clipped block never appears as an opaque strip at the aperture edge. */
-internal fun playerApertureBlockAlpha(visibleHeight: Float, top: Float, height: Float): Float {
-    if (!visibleHeight.isFinite() || !top.isFinite() || !height.isFinite() || height <= 0f) return 1f
-    return playerSoftPhase((visibleHeight - top) / height, 0f, 1f)
+/**
+ * The shell opens upwards, but the native scene is already measured in
+ * destination coordinates. Give it a short, continuous upward travel
+ * rather than carrying the entire screen down with the shell's top edge.
+ * Lower controls are therefore inside the viewport during the main motion.
+ * The moving shell clips the scene; the image/decoder is never resized.
+ */
+internal fun playerSceneContentTravelY(frameTop: Float, density: Float): Float {
+    if (!frameTop.isFinite() || !density.isFinite() || density <= 0f || frameTop <= 0f) return 0f
+    return 32f * density * (frameTop / (frameTop + 160f * density))
 }
 
-/** The aperture caps the existing foreground opacity instead of multiplying
- * two independent fades. Return only the remaining local layer attenuation. */
-internal fun playerApertureLayerAlpha(foregroundAlpha: Float, apertureAlpha: Float): Float {
-    if (!foregroundAlpha.isFinite() || !apertureAlpha.isFinite()) return 0f
-    val foreground = foregroundAlpha.coerceIn(0f, 1f)
-    if (foreground <= 0f) return 1f
-    return (apertureAlpha.coerceIn(0f, 1f) / foreground).coerceIn(0f, 1f)
-}
+/** The page already has an optical envelope: do not square the foreground fade. */
+internal fun playerSceneForegroundLayerAlpha(progress: Float, velocityFraction: Float): Float =
+    playerLayerAlpha(playerFullInterfaceAlpha(progress), playerTravelPresentationOpacity(progress, velocityFraction))
 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
     1f - playerSilkPhase(progress, 0.39f, PLAYER_MINI_FADE_END)

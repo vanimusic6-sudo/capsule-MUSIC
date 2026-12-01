@@ -102,33 +102,42 @@ class PlayerOpeningMotionTest {
         assertEquals(0f, playerFullInterfaceAlpha(0f), 0f)
     }
 
-    @Test fun clippedControlBlockFadesInsteadOfEnteringAsAnOpaqueStrip() {
-        for (height in listOf(32f, 48f, 84f, 168f)) {
-            var previous = 0f
+    @Test fun preparedSceneTravelsWithTheShellWithoutLeavingLowerControlsOffscreen() {
+        for (density in listOf(1f, 2f, 3f)) for (heightDp in listOf(500f, 700f, 1000f)) {
+            val height = heightDp * density
+            val dockTop = (heightDp - 110f) * density
+            var previous = Float.POSITIVE_INFINITY
             for (step in 0..1000) {
-                val exposed = 400f + height * step / 1000f
-                val alpha = playerApertureBlockAlpha(exposed, 400f, height)
-                assertTrue(alpha >= previous - 0.000001f)
-                assertTrue(alpha in 0f..1f)
-                assertTrue(alpha - previous < 0.003f)
-                previous = alpha
+                val p = step / 1000f
+                val frameTop = dockTop * (1f - playerFrameGeometryProgress(p))
+                val travel = playerSceneContentTravelY(frameTop, density)
+                assertTrue(travel in 0f..minOf(frameTop, 32f * density))
+                assertTrue(travel <= previous + 0.001f)
+                previous = travel
+                if (p >= 0.45f) {
+                    // Typical bottom transport zone has a 32dp bottom inset.
+                    // Both edges must be available during the moving shell,
+                    // rather than entering only as the sheet reaches the top.
+                    val controlBottom = height - 32f * density + travel
+                    val controlTop = controlBottom - 84f * density
+                    assertTrue(controlBottom <= height)
+                    assertTrue(controlTop >= frameTop)
+                }
             }
-            assertEquals(0f, playerApertureBlockAlpha(399f, 400f, height), 0f)
-            assertEquals(1f, playerApertureBlockAlpha(400f + height, 400f, height), 0f)
-            assertEquals(0.5f, playerApertureBlockAlpha(400f + height / 2f, 400f, height), 0.0001f)
+            assertEquals(0f, previous, 0f)
         }
-        assertEquals(1f, playerApertureBlockAlpha(Float.NaN, 0f, 10f), 0f)
+        assertEquals(0f, playerSceneContentTravelY(Float.NaN, 1f), 0f)
+        assertEquals(0f, playerSceneContentTravelY(500f, 0f), 0f)
     }
 
-    @Test fun apertureLimitsOpacityWithoutSquaringTheForegroundFade() {
-        for (i in 0..100) for (j in 0..100) {
-            val foreground = i / 100f
-            val aperture = j / 100f
-            val effective = foreground * playerApertureLayerAlpha(foreground, aperture)
-            assertEquals(minOf(foreground, aperture), effective, 0.000001f)
+    @Test fun foregroundLayerDoesNotMultiplyThePageFadeTwice() {
+        for (step in 0..1000) for (velocity in listOf(-4f, 0f, 1f, 4f)) {
+            val p = step / 1000f
+            val outer = playerTravelPresentationOpacity(p, velocity)
+            val target = playerFullInterfaceAlpha(p)
+            val effective = outer * playerSceneForegroundLayerAlpha(p, velocity)
+            assertEquals(minOf(outer, target), effective, 0.0001f)
         }
-        assertEquals(1f, playerApertureLayerAlpha(0.3f, 0.5f), 0f)
-        assertEquals(0f, playerApertureLayerAlpha(0.5f, 0f), 0f)
     }
 
     @Test fun foregroundFadeIsSoftAtRealDisplayFrameIntervals() {
@@ -622,13 +631,19 @@ class PlayerOpeningMotionTest {
             assertEquals("photographs cannot be stretched to fill the growing frame", actualScale, heightScale, 0.001f)
             assertEquals(playerPresentationScale(p), actualScale, 0.002f)
             val expectedY = with(compose.density) {
-                590.dp.toPx() * (1f - playerFrameGeometryProgress(p))
+                playerSceneContentTravelY(590.dp.toPx() * (1f - playerFrameGeometryProgress(p)), density)
             }
             assertEquals("all content follows the same vertical position", expectedY, a.y, 2f)
-            val poster = rawBounds("poster")
-            assertEquals(with(compose.density) { 180.dp.toPx() } * actualScale, poster.width, 2f)
+            // The moving shell deliberately occludes the upper part of the
+            // prepared page. Inspect the actual native coordinates, not the
+            // clipped accessibility rectangle.
+            val poster = compose.onNodeWithTag("poster", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.coordinates
+            val posterTop = compose.runOnIdle { poster.localToRoot(Offset.Zero) }
+            assertEquals(with(compose.density) { 180.dp.toPx() } * actualScale,
+                poster.size.width * actualScale, 2f)
             assertEquals("cover stays attached to its moving content",
-                a.y + with(compose.density) { 56.dp.toPx() } * actualScale, poster.top, 2f)
+                a.y + with(compose.density) { 56.dp.toPx() } * actualScale, posterTop.y, 2f)
             capture("morph-open-${(fraction * 100).roundToInt()}").recycle()
         }
         assertEquals("do not remeasure the full player on every frame", 1, measuredContent.distinct().size)
@@ -656,7 +671,7 @@ class PlayerOpeningMotionTest {
         mount(portraitPoster = true)
         // The new foreground envelope intentionally keeps early frames dim.
         // Check the rendered circle once cyan is optically distinguishable.
-        for (fraction in listOf(0.80f, 0.88f, 0.95f)) {
+        for (fraction in listOf(0.88f, 0.92f, 0.95f)) {
             sampleAt(fraction)
             val bitmap = capture("surface-portrait-${(fraction * 100).roundToInt()}")
             var left = bitmap.width; var top = bitmap.height; var right = -1; var bottom = -1
@@ -743,7 +758,9 @@ class PlayerOpeningMotionTest {
             val p = compose.runOnIdle { state.visualProgress }
             if (!sampled && p in 0.15f..0.5f) {
                 val a = pagePoint(0f, 0f)
-                val expectedY = with(compose.density) { 590.dp.toPx() * (1f - playerFrameGeometryProgress(p)) }
+                val expectedY = with(compose.density) {
+                    playerSceneContentTravelY(590.dp.toPx() * (1f - playerFrameGeometryProgress(p)), density)
+                }
                 assertEquals(expectedY, a.y, 2f)
                 capture("surface-closing").recycle(); sampled = true
             }

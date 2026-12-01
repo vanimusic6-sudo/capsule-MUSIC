@@ -44,9 +44,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import com.nikhil.yt.ui.component.LocalPlayerContentAperture
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1071,8 +1068,6 @@ internal fun CapsuleLightCanvasV2(
     content: @Composable (CapsuleLightBlock, Dp?) -> Unit,
 ) {
     val density = LocalDensity.current
-    val aperture = LocalPlayerContentAperture.current
-    var canvasCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val canvasHeightPx = with(density) { viewportHeight.toPx() }
     val gapPx = with(density) { LightCanvasDockGap.toPx() }
     val normalMagnetPx = with(density) { LightCanvasRealMagnet.toPx() }
@@ -1320,7 +1315,6 @@ internal fun CapsuleLightCanvasV2(
         modifier =
             modifier
                 .height(viewportHeight)
-                .then(if (aperture != null) Modifier.onGloballyPositioned { canvasCoordinates = it } else Modifier)
                 .clipToBounds(),
     ) {
         if (editable) {
@@ -1466,13 +1460,7 @@ internal fun CapsuleLightCanvasV2(
                                 translationY = animatedTop
                                 // Never draw the transient stack at Y=0 while its height
                                 // measurements are still being gathered. Measurement continues.
-                                alpha = when {
-                                    !initialPlacementCommitted && !firstLayoutReady -> 0f
-                                    // Preserve the full-size video/artwork and its stable mask.
-                                    // Only lower UI blocks get the soft aperture entry.
-                                    block == CapsuleLightBlock.ARTWORK || editable -> 1f
-                                    else -> aperture?.alpha(canvasCoordinates, animatedTop, size.height) ?: 1f
-                                }
+                                alpha = if (!initialPlacementCommitted && !firstLayoutReady) 0f else 1f
                             }
                             .zIndex(if (selected) 4f else 0f),
                 ) {

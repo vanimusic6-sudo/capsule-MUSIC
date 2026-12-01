@@ -24,9 +24,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,29 +74,6 @@ internal fun PlayerWindow(
     val navigationHeight = LocalPlayerNavigationHeight.current
     val leftInset = with(localDensity) { miniInset.toPx() } + insets.getLeft(localDensity, direction)
     val rightInset = with(localDensity) { miniInset.toPx() } + insets.getRight(localDensity, direction)
-    // Only layout coordinates are retained. Frame progress is read inside
-    // graphics layers, so exposing blocks does not remeasure the editor.
-    val pageCoordinates = remember(state) { mutableStateOf<LayoutCoordinates?>(null) }
-    val contentAperture = remember(state, localDensity, leftInset, rightInset, navigationHeight, miniHeight, pageVerticalScale) {
-        PlayerContentAperture { child, top, height ->
-            val p = state.visualProgress
-            val page = pageCoordinates.value
-            if (p >= 1f || page == null || !page.isAttached || child == null || !child.isAttached) 1f
-            else {
-                val canvasTop = page.localPositionOf(child, Offset.Zero).y
-                val frame = with(localDensity) {
-                    playerPresentationBounds(p, page.size.width.toFloat(), page.size.height.toFloat(),
-                        (state.expandedBound - state.collapsedBound).toPx(), miniHeight.toPx(),
-                        leftInset, rightInset, navigationHeight.toPx())
-                }
-                val exposed = minOf(frame.height, page.size.height - frame.top) / pageVerticalScale()
-                playerApertureLayerAlpha(
-                    playerFullInterfaceAlpha(p),
-                    playerApertureBlockAlpha(exposed, canvasTop + top, height),
-                )
-            }
-        }
-    }
     val interaction = remember(state) { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val compactInteractive by remember(state) { derivedStateOf { state.compactForegroundAcceptsInput } }
@@ -155,7 +129,9 @@ internal fun PlayerWindow(
         // The actual compact card moves, not a captured replica.
         if (onDismiss == null || !state.isDismissed) {
             Box(
-                Modifier.zIndex(2f)
+                // The compact material passes behind the rising destination,
+                // not over its artwork as an empty, floating dark strip.
+                Modifier.zIndex(0.75f)
                     .offset { IntOffset(0, (state.expandedBound - state.collapsedBound).roundToPx()) }
                     .fillMaxWidth().height(miniHeight)
                     .graphicsLayer {
@@ -246,24 +222,28 @@ internal fun PlayerWindow(
                         LocalPlayerSceneTransition provides sceneTransitioning,
                         LocalPlayerMediaTravel provides mediaTravel,
                         LocalPlayerFullInterfaceOwnsReveal provides true,
-                        LocalPlayerContentAperture provides contentAperture,
                         LocalPlayerPageVerticalScale provides pageVerticalScale,
                     ) {
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
                         Box(Modifier.fillMaxSize().graphicsLayer {
-                            // Audio retains the shell impulse; video is rigid at its source.
+                            // The shell's top is not the content's origin.
+                            // Reveal a prepared scene from the bottom upwards,
+                            // with a short shared translation for ALL contents.
+                            val p = state.visualProgress
+                            val frameTop = (state.expandedBound - state.collapsedBound).toPx()
+                                .coerceIn(0f, size.height) * (1f - playerFrameGeometryProgress(p))
+                            translationY = playerSceneContentTravelY(frameTop, density) - frameTop
                             scaleY = pageVerticalScale()
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                         }.background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
-                            // The background keeps moving across the shared
-                            // foreground crossover. Keep the page and decoder
-                            // mounted even when their foreground is transparent.
-                            Box(Modifier.fillMaxSize().onGloballyPositioned {
-                                pageCoordinates.value = it
-                            }.graphicsLayer {
-                                alpha = playerFullInterfaceAlpha(state.visualProgress)
+                            // One early reveal for the entire foreground;
+                            // lower controls have no additional local fade.
+                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                alpha = playerSceneForegroundLayerAlpha(
+                                    state.visualProgress, state.frameVelocityFraction,
+                                )
                             }, content = content)
                         }
                     }
@@ -282,12 +262,6 @@ internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
 /** The full foreground already has a single optical envelope. Its artwork
  * must not multiply it by an independent reveal or zoom during page travel. */
 internal val LocalPlayerFullInterfaceOwnsReveal = staticCompositionLocalOf { false }
-
-/** Local, layout-aware reveal for the lower control groups; never the video. */
-internal fun interface PlayerContentAperture {
-    fun alpha(canvas: LayoutCoordinates?, top: Float, height: Float): Float
-}
-internal val LocalPlayerContentAperture = staticCompositionLocalOf<PlayerContentAperture?> { null }
 
 /** Compact foreground only; its surface/background continues to travel. */
 internal val LocalPlayerMiniInterfaceAlpha = staticCompositionLocalOf<(() -> Float)?> { null }
