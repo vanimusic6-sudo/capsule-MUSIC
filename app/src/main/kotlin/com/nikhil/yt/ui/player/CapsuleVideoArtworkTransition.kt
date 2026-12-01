@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
 import com.nikhil.yt.ui.component.LocalPlayerMediaTravel
+import com.nikhil.yt.ui.component.LocalPlayerFullInterfaceOwnsReveal
 import com.nikhil.yt.ui.component.playerMediaDestinationAlpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -160,12 +161,13 @@ internal fun CapsuleVideoArtworkTransition(
     }
 
     val mediaTravel = LocalPlayerMediaTravel.current
+    val interfaceOwnsReveal = LocalPlayerFullInterfaceOwnsReveal.current
     BoxWithConstraints(modifier.fillMaxSize().graphicsLayer {
         val stableVideo = surfaceActive || presentingVideo
         val p = mediaTravel?.invoke()
         // Already-playing video is rendered in its final state. The outer
         // PlayerWindow alone owns the opening/closing motion and opacity.
-        val reveal = if (stableVideo || p == null) 1f else playerMediaDestinationAlpha(p)
+        val reveal = if (stableVideo || interfaceOwnsReveal || p == null) 1f else playerMediaDestinationAlpha(p)
         alpha = reveal
         val dissolve = 1f - reveal
         // The movie travels with the page. No secondary scale, counter-scale

@@ -219,6 +219,7 @@ internal fun PlayerWindow(
                         LocalCapsuleBackgroundMotionEnabled provides (pageDraws && !state.isAnimationRunning),
                         LocalPlayerSceneTransition provides sceneTransitioning,
                         LocalPlayerMediaTravel provides mediaTravel,
+                        LocalPlayerFullInterfaceOwnsReveal provides true,
                         LocalPlayerPageVerticalScale provides pageVerticalScale,
                     ) {
                         // Isolate native content in a stable render node. The outer layer owns
@@ -248,6 +249,10 @@ internal val LocalPlayerNavigationHeight = staticCompositionLocalOf { 0.dp }
 
 /** A cached artwork enters with the page instead of starting a separate reveal. */
 internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
+
+/** The full foreground already has a single optical envelope. Its artwork
+ * must not multiply it by an independent reveal or zoom during page travel. */
+internal val LocalPlayerFullInterfaceOwnsReveal = staticCompositionLocalOf { false }
 
 /** Compact foreground only; its surface/background continues to travel. */
 internal val LocalPlayerMiniInterfaceAlpha = staticCompositionLocalOf<(() -> Float)?> { null }

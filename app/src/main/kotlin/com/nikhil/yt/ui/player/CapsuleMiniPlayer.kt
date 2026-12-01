@@ -925,6 +925,7 @@ private fun CapsuleMiniPlayButton(
     // One animated width owns both the perimeter and the child layout. The Row
     // remeasures its weighted metadata as the video opens, so nothing overlaps.
     val mediaTravel = LocalPlayerMediaTravel.current
+    val interfaceOwnsReveal = LocalPlayerMiniInterfaceAlpha.current != null
     val parentAspectCorrection = LocalCapsuleMiniVideoAspectCorrection.current
     val renderPreview = preview && allowVideoPreview
     val screenWidth = LocalConfiguration.current.screenWidthDp
@@ -964,13 +965,11 @@ private fun CapsuleMiniPlayButton(
         }
             .graphicsLayer {
                 val p = mediaTravel?.invoke() ?: 0f
-                // In VIDEO the moving shell already owns the compact fade.
-                // A second media fade and zoom reveal the cover too early.
-                alpha = if (preview) 1f else playerMediaSourceAlpha(p)
+                // One foreground envelope for title, controls and artwork.
+                // Keep pause feedback independent of the page handoff.
+                alpha = if (preview || interfaceOwnsReveal) 1f else playerMediaSourceAlpha(p)
                 val dissolve = 1f - alpha
-                // The opening handoff never zooms VIDEO, but pause feedback
-                // still scales the entire tile and progress together.
-                val scale = mediaPauseScale.value * if (preview) 1f else (1f - 0.045f * dissolve)
+                val scale = mediaPauseScale.value * (1f - 0.045f * dissolve)
                 // The surrounding mini card retains its physical squash, but
                 // the entire video tile (including its outline) does not.
                 val correction = parentAspectCorrection?.invoke() ?: 1f

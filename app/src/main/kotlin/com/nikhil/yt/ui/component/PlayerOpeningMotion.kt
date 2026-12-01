@@ -34,8 +34,8 @@ import com.nikhil.yt.ui.motion.CapsuleMotion
 
 // Critically damped physical travel. Compose carries initial velocity through
 // drag release and direction changes. Threshold is expressed in sheet pixels.
-internal const val PLAYER_OPEN_STIFFNESS = 145f
-internal const val PLAYER_CLOSE_STIFFNESS = 200f
+internal const val PLAYER_OPEN_STIFFNESS = 140f
+internal const val PLAYER_CLOSE_STIFFNESS = 180f
 internal val PlayerOpenAnimation = spring<Float>(
     dampingRatio = 1f, stiffness = PLAYER_OPEN_STIFFNESS, visibilityThreshold = 1.5f,
 )
@@ -130,12 +130,14 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
 // Foregrounds never overlap. The two moving materials can still blend
 // underneath, so the handoff has a short clean, content-free interval.
 // These phases are position-driven and reverse without a second clock.
-internal const val PLAYER_MINI_UI_END = 0.29f
-internal const val PLAYER_FULL_UI_START = 0.39f
+internal const val PLAYER_MINI_UI_END = 0.44f
+internal const val PLAYER_FULL_UI_START = 0.54f
+// A broader cubic optical ramp has a smaller peak slope than the quintic
+// envelope; the physical spring still supplies the smooth spatial motion.
 internal fun playerMiniInterfaceAlpha(progress: Float): Float =
-    1f - playerSilkPhase(progress, 0.035f, PLAYER_MINI_UI_END)
+    1f - playerSoftPhase(progress, 0f, PLAYER_MINI_UI_END)
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
-    playerSilkPhase(progress, PLAYER_FULL_UI_START, 0.68f)
+    playerSoftPhase(progress, PLAYER_FULL_UI_START, 0.96f)
 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
     1f - playerSilkPhase(progress, 0.39f, PLAYER_MINI_FADE_END)

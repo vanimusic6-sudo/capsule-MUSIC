@@ -49,7 +49,8 @@ class UiEnergyRegressionTest {
         // A decoder lease must survive the morph, but decorative inertia
         // belongs to the contour, not the decoded frame itself.
         assertTrue(video.contains("else capsuleVideoMorphFitScale("))
-        assertTrue(video.contains("val reveal = if (stableVideo || p == null) 1f"))
+        assertTrue(video.contains("val reveal = if (stableVideo || interfaceOwnsReveal || p == null) 1f"))
+        assertTrue(video.contains("LocalPlayerFullInterfaceOwnsReveal.current"))
         assertTrue(!video.contains("playerVideoWindowScale("))
         assertTrue(!video.contains("playerVideoDestinationAlpha("))
         assertTrue(!video.contains("compactVideoScale"))

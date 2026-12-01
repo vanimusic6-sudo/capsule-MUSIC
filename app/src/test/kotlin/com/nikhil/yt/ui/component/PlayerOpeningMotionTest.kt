@@ -98,6 +98,36 @@ class PlayerOpeningMotionTest {
         assertEquals(0f, playerFullInterfaceAlpha(0f), 0f)
     }
 
+    @Test fun foregroundFadeIsSoftAtRealDisplayFrameIntervals() {
+        for (opening in listOf(true, false)) {
+            val animation = TargetBasedAnimation(
+                animationSpec = if (opening) PlayerOpenAnimation else PlayerCloseAnimation,
+                typeConverter = Float.VectorConverter,
+                initialValue = if (opening) 0f else 1000f,
+                targetValue = if (opening) 1000f else 0f,
+            )
+            for (hz in listOf(60, 90, 120)) {
+                var priorMini = if (opening) 1f else 0f
+                var priorFull = if (opening) 0f else 1f
+                var blankFrames = 0
+                var frame = 0
+                while (frame * 1_000_000_000L / hz <= animation.durationNanos) {
+                    val p = animation.getValueFromNanos(frame * 1_000_000_000L / hz) / 1000f
+                    val mini = playerMiniInterfaceAlpha(p)
+                    val full = playerFullInterfaceAlpha(p)
+                    assertTrue("No abrupt mini fade at $hz Hz", abs(mini - priorMini) <= 0.30f)
+                    assertTrue("No abrupt full fade at $hz Hz", abs(full - priorFull) <= 0.30f)
+                    assertEquals(0f, mini * full, 0f)
+                    if (mini == 0f && full == 0f) blankFrames++
+                    priorMini = mini
+                    priorFull = full
+                    frame++
+                }
+                assertTrue("Keep at least one clean intermediate frame at $hz Hz", blankFrames >= 1)
+            }
+        }
+    }
+
     @Test fun mediaDissolveIsContinuousAndReversibleWithOverlap() {
         assertEquals(1f, playerMediaSourceAlpha(0f), 0f)
         assertEquals(0f, playerMediaDestinationAlpha(0f), 0f)
@@ -376,8 +406,8 @@ class PlayerOpeningMotionTest {
                 initialValue = 0f, targetValue = 1000f,
             )
             fun at(ms: Long) = animation.getValueFromNanos(ms * 1_000_000L)
-            assertTrue("Responsive first two frames", at(33) in 55f..90f)
-            assertTrue("Most travel is complete by 200 ms", at(200) > 685f)
+            assertTrue("Responsive first two frames without a hard launch", at(33) in 55f..85f)
+            assertTrue("Most travel is complete by 200 ms", at(200) > 675f)
             var previous = 0f
             for (ms in 0L..600L) {
                 val value = at(ms)
@@ -591,7 +621,9 @@ class PlayerOpeningMotionTest {
 
     @Test fun nativePhotoCircleStaysRoundThroughPortraitPagePresentation() {
         mount(portraitPoster = true)
-        for (fraction in listOf(0.65f, 0.80f, 0.95f)) {
+        // The new foreground envelope intentionally keeps early frames dim.
+        // Check the rendered circle once cyan is optically distinguishable.
+        for (fraction in listOf(0.80f, 0.88f, 0.95f)) {
             sampleAt(fraction)
             val bitmap = capture("surface-portrait-${(fraction * 100).roundToInt()}")
             var left = bitmap.width; var top = bitmap.height; var right = -1; var bottom = -1
