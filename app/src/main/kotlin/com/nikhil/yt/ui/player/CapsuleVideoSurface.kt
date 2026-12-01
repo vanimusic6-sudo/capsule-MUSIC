@@ -74,7 +74,14 @@ internal val LocalCapsuleMiniVideoAspectCorrection = staticCompositionLocalOf<((
 
 /** The decoder may redraw a frame while paused after a new surface. Keep the user's still above it. */
 @Composable
-internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Modifier, active: Boolean = true, keepScreenAwake: Boolean = true, displaySize: Size? = null) {
+internal fun CapsuleVideoSurface(
+    service: MusicService,
+    modifier: Modifier = Modifier,
+    active: Boolean = true,
+    keepScreenAwake: Boolean = true,
+    displaySize: Size? = null,
+    cropPreview: Boolean = false,
+) {
     // Cold first VIDEO request: the companion does not exist when the surface
     // composable first enters composition. Subscribe BEFORE the early return,
     // otherwise creation of the companion does not cause this view to recompose.
@@ -118,11 +125,13 @@ internal fun CapsuleVideoSurface(service: MusicService, modifier: Modifier = Mod
     )
     // FULL already owns a fitted integral rectangle. Measure the native child
     // exactly once in that rectangle, never crop or fit it a second time.
-    // MINI fits the entire decoded frame in its fixed rounded preview.
-    // Thus a retained TextureView bitmap also contains the whole picture.
+    // MINI crops only the shared presentation layer, not the TextureView
+    // buffer. Retained pause/handoff bitmaps still contain the whole picture
+    // and can be shown without a baked-in crop when FULL opens.
     val showMatte = visibleBitmap != null || (outputActive && (keepScreenAwake || state.firstFrameReady))
     Box(modifier.clipToBounds().background(if (showMatte) Color.Black else Color.Transparent)) {
-      CapsuleVideoViewport(viewportSize, exactBounds = displaySize != null) {
+      CapsuleVideoViewport(viewportSize, exactBounds = displaySize != null,
+          cropPreview = cropPreview && displaySize == null) {
         if (outputActive) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {
@@ -189,13 +198,28 @@ internal fun rememberCapsuleVideoViewportSize(
     return decoded ?: lastDecoder ?: reported ?: lastStream ?: retainedSize.valid() ?: Size(16f, 9f)
 }
 
+/** Uniform center crop of the fitted native/still layer, never an independent
+ * stretch of its axes. The underlying bitmap remains complete. */
+internal fun capsuleVideoPreviewCropScale(viewport: IntSize, fitted: IntSize): Float {
+    if (viewport.width <= 0 || viewport.height <= 0 ||
+        fitted.width <= 0 || fitted.height <= 0
+    ) return 1f
+    return maxOf(1f, viewport.width.toFloat() / fitted.width,
+        viewport.height.toFloat() / fitted.height)
+}
+
 @Composable
-internal fun CapsuleVideoViewport(sourceSize: Size?, exactBounds: Boolean = false, content: @Composable () -> Unit) {
+internal fun CapsuleVideoViewport(
+    sourceSize: Size?,
+    exactBounds: Boolean = false,
+    cropPreview: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     // Single integer-pixel measurement for the entire native/still stack.
     // Do not combine a size modifier, an aspect modifier and a second image
     // crop: their independent rounding/overflow produces different frames.
     Layout(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
         content = { Box(Modifier.fillMaxSize()) { content() } },
     ) { measurables, constraints ->
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
@@ -204,7 +228,21 @@ internal fun CapsuleVideoViewport(sourceSize: Size?, exactBounds: Boolean = fals
             else capsuleVideoTargetSize(width, height, sourceSize)
         val frame = measurables.single().measure(Constraints.fixed(fitted.width, fitted.height))
         layout(width, height) {
-            frame.place((width - fitted.width) / 2, (height - fitted.height) / 2)
+            val x = (width - fitted.width) / 2
+            val y = (height - fitted.height) / 2
+            if (cropPreview && !exactBounds && width > 0 && height > 0) {
+                val zoom = capsuleVideoPreviewCropScale(IntSize(width, height), fitted)
+                // Half-pixel correction keeps odd-sized viewports centered;
+                // cover both edges even with integer placement coordinates.
+                frame.placeWithLayer(x, y) {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = (width - fitted.width) * 0.5f - x
+                    translationY = (height - fitted.height) * 0.5f - y
+                }
+            } else {
+                frame.place(x, y)
+            }
         }
     }
 }

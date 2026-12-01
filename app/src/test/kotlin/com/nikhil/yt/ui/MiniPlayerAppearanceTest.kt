@@ -40,6 +40,9 @@ import com.nikhil.yt.ui.player.MiniMediaRadius
 import com.nikhil.yt.ui.player.MiniMediaInnerRadius
 import com.nikhil.yt.ui.player.MiniMediaStroke
 import com.nikhil.yt.ui.player.MiniMediaTrackInset
+import com.nikhil.yt.ui.player.MiniMediaTrackRadius
+import com.nikhil.yt.ui.player.CapsuleVideoViewport
+import androidx.compose.ui.geometry.Size
 import java.io.File
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -159,6 +162,7 @@ class MiniPlayerAppearanceTest {
     }
     @Test fun miniMediaGeometryLeavesARealGapAndFitsNarrowWindows() {
         assertEquals(MiniMediaRadius, MiniMediaInnerRadius + MiniMediaInset)
+        assertEquals(MiniMediaTrackRadius, MiniMediaInnerRadius + MiniMediaStroke / 2f + MiniMediaGap)
         assertEquals(2.dp, MiniMediaGap)
         assertEquals(MiniMediaGap, MiniMediaInset - MiniMediaTrackInset - MiniMediaStroke / 2f)
         assertTrue(capsuleMiniVideoWidth(320) < capsuleMiniVideoWidth(393))
@@ -189,6 +193,40 @@ class MiniPlayerAppearanceTest {
             assertTrue("Progress stroke must stay visible", redAt(1.25f) > 150)
             assertTrue("Reserved gap must stay dark", redAt(3f) < 60)
             assertTrue("Content fills inner viewport", redAt(6f) > 220)
+        }
+    }
+
+    @Test fun croppedVideoFillsTheRoundedMediaWindowWithoutTouchingProgress() {
+        var aspect by mutableStateOf(Size(21f, 9f))
+        compose.setContent {
+            Box(Modifier.size(96.dp, 56.dp).miniPlayerProgress(100, 100).testTag("crop")) {
+                Box(Modifier.fillMaxSize().miniMediaViewport()) {
+                    CapsuleVideoViewport(aspect, cropPreview = true) {
+                        Box(Modifier.fillMaxSize().background(Color.Red))
+                    }
+                }
+            }
+        }
+        for (ratio in listOf(Size(21f, 9f), Size(16f, 9f), Size(4f, 3f),
+            Size(1f, 1f), Size(9f, 16f))) {
+            compose.runOnIdle { aspect = ratio }
+            val bitmap = capture("crop")
+            try {
+                val w = bitmap.width
+                val h = bitmap.height
+                val px = h / 56f
+                val inner = (6f * px).roundToInt()
+                val gap = (3f * px).roundToInt()
+                val stroke = (1.25f * px).roundToInt()
+                for ((x, y) in listOf(inner to h / 2, w - 1 - inner to h / 2,
+                    w / 2 to inner, w / 2 to h - 1 - inner)) {
+                    val pixel = bitmap.getPixel(x, y)
+                    assertTrue("No Fit gutters for $ratio", android.graphics.Color.red(pixel) > 220 &&
+                        android.graphics.Color.green(pixel) < 30)
+                }
+                assertTrue("Keep the dark gap", android.graphics.Color.red(bitmap.getPixel(gap, h / 2)) < 60)
+                assertTrue("Keep progress outside the video", android.graphics.Color.green(bitmap.getPixel(stroke, h / 2)) > 150)
+            } finally { bitmap.recycle() }
         }
     }
 

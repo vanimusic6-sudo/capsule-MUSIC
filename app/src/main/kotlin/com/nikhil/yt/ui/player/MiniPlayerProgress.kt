@@ -30,8 +30,11 @@ internal val MiniMediaRadius = 12.dp
 internal val MiniMediaStroke = 1.5.dp
 internal val MiniMediaTrackInset = 1.25.dp
 internal val MiniMediaGap = 2.dp
+// The stroke centerline and the inset picture are parallel contours of
+// the very same outer round rect, with an explicit gap after the stroke.
+internal val MiniMediaTrackRadius = MiniMediaRadius - MiniMediaTrackInset
 internal val MiniMediaInset = MiniMediaTrackInset + MiniMediaStroke / 2f + MiniMediaGap
-internal val MiniMediaInnerRadius = MiniMediaRadius - MiniMediaInset
+internal val MiniMediaInnerRadius = MiniMediaTrackRadius - MiniMediaStroke / 2f - MiniMediaGap
 internal val MiniMediaShape = RoundedCornerShape(MiniMediaRadius)
 internal val MiniMediaInnerShape = RoundedCornerShape(MiniMediaInnerRadius)
 
@@ -80,7 +83,7 @@ internal fun Modifier.miniPlayerProgress(progress: () -> Float): Modifier =
         val t = inset
         val r = size.width - inset
         val b = size.height - inset
-        val radius = (MiniMediaRadius.toPx() - inset).coerceIn(0f, minOf(r-l, b-t).coerceAtLeast(0f)/2f)
+        val radius = MiniMediaTrackRadius.toPx().coerceIn(0f, minOf(r-l, b-t).coerceAtLeast(0f)/2f)
         val path = Path()
         if (r > l && b > t && radius > 0f) path.apply {
             moveTo((l+r)/2f,t)

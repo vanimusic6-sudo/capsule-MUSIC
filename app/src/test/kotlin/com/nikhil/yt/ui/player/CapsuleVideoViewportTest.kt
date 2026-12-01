@@ -14,6 +14,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import org.junit.Assert.*
 import org.junit.Rule
@@ -121,6 +123,47 @@ class CapsuleVideoViewportTest {
             assertEquals(slot, live)
             assertEquals(live, still)
         }
+    }
+
+    @Test fun compactCropCoversEveryEdgeWithoutStretchingOrChangingNativeAspect() {
+        for (width in listOf(75, 84, 95, 176, 193)) {
+            for (height in listOf(45, 46, 49, 96)) {
+                for (aspect in listOf(Size(16f, 9f), Size(21f, 9f), Size(4f, 3f),
+                    Size(9f, 16f), Size(1f, 1f), Size(8f, 3f))) {
+                    val slot = IntSize(width, height)
+                    val fitted = capsuleVideoTargetSize(width, height, aspect)
+                    val scale = capsuleVideoPreviewCropScale(slot, fitted)
+                    assertTrue(scale.isFinite() && scale >= 1f)
+                    assertTrue(fitted.width * scale >= width - 0.001f)
+                    assertTrue(fitted.height * scale >= height - 0.001f)
+                    assertTrue(kotlin.math.abs(fitted.width * scale - width) < 0.001f ||
+                        kotlin.math.abs(fitted.height * scale - height) < 0.001f)
+                }
+            }
+        }
+        assertEquals(1f, capsuleVideoPreviewCropScale(IntSize.Zero, IntSize.Zero), 0f)
+    }
+
+    @Test fun compactCropDoesNotBakeIntoNativeFrameOrRecreateTheOutput() {
+        val crop = mutableStateOf(true)
+        var nativeSize = IntSize.Zero
+        var nativeCreates = 0
+        compose.setContent {
+            Box(Modifier.size(84.dp, 46.dp)) {
+                CapsuleVideoViewport(Size(2400f, 900f), cropPreview = crop.value) {
+                    AndroidView(factory = { nativeCreates++; View(it) },
+                        modifier = Modifier.fillMaxSize().onSizeChanged { nativeSize = it })
+                }
+            }
+        }
+        compose.waitForIdle()
+        val original = nativeSize
+        assertTrue(original.width > 0 && original.height > 0)
+        assertEquals(8f / 3f, original.width.toFloat() / original.height, 0.09f)
+        compose.runOnIdle { crop.value = false }
+        compose.waitForIdle()
+        assertEquals(original, nativeSize)
+        assertEquals(1, nativeCreates)
     }
 
     @Test fun ultrawideMiniRetainsWholePictureDuringResizeAndHandoff() {
