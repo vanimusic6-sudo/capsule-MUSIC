@@ -34,7 +34,7 @@ import com.nikhil.yt.ui.motion.CapsuleMotion
 
 // Critically damped physical travel. Compose carries initial velocity through
 // drag release and direction changes. Threshold is expressed in sheet pixels.
-internal const val PLAYER_OPEN_STIFFNESS = 118f
+internal const val PLAYER_OPEN_STIFFNESS = 124f
 internal const val PLAYER_CLOSE_STIFFNESS = 140f
 internal val PlayerOpenAnimation = spring<Float>(
     dampingRatio = 1f, stiffness = PLAYER_OPEN_STIFFNESS, visibilityThreshold = 1.5f,
@@ -110,7 +110,7 @@ internal fun playerSceneShouldInterceptTouch(
 
 // All stages sample the SAME anchored position. On close the order is
 // automatically reversed; there is no direction-dependent visual jump.
-internal const val PLAYER_MINI_FADE_END = 0.37f
+internal const val PLAYER_MINI_FADE_END = 0.36f
 // Begin contact while the page is still optically hidden, then apply pressure
 // over a wider interval. The main frame, alpha and spring are unchanged.
 internal const val PLAYER_NAV_CONTACT = 0.04f
@@ -136,10 +136,9 @@ internal fun playerMiniInterfaceAlpha(progress: Float): Float = playerMiniDrawAl
 internal fun playerFullInterfaceAlpha(progress: Float): Float = playerPresentationOpacity(progress)
 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
-    1f - playerSoftPhase(progress, 0f, PLAYER_MINI_FADE_END)
+    1f - playerSoftPhase(progress, 0.02f, PLAYER_MINI_FADE_END)
 internal fun playerPresentationOpacity(progress: Float): Float =
-    0.8f * playerSilkPhase(progress, 0.055f, 2f * PLAYER_INTERFACE_HANDOFF - 0.055f) +
-        0.2f * playerSoftPhase(progress, 0.055f, 2f * PLAYER_INTERFACE_HANDOFF - 0.055f)
+    playerSilkPhase(progress, 0.055f, 2f * PLAYER_INTERFACE_HANDOFF - 0.055f)
 
 /** Direction changes retain the same optical envelope, without a velocity-driven second fade. */
 internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: Float): Float =
@@ -252,9 +251,18 @@ internal fun playerPresentationContentY(
  */
 internal fun playerFrameGeometryProgress(progress: Float): Float {
     val p = boundedProgress(progress)
-    // The critically damped anchor already supplies acceleration and braking.
-    // A second spatial speed ramp made the first lift feel like two impulses.
-    return p
+    // Integrate a smooth speed ramp at the dock instead of multiplying
+    // position by another easing. The latter creates a second acceleration
+    // just when the closing spring is supposed to be braking.
+    // This mapping is C2 at both joins, with a bounded spatial derivative.
+    val start = 0.025f
+    val end = 0.085f
+    val span = end - start
+    val normalization = 1f - (start + end) * 0.5f
+    if (p <= start) return 0f
+    if (p >= end) return ((p - (start + end) * 0.5f) / normalization).coerceIn(0f, 1f)
+    val t = (p - start) / span
+    return span * t * t * t * (1f - 0.5f * t) / normalization
 }
 
 // Insets are retained in this internal signature for existing callers; only the dock uses them.

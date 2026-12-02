@@ -410,7 +410,7 @@ class PlayerOpeningMotionTest {
             )
             fun at(ms: Long) = animation.getValueFromNanos(ms * 1_000_000L)
             assertTrue("Responsive first two frames without a hard launch", at(33) in 40f..60f)
-            assertTrue("Most travel is complete by 200 ms", at(200) in 625f..710f)
+            assertTrue("Most travel is complete by 200 ms", at(200) in 630f..710f)
             var previous = 0f
             for (ms in 0L..600L) {
                 val value = at(ms)
@@ -484,11 +484,14 @@ class PlayerOpeningMotionTest {
             CAPSULE_COVER_HANDOFF_MS in 160..260)
     }
 
-    @Test fun geometryRespondsImmediatelyWithoutADeadZone() {
+    @Test fun dockGeometryRampsIntoThePreviouslyAcceptedTravel() {
         assertEquals(0f, playerFrameGeometryProgress(0f), 0f)
-        assertTrue(playerFrameGeometryProgress(0.01f) > 0f)
-        assertTrue(playerFrameGeometryProgress(0.025f) > 0f)
+        assertEquals(0f, playerFrameGeometryProgress(0.025f), 0f)
+        assertTrue(playerFrameGeometryProgress(0.05f) in 0f..0.01f)
+        assertTrue(playerFrameGeometryProgress(0.10f) > playerFrameGeometryProgress(0.05f))
         assertEquals(1f, playerFrameGeometryProgress(1f), 0f)
+        assertEquals(124f, PLAYER_OPEN_STIFFNESS, 0f)
+        assertEquals(140f, PLAYER_CLOSE_STIFFNESS, 0f)
     }
 
     @Test fun dockApproachNeverAddsASecondSpatialAccelerationSpike() {
