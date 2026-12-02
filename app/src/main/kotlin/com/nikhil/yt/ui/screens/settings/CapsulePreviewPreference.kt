@@ -110,7 +110,7 @@ private fun PreviewChoiceStack(
                 direction=if(nextIndex>=choices.indexOf(shown))1f else -1f
                 incoming=chosen
                 exchange.snapTo(0f)
-                exchange.animateTo(1f,PreviewStyle.tween(380))
+                exchange.animateTo(1f,PreviewStyle.deckTween())
                 // Keep the outgoing card behind the new one; no abrupt rear-card replacement.
                 front=chosen
                 back=shown
@@ -170,25 +170,26 @@ internal fun previewStickerPose(
 ):PreviewStickerPose {
     val p=progress.coerceIn(0f,1f)
     val depth=if(outgoing)p else 1f-p
-    val arc=if(p==0f || p==1f)0f else sin(p*PI.toFloat())
+    val travel=(1f-abs(2f*p-1f)).coerceIn(0f,1f)
+    val arc=travel*travel*(3f-2f*travel)
     val side=if(outgoing)-1f else 1f
-    val rotation=1f-6f*depth
+    val rotation=.65f-4.2f*depth
     val rad=rotation*PI.toFloat()/180f
     val c=abs(cos(rad));val s=abs(sin(rad))
     val rotatedWidth=cardWidth*c+cardHeight*s
     val rotatedHeight=cardWidth*s+cardHeight*c
     val margin=4f
-    val restScale=1f-.055f*depth
+    val restScale=1f-.04f*depth
     val passingScale=minOf(restScale, (stageWidth*.5f-2f*margin).coerceAtLeast(0f)/rotatedWidth.coerceAtLeast(1f))
     val scale=minOf(restScale+(passingScale-restScale)*arc,
         (stageWidth-2f*margin).coerceAtLeast(0f)/rotatedWidth.coerceAtLeast(1f),
         (stageHeight-2f*margin).coerceAtLeast(0f)/rotatedHeight.coerceAtLeast(1f))
     val xLimit=((stageWidth-rotatedWidth*scale)*.5f-margin).coerceAtLeast(0f)
     val yLimit=((stageHeight-rotatedHeight*scale)*.5f-margin).coerceAtLeast(0f)
-    val restX=9f-28f*depth
+    val restX=7f-23f*depth
     val passingX=direction*side*stageWidth*.25f
     val x=(restX*(1f-arc)+passingX*arc).coerceIn(-xLimit,xLimit)
-    val y=(7f*depth+(if(outgoing)-6f else 3f)*arc).coerceIn(-yLimit,yLimit)
+    val y=(5f*depth+(if(outgoing)-3f else 2f)*arc).coerceIn(-yLimit,yLimit)
     return PreviewStickerPose(x,y,scale,rotation,if(outgoing==(p<.5f))2f else 0f)
 }
 

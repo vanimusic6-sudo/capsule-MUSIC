@@ -29,23 +29,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,7 +107,7 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     LaunchedEffect(visible, value, temporal, motionEnabled, activePage) {
         if (visible && activePage && temporal && motionEnabled && !demonstrated) {
             time.snapTo(0f)
-            time.animateTo(1f, PreviewStyle.tween(1500))
+            time.animateTo(1f, if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_SCROLL) tween(2900,easing=LinearEasing) else PreviewStyle.tween(1500))
             demonstrated = true
         } else if (!temporal || !motionEnabled) {
             time.animateTo(0f, PreviewStyle.tween(enabled=motionEnabled))
@@ -155,13 +160,6 @@ private fun DemoCover(index: Int, modifier: Modifier, radius: Dp = 9.dp) {
 private fun DemoProgress(progress:Float, ink:Color, modifier:Modifier=Modifier) {
     Box(modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(ink.copy(alpha=.19f))) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0f,1f)).fillMaxHeight().background(ink,CircleShape))
-    }
-}
-
-/** Use the same vector glyphs as playback, without installing a player or session. */
-private fun DrawScope.previewGlyph(painter:Painter, ink:Color, x:Float,y:Float,extent:Float) {
-    translate(x-extent*.5f,y-extent*.5f) {
-        with(painter) { draw(Size(extent,extent),colorFilter=ColorFilter.tint(ink)) }
     }
 }
 
@@ -258,19 +256,24 @@ private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
 private fun DemoCrop(progress:Float) {
     StickerCanvas(Modifier.fillMaxSize(),240f,100f) { ink,paper,accent ->
         rotate(-4f,Offset(120f,50f)) {
-            softCoverArt(StickerBounds(51f,14f,138f,72f,PreviewStyle.CoverRadius),2,paper,.68f)
-            val w=138f-66f*progress
-            val x=120f-w*.5f
-            clipPath(stickerMask(StickerBounds(51f,14f,138f,72f,PreviewStyle.CoverRadius))) {
-                if(x>51f) drawRect(paper.copy(alpha=.52f*progress),Offset(51f,14f),Size(x-51f,72f))
-                if(x+w<189f) drawRect(paper.copy(alpha=.52f*progress),Offset(x+w,14f),Size(189f-x-w,72f))
+            val original=StickerBounds(51f,14f,138f,72f,PreviewStyle.CoverRadius)
+            val crop=cropPreviewBounds(progress)
+            // Ghost of the original, then the same original artwork clipped to the selection.
+            // The clip and the outline use identical rounded geometry, including all four corners.
+            softCoverArt(original,2,paper,.36f)
+            clipPath(stickerMask(original)) {
+                drawRect(paper.copy(alpha=.65f*progress),Offset(original.x,original.y),Size(original.width,original.height))
             }
-            markerFrame(ink.copy(alpha=.65f),x,14f,w,72f,PreviewStyle.CoverRadius)
+            clipPath(stickerMask(crop)) { softCoverArt(original,2,paper,.82f) }
+            markerFrame(ink.copy(alpha=.65f),crop.x,crop.y,crop.width,crop.height,crop.radius)
+            val x=crop.x
+            val w=crop.width
             if(progress>.12f) {
-                markerDash(ink.copy(alpha=.45f*progress),51f,9f,x,9f)
-                markerDash(ink.copy(alpha=.45f*progress),x+w,91f,189f,91f)
-                markerArrow(accent.copy(alpha=.75f*progress),32f,50f,x-6f,50f)
-                markerArrow(accent.copy(alpha=.75f*progress),208f,50f,x+w+6f,50f)
+                val guideAlpha=((progress-.12f)/.25f).coerceIn(0f,1f)
+                markerDash(ink.copy(alpha=.45f*guideAlpha),51f,9f,x,9f)
+                markerDash(ink.copy(alpha=.45f*guideAlpha),x+w,91f,189f,91f)
+                markerArrow(accent.copy(alpha=.75f*guideAlpha),32f,50f,x-6f,50f)
+                markerArrow(accent.copy(alpha=.75f*guideAlpha),208f,50f,x+w+6f,50f)
             }
         }
     }
@@ -373,9 +376,6 @@ private fun DemoVideo(progress:Float,time:Float) {
 
 @Composable
 private fun DemoNavigation(progress:Float) {
-    val home=painterResource(R.drawable.home_filled)
-    val search=painterResource(R.drawable.search)
-    val library=painterResource(R.drawable.library_outlined)
     StickerCanvas(Modifier.fillMaxSize(),240f,108f) { ink,paper,accent ->
         rotate(-2f,Offset(120f,54f)) {
             // Only a small suggestion of the page above the navigation.
@@ -387,9 +387,9 @@ private fun DemoNavigation(progress:Float) {
             // Home, search, library: actual order, labels disappear in compact mode.
             val layout=navigationPreviewLayout(progress)
             val y=top+layout.iconCenter
-            previewGlyph(home,ink,70f,y,12f)
-            previewGlyph(search,ink.copy(alpha=.72f),120f,y,12f)
-            previewGlyph(library,ink.copy(alpha=.72f),170f,y,12f)
+            markerHome(ink,70f,y)
+            markerSearch(ink.copy(alpha=.72f),120f,y)
+            markerLibrary(ink.copy(alpha=.72f),170f,y)
             for(i in 0..2) markerText(ink.copy(alpha=.60f*layout.labelAlpha),62f+50f*i,top+h-5f,16f,1.6f)
             markerDash(accent,210f,top,220f,top)
             markerDash(accent,210f,94f,220f,94f)
@@ -397,58 +397,110 @@ private fun DemoNavigation(progress:Float) {
     }
 }
 
+/** A stable four-line sample. Focus, word fill and actual vertical scrolling are
+ * derived from one clock, not from independently restarting line animations. */
 @Composable
 private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,progress:Float,phase:Float,motionEnabled:Boolean) {
     val scheme=MaterialTheme.colorScheme
     var selected by remember { mutableIntStateOf(1) }
-    val active=when(kind) {
-        SettingPreviewKind.LYRIC_SEEK -> if(enabled)selected else 1
-        SettingPreviewKind.LYRIC_SCROLL -> if(phase*progress>.55f)2 else 1
-        SettingPreviewKind.LYRICS -> if(value!="NONE" && phase>.66f)2 else 1
-        else -> 1
-    }
-    val position by animateFloatAsState(active.toFloat(),PreviewStyle.tween(420,motionEnabled),label="lyric-preview-line")
+    val seekPosition by animateFloatAsState(if(enabled)selected.toFloat() else 1f,
+        PreviewStyle.tween(540,motionEnabled),label="lyric-preview-seek")
+    val pose=lyricPreviewPose(kind,if(value=="NONE" && kind==SettingPreviewKind.LYRICS)0f else phase,progress,seekPosition)
     val hint=stringResource(R.string.capsule_preview_tap)
-    val next=stringResource(R.string.capsule_preview_next)
     val alignment=if(kind==SettingPreviewKind.LYRIC_ALIGNMENT) when(value) {
         "CENTER"->TextAlign.Center
         "RIGHT"->TextAlign.End
         else->TextAlign.Start
     } else TextAlign.Start
-    Column(Modifier.fillMaxSize().padding(horizontal=if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_ALIGNMENT) 6.dp else 22.dp,vertical=6.dp)
-        // The text itself is the illustration; no extra nested poster.
-        .padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.Center) {
-        for(i in demoLyrics.indices) {
-            val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
-            val karaoke=kind==SettingPreviewKind.LYRICS && value in listOf("KARAOKE","APPLE","ARCHIVE_TUNE")
-            val glow=kind==SettingPreviewKind.LYRICS && value=="GLOW"
-            val slide=kind==SettingPreviewKind.LYRICS && value in listOf("SLIDE","APPLE","ARCHIVE_TUNE")
-            val fg=scheme.onSurface.copy(alpha=.32f+.68f*focus)
-            val lineGesture=if(kind==SettingPreviewKind.LYRIC_SEEK && enabled) Modifier.pointerInput(i) { detectTapGestures { selected=i } }.semantics {
-                contentDescription=hint
-                customActions=listOf(CustomAccessibilityAction(next){selected=i;true})
-            } else Modifier
-            Box(Modifier.fillMaxWidth().height(23.dp).then(lineGesture).graphicsLayer {
-                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -4.dp.toPx()*phase*progress else if(slide) -3.dp.toPx()*phase else 0f
-            }.background(if(glow) scheme.primary.copy(alpha=.08f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
-                val line=demoLyrics[i]
-                val fraction=if(i<active)1f else if(i>active)0f else phase.coerceIn(0f,1f)
-                val words=if(karaoke) androidx.compose.ui.text.buildAnnotatedString {
-                    val cut=(line.length*fraction).toInt().coerceIn(0,line.length)
-                    pushStyle(androidx.compose.ui.text.SpanStyle(color=if(i==active)scheme.primary else fg))
-                    append(line.substring(0,cut));pop()
-                    pushStyle(androidx.compose.ui.text.SpanStyle(color=fg));append(line.substring(cut));pop()
-                } else androidx.compose.ui.text.AnnotatedString(line)
-                Text(words,fontSize=11.sp,lineHeight=15.sp,fontWeight=FontWeight((500+200*focus).roundToInt()),
-                    textAlign=alignment,color=fg,maxLines=1,overflow=TextOverflow.Ellipsis,
-                    modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp).graphicsLayer {
-                        alpha=if(kind==SettingPreviewKind.LYRICS && value=="FADE") .55f+.45f*focus else 1f
-                        scaleX=if(kind==SettingPreviewKind.LYRICS && value=="APPLE") .95f+.05f*focus else 1f
-                        scaleY=scaleX
-                    })
+    val style=if(kind==SettingPreviewKind.LYRICS)value else "NONE"
+    val ink=scheme.onSurface
+    val accent=lerp(ink,scheme.primary,.24f)
+    val scrolling=kind==SettingPreviewKind.LYRIC_SCROLL || kind==SettingPreviewKind.LYRIC_SEEK
+    Column(Modifier.fillMaxSize().padding(horizontal=if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_ALIGNMENT) 10.dp else 24.dp,vertical=8.dp),
+        verticalArrangement=Arrangement.Center) {
+        Box(Modifier.fillMaxWidth().height(96.dp).clipToBounds()) {
+            Column(Modifier.fillMaxWidth().wrapContentSize(Alignment.TopStart,unbounded=true).height(120.dp).graphicsLayer { translationY=if(scrolling) -pose.scrollRows*24.dp.toPx() else 0f }) {
+                // A fifth line is available to enter the viewport naturally while scrolling.
+                val lines=if(scrolling)demoLyrics+"A quiet new day" else demoLyrics
+                lines.forEachIndexed { i,line ->
+                    val focus=(1f-kotlin.math.abs(i-pose.focus)).coerceIn(0f,1f)
+                    val fill=(pose.clock-i).coerceIn(0f,1f)
+                    val base=ink.copy(alpha=.29f+.71f*focus)
+                    val lineGesture=if(kind==SettingPreviewKind.LYRIC_SEEK && enabled) Modifier.pointerInput(i) {
+                        detectTapGestures { selected=i }
+                    }.semantics { contentDescription=hint;onClick { selected=i;true } } else Modifier
+                    Box(Modifier.fillMaxWidth().height(24.dp).then(lineGesture),contentAlignment=Alignment.CenterStart) {
+                        val words=remember(line){line.split(" ")}
+                        val sample=buildAnnotatedString {
+                            if(style=="SLIDE") {
+                                val dim=ink.copy(alpha=.25f+.15f*focus)
+                                val lit=ink.copy(alpha=.38f+.62f*focus)
+                                val span=if(fill<=0f) SpanStyle(color=dim) else if(fill>=1f) SpanStyle(color=lit) else SpanStyle(brush=Brush.horizontalGradient(
+                                    0f to lit,(fill-.08f).coerceAtLeast(0f) to lit,
+                                    (fill+.08f).coerceAtMost(1f) to dim,1f to dim))
+                                withStyle(span){ append(line) }
+                            } else words.forEachIndexed { wordIndex,word ->
+                                val f=(fill*words.size-wordIndex).coerceIn(0f,1f)
+                                val soft=f*f*(3f-2f*f)
+                                val dim=ink.copy(alpha=.25f+.15f*focus)
+                                val lit=ink.copy(alpha=.38f+.62f*focus)
+                                val color=when(style) {
+                                    "FADE" -> lerp(dim,lit,soft)
+                                    "KARAOKE","APPLE","ARCHIVE_TUNE" -> lerp(dim,lit,soft)
+                                    else -> base
+                                }
+                                val shadow=if(style=="GLOW") Shadow(accent.copy(alpha=.42f*focus*soft),Offset.Zero,5f) else null
+                                val span=when {
+                                    style=="KARAOKE" || style=="APPLE" -> {
+                                        val edge=if(style=="KARAOKE") .025f else .12f
+                                        if(f<=0f) SpanStyle(color=dim) else if(f>=1f) SpanStyle(color=lit) else SpanStyle(brush=Brush.horizontalGradient(
+                                            0f to lit,(f-edge).coerceAtLeast(0f) to lit,
+                                            (f+edge).coerceAtMost(1f) to dim,1f to dim))
+                                    }
+                                    style=="ARCHIVE_TUNE" -> SpanStyle(color=color,shadow=Shadow(accent.copy(alpha=.15f*focus*soft),Offset.Zero,3f))
+                                    else -> SpanStyle(color=color,shadow=shadow)
+                                }
+                                withStyle(span) {
+                                    append(word);if(wordIndex<words.lastIndex)append(" ")
+                                }
+                            }
+                        }
+                        val lineScale=when(style) {
+                            "APPLE" -> .96f+.04f*focus
+                            "ARCHIVE_TUNE" -> .97f+.03f*focus
+                            else -> 1f
+                        }
+                        Text(sample,fontSize=11.sp,lineHeight=15.sp,fontWeight=FontWeight.SemiBold,
+                            textAlign=alignment,maxLines=1,overflow=TextOverflow.Ellipsis,
+                            modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp).graphicsLayer {
+                                scaleX=lineScale;scaleY=lineScale
+                                transformOrigin=TransformOrigin(if(alignment==TextAlign.End)1f else if(alignment==TextAlign.Center).5f else 0f,.5f)
+                            })
+                    }
+                }
             }
         }
-        if(kind==SettingPreviewKind.LYRIC_SEEK) DemoProgress((position+1f)/demoLyrics.size,scheme.primary.copy(alpha=.35f+.65f*progress),Modifier.padding(top=5.dp))
+        if(kind==SettingPreviewKind.LYRIC_SEEK) DemoProgress((pose.focus+1f)/5f,scheme.primary.copy(alpha=.35f+.65f*progress),Modifier.padding(top=5.dp))
+    }
+}
+
+internal data class LyricPreviewPose(val focus:Float,val clock:Float,val scrollRows:Float)
+internal fun lyricPreviewPose(kind:SettingPreviewKind,phase:Float,progress:Float,seek:Float):LyricPreviewPose {
+    val p=phase.coerceIn(0f,1f)
+    val clock=if(kind==SettingPreviewKind.LYRICS) 1f+2f*p else 1f
+    val transition=((p-.40f)/.35f).coerceIn(0f,1f)
+    val smooth=transition*transition*(3f-2f*transition)
+    return when(kind) {
+        SettingPreviewKind.LYRIC_SCROLL -> {
+            val move=smooth*progress.coerceIn(0f,1f)
+            LyricPreviewPose(1f+move,1f+move,move)
+        }
+        SettingPreviewKind.LYRIC_SEEK -> {
+            val s=seek.coerceIn(0f,4f)
+            LyricPreviewPose(s,s,(s-1f).coerceIn(0f,1f))
+        }
+        SettingPreviewKind.LYRICS -> LyricPreviewPose(1f+smooth,clock,0f)
+        else -> LyricPreviewPose(1f,1f,0f)
     }
 }
 
@@ -469,14 +521,14 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 // The real inline Lyrics card is BELOW the player, not a resized cover.
                 val pose=inlineLyricsPreviewPose(state)
                 markerSticker(ink,80f,3f,80f,86f,8f,paper)
-                clipRect(82f,5f,158f,87f) {
+                clipPath(stickerMask(StickerBounds(82f,5f,76f,82f,6f))) {
                     translate(top=-pose.scroll) {
                         softCoverArt(StickerBounds(93f,10f,54f,44f,6f),0,paper,.60f)
                         markerText(ink,90f,60f,42f,2.3f)
                         markerText(ink.copy(alpha=.52f),90f,66f,28f,1.5f)
                         markerFrame(ink.copy(alpha=.48f),89f,71f,62f,13f,4f)
                         markerCenteredPlay(ink,120f,77.5f,7f)
-                        markerFrame(ink.copy(alpha=.55f),85f,pose.cardTop,70f,42f,5f,paper)
+                        drawRoundRect(ink.copy(alpha=.065f),Offset(85f,pose.cardTop),Size(70f,42f),CornerRadius(6f))
                         markerText(ink,92f,pose.cardTop+9f,26f,2.3f)
                         for(i in 0..2) markerText(ink.copy(alpha=.55f),92f,pose.cardTop+17f+i*7f,52f-i*5f,1.7f)
                     }
@@ -491,7 +543,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                     val metadata=50f+5f*state
                     markerText(ink,93f,metadata,42f,2f)
                     markerText(ink.copy(alpha=.50f),93f,metadata+5f,28f,1.5f)
-                    markerFrame(ink.copy(alpha=.35f),93f,70f,54f,13f,4f)
+                    drawRoundRect(ink.copy(alpha=.065f),Offset(93f,70f),Size(54f,13f),CornerRadius(5f))
                     markerCenteredPlay(ink,120f,76.5f,7f)
                     markerDash(ink.copy(alpha=.35f*state),165f,45f,179f,45f)
                 }
@@ -621,7 +673,12 @@ internal fun playerPreviewLayout(immersive:Boolean):PlayerPreviewLayout =
 internal data class NavigationPreviewLayout(val iconCenter:Float,val labelAlpha:Float)
 internal fun navigationPreviewLayout(progress:Float):NavigationPreviewLayout {
     val p=progress.coerceIn(0f,1f)
-    return NavigationPreviewLayout(10f,(1f-p/.65f).coerceIn(0f,1f))
+    return NavigationPreviewLayout(10f,(1f-p/.48f).coerceIn(0f,1f))
 }
 internal fun queuePlusAlpha(pose:QueueSwipePreviewPose):Float =
     ((pose.plusX-8f-pose.rowRight)/6f).coerceIn(0f,1f)*pose.progress
+
+internal fun cropPreviewBounds(progress:Float):StickerBounds {
+    val width=138f-66f*progress.coerceIn(0f,1f)
+    return StickerBounds(120f-width*.5f,14f,width,72f,PreviewStyle.CoverRadius)
+}

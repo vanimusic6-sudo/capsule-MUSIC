@@ -152,6 +152,7 @@ internal object PreviewStyle {
     fun tween(duration:Int=MotionMs,enabled:Boolean=true)=
         androidx.compose.animation.core.tween<Float>(if(enabled)duration else 0,easing=Ease)
     fun settle()=spring<Float>(dampingRatio=.94f,stiffness=245f)
+    fun deckTween()=androidx.compose.animation.core.tween<Float>(560,easing=CubicBezierEasing(.40f,0f,.60f,1f))
 }
 private val softCoverColors=listOf(
     listOf(Color(0xFFAC9EBF),Color(0xFF7D91A6),Color(0xFFDDD0C4)),
@@ -181,4 +182,23 @@ internal fun DrawScope.softCoverArt(bounds:StickerBounds,index:Int,paper:Color,s
 internal fun stickerMask(bounds:StickerBounds):Path {
     val (x,y,w,h,r)=bounds
     return Path().apply { addRoundRect(RoundRect(x,y,x+w,y+h,CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f)))) }
+}
+
+/** Small original line drawings, shared stroke with the other preview symbols. */
+internal fun DrawScope.markerHome(ink:Color,x:Float,y:Float) {
+    val path=Path().apply {
+        moveTo(x-5.8f,y-.6f);lineTo(x,y-5.8f);lineTo(x+5.8f,y-.6f)
+        moveTo(x-4.4f,y-1.8f);lineTo(x-4.4f,y+5f);lineTo(x+4.4f,y+5f);lineTo(x+4.4f,y-1.8f)
+        moveTo(x-1.5f,y+5f);lineTo(x-1.5f,y+1.6f);lineTo(x+1.5f,y+1.6f);lineTo(x+1.5f,y+5f)
+    }
+    drawPath(path,ink,style=Stroke(1.35f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+}
+internal fun DrawScope.markerSearch(ink:Color,x:Float,y:Float) {
+    drawCircle(ink,3.9f,Offset(x-1f,y-1f),style=Stroke(1.35f))
+    markerLine(ink,x+1.8f,y+1.8f,x+5.3f,y+5.3f,1.45f)
+}
+internal fun DrawScope.markerLibrary(ink:Color,x:Float,y:Float) {
+    markerFrame(ink,x-5.5f,y-5f,3.8f,10f,1.1f)
+    markerFrame(ink,x-.1f,y-5f,3.8f,10f,1.1f)
+    markerLine(ink,x+4.7f,y-4.7f,x+6.7f,y+4.6f,1.4f)
 }
