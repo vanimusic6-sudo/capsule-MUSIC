@@ -430,7 +430,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.capsule_setting_network),
+                    painterResource(R.drawable.capsule_setting_route),
                     null,
                 )
             },
@@ -637,7 +637,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.capsule_setting_volume),
+                    painterResource(R.drawable.capsule_setting_mute),
                     null,
                 )
             },

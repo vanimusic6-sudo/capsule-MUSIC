@@ -89,7 +89,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
             },
     ) {
         val p = if (moving) phase.value.coerceIn(0f, 1f) else 0f
-        val u = minOf(size.width / 280f, size.height / if (kind == SettingPreviewKind.PLAYER) 128f else 92f)
+        val u = minOf(size.width / 280f, size.height / (if (kind == SettingPreviewKind.PLAYER) 128f else 92f))
         val logicalHeight = if (kind == SettingPreviewKind.PLAYER) 128f else 92f
         if (u <= 0f) return@Canvas
         withTransform({
@@ -126,8 +126,8 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
                     bar(muted.copy(alpha=.55f),116f,80f,164f,80f,2f)
                     if (moving) {
                         bar(accent,130f,46f,150f,46f,2.5f)
-                        bar(accent,145f,41f,150f,46f,2.5f)
-                        bar(accent,145f,51f,150f,46f,2.5f)
+                        bar(accent,135f,41f,130f,46f,2.5f)
+                        bar(accent,135f,51f,130f,46f,2.5f)
                     }
                 }
                 SettingPreviewKind.LYRICS -> {

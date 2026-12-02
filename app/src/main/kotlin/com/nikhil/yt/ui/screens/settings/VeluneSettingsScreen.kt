@@ -719,21 +719,15 @@ private fun SettingsItemScreenshotStyle(
         modifier = Modifier
             .fillMaxWidth()
             .settingsRowPress(onClick)
-            .padding(vertical = 16.dp, horizontal = 4.dp),
+            .padding(vertical = 24.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = icon,
-                contentDescription = null,
-                modifier = Modifier.size(25.dp),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        Icon(
+            painter = icon,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = title,
@@ -762,7 +756,7 @@ private fun SettingsItemAccountStyle(
         modifier = Modifier
             .fillMaxWidth()
             .settingsRowPress(onClick)
-            .padding(vertical = 16.dp, horizontal = 4.dp),
+            .padding(vertical = 24.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (model != null) {
@@ -770,14 +764,14 @@ private fun SettingsItemAccountStyle(
                 model = model,
                 contentDescription = title,
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(24.dp)
+                    .clip(CircleShape)
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(24.dp)
+                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {

@@ -78,4 +78,6 @@
     <item type="drawable" name="speed">@drawable/capsule_setting_speed</item>
     <item type="drawable" name="style">@drawable/capsule_setting_tag</item>
     <item type="drawable" name="image">@drawable/capsule_setting_image</item>
+    <item type="drawable" name="ic_pause_white">@drawable/pause</item>
+    <item type="drawable" name="ic_download">@drawable/capsule_soft_download</item>
 </resources>

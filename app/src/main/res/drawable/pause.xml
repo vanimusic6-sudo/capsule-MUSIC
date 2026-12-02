@@ -1,9 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960.0"
-    android:viewportHeight="960.0">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M520,760v-560h240v560L520,760ZM200,760v-560h240v560L200,760ZM600,680h80v-400h-80v400ZM280,680h80v-400h-80v400ZM280,280v400,-400ZM600,280v400,-400Z" />
+<!-- Capsule MUSIC original rounded UI glyph. GPL-3.0. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M7,4.9 H9.1 Q10.4,4.9 10.4,6.2 V17.8 Q10.4,19.1 9.1,19.1 H7 Q5.7,19.1 5.7,17.8 V6.2 Q5.7,4.9 7,4.9 Z M14.9,4.9 H17 Q18.3,4.9 18.3,6.2 V17.8 Q18.3,19.1 17,19.1 H14.9 Q13.6,19.1 13.6,17.8 V6.2 Q13.6,4.9 14.9,4.9 Z" android:fillColor="#FFFFFFFF" />
 </vector>
