@@ -182,7 +182,7 @@ internal fun PlayerWindow(
                         // hit targets. Disable its pointer tree at compact rest.
                         .graphicsLayer {
                             val p = state.visualProgress
-                            val opacity = playerTravelPresentationOpacity(p, state.frameVelocityFraction)
+                            val opacity = playerTravelPresentationOpacity(p, 0f)
                             alpha = opacity
                             when {
                                 opacity <= 0f -> {
@@ -237,7 +237,7 @@ internal fun PlayerWindow(
 internal val LocalPlayerNavigationHeight = staticCompositionLocalOf { 0.dp }
 
 /** A cached artwork enters with the page instead of starting a separate reveal. */
-internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
+internal val LocalPlayerSceneTransition = compositionLocalOf { false }
 
 /** Measure the incoming layout before UP, without granting visible/runtime ownership. */
 internal val LocalPlayerPreparingContent = compositionLocalOf { false }

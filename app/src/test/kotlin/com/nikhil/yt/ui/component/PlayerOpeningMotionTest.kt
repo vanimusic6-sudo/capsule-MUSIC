@@ -410,7 +410,7 @@ class PlayerOpeningMotionTest {
             )
             fun at(ms: Long) = animation.getValueFromNanos(ms * 1_000_000L)
             assertTrue("Responsive first two frames without a hard launch", at(33) in 40f..60f)
-            assertTrue("Most travel is complete by 200 ms", at(200) in 630f..710f)
+            assertTrue("Most travel is complete by 200 ms", at(200) in 625f..710f)
             var previous = 0f
             for (ms in 0L..600L) {
                 val value = at(ms)

@@ -1189,6 +1189,7 @@ fun CapsulePlayerContent(
                                             textColor = textColor,
                                             onToggleLike = onToggleLike,
                                             enabled = !lightEditorEnabled,
+                                            mediaId = mediaMetadata.id,
                                         )
                                     }
                                 }
@@ -1491,7 +1492,7 @@ fun CapsulePlayerContent(
                         }
                     }
 
-                    CapsuleLightFavorite(liked, textColor, onToggleLike)
+                    CapsuleLightFavorite(liked, textColor, onToggleLike, mediaId = mediaMetadata.id)
                 }
 
                 Spacer(

@@ -15,7 +15,6 @@ import com.nikhil.yt.playback.visibleState
 import com.nikhil.yt.ui.component.CapsuleFavoriteIcon
 import com.nikhil.yt.ui.component.CapsuleMenuMediaHeader
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.nikhil.yt.ui.component.StandardChrome
 import com.nikhil.yt.ui.component.ArtistSelectionItem
 import com.nikhil.yt.ui.component.VeluneLoader
 import android.annotation.SuppressLint
@@ -225,7 +224,8 @@ fun YouTubeSongMenu(
                     liked = librarySong?.song?.liked == true,
                     interactionSource = favoriteInteraction,
                     userActionToken = likeAction,
-                    tint = if (librarySong?.song?.liked == true) StandardChrome.favorite else LocalContentColor.current,
+                    tint = LocalContentColor.current,
+                        stateKey = song.id,
                 )  
             }  
         },  

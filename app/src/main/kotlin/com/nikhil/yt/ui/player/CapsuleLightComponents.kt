@@ -338,6 +338,7 @@ internal fun CapsuleLightFavorite(
     textColor: Color,
     onToggleLike: () -> Unit,
     enabled: Boolean = true,
+    mediaId: String? = null,
 ) {
     val favoriteInteraction = remember { MutableInteractionSource() }
     var userActionToken by remember { mutableIntStateOf(0) }
@@ -361,7 +362,8 @@ internal fun CapsuleLightFavorite(
         CapsuleFavoriteIcon(
             liked = liked,
             interactionSource = favoriteInteraction,
-            tint = if (liked) CapsuleFavoriteColors.selected(textColor) else textColor.copy(alpha = 0.72f),
+            tint = CapsuleFavoriteColors.selected(textColor),
+            stateKey = mediaId,
             modifier = Modifier.size(32.dp),
             userActionToken = userActionToken,
         )

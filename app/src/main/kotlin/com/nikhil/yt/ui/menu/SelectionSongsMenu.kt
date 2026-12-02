@@ -9,7 +9,7 @@ package com.nikhil.yt.ui.menu
 import com.nikhil.yt.ui.utils.rememberCapsuleFlingBehavior
 
 import androidx.compose.material3.LocalContentColor
-import com.nikhil.yt.ui.component.StandardChrome
+import com.nikhil.yt.ui.component.CapsuleFavoriteIcon
 import com.nikhil.yt.ui.component.VeluneLoader
 import android.annotation.SuppressLint
 import android.widget.Toast
@@ -96,7 +96,7 @@ fun SelectionSongMenu(
         )
     }
 
-    val allLiked by remember(songSelection) {
+    var allLiked by remember(songSelection) {
         mutableStateOf(
             songSelection.isNotEmpty() && songSelection.all {
                 it.song.liked
@@ -104,6 +104,8 @@ fun SelectionSongMenu(
         )
     }
 
+    var bulkLikeAction by remember { mutableIntStateOf(0) }
+    var bulkLikeBusy by remember { mutableStateOf(false) }
     val downloadState = rememberCollectionDownloadState(songSelection.map { it.id })
     val downloadIndex by downloadUtil.downloads.collectAsState()
 
@@ -312,23 +314,35 @@ fun SelectionSongMenu(
                     )
                 },
                 leadingContent = {
-                    Icon(
-                        painter = painterResource(
-                            if (allLiked) R.drawable.favorite else R.drawable.favorite_border
-                        ),
-                        tint = if (allLiked) StandardChrome.favorite else LocalContentColor.current,
-                        contentDescription = null,
+                    CapsuleFavoriteIcon(
+                        liked = allLiked,
+                        tint = LocalContentColor.current,
+                        stateKey = songSelection.map { it.id },
+                        userActionToken = bulkLikeAction,
                     )
                 },
-                modifier = Modifier.clickable {
-                    val allLiked = songSelection.all { it.song.liked }
-                    database.query {
-                        songSelection.forEach { song ->
-                            if ((!allLiked && !song.song.liked) || allLiked) {
-                                val s = song.song.toggleLike()
-                                update(s)
-                                syncUtils.likeSong(s)
+                modifier = Modifier.clickable(enabled = !bulkLikeBusy && songSelection.isNotEmpty()) {
+                    bulkLikeAction++
+                    bulkLikeBusy = true
+                    coroutineScope.launch {
+                        try {
+                            val likedNow = database.withTransaction {
+                                val current = songSelection.mapNotNull { getSongByIdBlocking(it.id) }
+                                val target = !current.all { it.song.liked }
+                                current.filter { it.song.liked != target }.forEach { song ->
+                                    val updated = song.song.toggleLike()
+                                    update(updated)
+                                    syncUtils.likeSong(updated)
+                                }
+                                current.size == songSelection.size && target
                             }
+                            allLiked = likedNow
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            timber.log.Timber.w(failure, "Bulk like update failed")
+                        } finally {
+                            bulkLikeBusy = false
                         }
                     }
                 }
@@ -381,7 +395,7 @@ fun SelectionMediaMetadataMenu(
     val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current ?: return
 
-    val allLiked by remember(songSelection) {
+    var allLiked by remember(songSelection) {
         mutableStateOf(songSelection.isNotEmpty() && songSelection.all { it.liked })
     }
 
@@ -413,6 +427,8 @@ fun SelectionMediaMetadataMenu(
         },
     )
 
+    var bulkLikeAction by remember { mutableIntStateOf(0) }
+    var bulkLikeBusy by remember { mutableStateOf(false) }
     val downloadState = rememberCollectionDownloadState(songSelection.map { it.id })
     val downloadIndex by downloadUtil.downloads.collectAsState()
 
@@ -533,24 +549,38 @@ fun SelectionMediaMetadataMenu(
                     )
                 },
                 leadingContent = {
-                    Icon(
-                        painter = painterResource(
-                            if (allLiked) R.drawable.favorite else R.drawable.favorite_border
-                        ),
-                        tint = if (allLiked) StandardChrome.favorite else LocalContentColor.current,
-                        contentDescription = null,
+                    CapsuleFavoriteIcon(
+                        liked = allLiked,
+                        tint = LocalContentColor.current,
+                        stateKey = songSelection.map { it.id },
+                        userActionToken = bulkLikeAction,
                     )
                 },
-                modifier = Modifier.clickable {
-                    database.query {
-                        if (allLiked) {
-                            songSelection.forEach { song ->
-                                update(song.toSongEntity().toggleLike())
+                modifier = Modifier.clickable(enabled = !bulkLikeBusy && songSelection.isNotEmpty()) {
+                    bulkLikeAction++
+                    bulkLikeBusy = true
+                    coroutineScope.launch {
+                        try {
+                            val likedNow = database.withTransaction {
+                                val current = songSelection.map { metadata ->
+                                    getSongByIdBlocking(metadata.id)?.song ?: run {
+                                        insert(metadata)
+                                        getSongByIdBlocking(metadata.id)?.song
+                                    }
+                                }
+                                val target = !current.all { it?.liked == true }
+                                current.filterNotNull().filter { it.liked != target }.forEach {
+                                    update(it.toggleLike())
+                                }
+                                current.all { it != null } && target
                             }
-                        } else {
-                            songSelection.filter { !it.liked }.forEach { song ->
-                                update(song.toSongEntity().toggleLike())
-                            }
+                            allLiked = likedNow
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            timber.log.Timber.w(failure, "Bulk like update failed")
+                        } finally {
+                            bulkLikeBusy = false
                         }
                     }
                 }

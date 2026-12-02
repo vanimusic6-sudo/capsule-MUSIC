@@ -56,8 +56,8 @@ internal data class CapsuleVideoBlendSpec(
 
 internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoBlendSpec =
     when (style) {
-        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.55f, fadeSpan = 0.34f)
-        CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.32f, fadeSpan = 0.68f)
+        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.50f, fadeSpan = 0.40f)
+        CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.30f, fadeSpan = 0.70f)
     }
 
 /**
@@ -67,8 +67,10 @@ internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoB
  */
 internal fun capsulePhotoOpacity(progress: Float, style: CapsuleVideoBlendStyle): Float {
     val blend = capsuleVideoBlendSpec(style)
-    // Restore main's opaque-cover-first handoff; use a slightly wider Light blend.
-    return if (progress.isFinite()) 1f - smoothVideoStep((progress - blend.fadeStart) / blend.fadeSpan) else 1f
+    // Keep main's solid cover on reverse, but ease into the first visible
+    // VIDEO pixels earlier. The cubic component removes the long optical dead zone.
+    val p = if (progress.isFinite()) ((progress - blend.fadeStart) / blend.fadeSpan).coerceIn(0f, 1f) else 0f
+    return (1f - (0.55f * smoothVideoStep(p) + 0.45f * p * p * (3f - 2f * p))).coerceIn(0f, 1f)
 }
 
 /**
@@ -222,7 +224,6 @@ internal fun CapsuleVideoArtworkTransition(
         // Fixed per layout; avoid repeated density conversion and Stroke allocation in draw.
         val contourPullPx = with(density) { (if (immersive) 6.dp else 4.dp).toPx() }
         val contourOutlineStroke = Stroke(with(density) { 1.dp.toPx() })
-        val contentLagPx = with(density) { (if (immersive) 1.dp else 2.dp).toPx() }
 
         // Immersion is a FULL-BLEED artwork dissolved into a stationary page
         // gradient, not a card. The previous implementation clipped/scaled its
@@ -355,12 +356,6 @@ internal fun CapsuleVideoArtworkTransition(
                             else capsuleVideoMorphFitScale(
                                 contourWidth, contourHeight, videoWidth, videoHeight,
                             )
-                            // Main's velocity-correlated content lag, bounded by the actual
-                            // remaining space inside the contour. No crop or aspect change.
-                            val lag = capsuleVideoContentLag(p, lead.value, immersive)
-                            val safeLag = capsuleVideoSafeContentOffset(
-                                contourHeight, videoHeight, scale, lag * contentLagPx,
-                            )
                             scaleX = scale
                             scaleY = scale
                             // Native output, retained bitmap and matte share
@@ -377,7 +372,7 @@ internal fun CapsuleVideoArtworkTransition(
                                 1f - capsulePhotoOpacity(p, blendStyle)
                             else
                                 capsuleVideoRenderAlpha(capsulePhotoOpacity(p, blendStyle), blendStyle)
-                            translationY = safeLag
+                            translationY = 0f
                         }
                         .background(Color.Black),
                     contentAlignment = Alignment.Center,
@@ -449,17 +444,6 @@ internal fun capsuleVideoMorphFitScale(
         contourWidth <= 0f || contourHeight <= 0f || videoWidth <= 0 || videoHeight <= 0
     ) return 0f
     return minOf(contourWidth / videoWidth, contourHeight / videoHeight, 1f)
-}
-
-/** Bound main's content inertia to the free vertical space, so the native frame
- * and its retained still cannot extend outside the animated contour. */
-internal fun capsuleVideoSafeContentOffset(
-    contourHeight: Float, videoHeight: Int, scale: Float, requested: Float,
-): Float {
-    if (!contourHeight.isFinite() || !scale.isFinite() || !requested.isFinite() ||
-        contourHeight <= 0f || videoHeight <= 0 || scale !in 0f..1f) return 0f
-    val slack = ((contourHeight - videoHeight * scale) * 0.5f).coerceAtLeast(0f)
-    return requested.coerceIn(-slack, slack)
 }
 
 /** Give the fixed VIDEO child and the shared contour an identical pixel centre. */

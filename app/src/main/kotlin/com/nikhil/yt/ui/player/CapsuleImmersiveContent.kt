@@ -1269,12 +1269,8 @@ internal fun CapsuleImmersiveContent(
                                             CapsuleFavoriteIcon(
                                                 liked = liked,
                                                 interactionSource = favoriteInteraction,
-                                                tint =
-                                                    if (liked) {
-                                                        CapsuleFavoriteColors.selected(immersiveInk)
-                                                    } else {
-                                                        metadataInk
-                                                    },
+                                                tint = CapsuleFavoriteColors.selected(metadataInk),
+                                                stateKey = mediaMetadata.id,
                                                 modifier = Modifier.size(32.dp),
                                                 userActionToken = favoriteActionToken,
                                             )

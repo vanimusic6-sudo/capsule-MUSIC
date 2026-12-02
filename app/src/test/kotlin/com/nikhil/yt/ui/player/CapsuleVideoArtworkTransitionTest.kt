@@ -60,13 +60,6 @@ class CapsuleVideoArtworkTransitionTest {
         assertEquals(1f, capsuleCoverDissolveZoom(Float.NaN), 0f)
     }
 
-    @Test fun videoContentInertiaCannotCropOrMoveTheSettledFrame() {
-        assertEquals(0f, capsuleVideoSafeContentOffset(203f, 203, 1f, 3f), 0f)
-        assertEquals(2f, capsuleVideoSafeContentOffset(207f, 203, 1f, 5f), 0f)
-        assertEquals(-2f, capsuleVideoSafeContentOffset(207f, 203, 1f, -5f), 0f)
-        assertEquals(0f, capsuleVideoSafeContentOffset(Float.NaN, 203, 1f, 3f), 0f)
-    }
-
     @Test fun videoMaskAndIntegerChildShareCentreAtOddPixelSizes() {
         for (cover in listOf(319, 320, 321, 481)) {
             for (video in listOf(135, 203, 270, 360, 479)) {

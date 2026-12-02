@@ -51,7 +51,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.key
 import com.nikhil.yt.ui.component.CapsuleFavoriteIcon
-import com.nikhil.yt.ui.component.StandardChrome
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -312,7 +311,8 @@ fun PlayerMenu(
                 ) {
                     CapsuleFavoriteIcon(
                         liked = liked,
-                        tint = if (liked) StandardChrome.favorite else LocalContentColor.current,
+                        tint = LocalContentColor.current,
+                        stateKey = mediaMetadata.id,
                         interactionSource = interaction,
                         userActionToken = likeAction,
                     )

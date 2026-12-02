@@ -126,6 +126,30 @@ class CapsuleFavoriteAnimationTest {
         assertTrue("favorite must finish filled", settledRed > 100)
     }
 
+    @Test fun mountedStateChangesAnimateWithoutPressAndTrackReplacementSnaps() {
+        var liked by mutableStateOf(false)
+        var mediaId by mutableStateOf("first")
+        compose.setContent {
+            Box(Modifier.background(Color.Black)) {
+                CapsuleFavoriteIcon(liked = liked, tint = Color.White, stateKey = mediaId,
+                    modifier = Modifier.size(48.dp).testTag("heart"))
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { liked = true }
+        compose.mainClock.advanceTimeBy(64)
+        val intermediate = capture()
+        compose.mainClock.advanceTimeBy(300)
+        val final = capture()
+        assertTrue(AndroidColor.red(intermediate.getPixel(intermediate.width / 2, intermediate.height / 2)) <
+            AndroidColor.red(final.getPixel(final.width / 2, final.height / 2)))
+        compose.runOnIdle { mediaId = "next"; liked = false }
+        compose.mainClock.advanceTimeByFrame()
+        val fresh = capture()
+        assertEquals(0, AndroidColor.red(fresh.getPixel(fresh.width / 2, fresh.height / 2)))
+        compose.mainClock.autoAdvance = true
+    }
+
     private fun inkWidth(image: Bitmap): Int {
         val columns = (0 until image.width).filter { x ->
             (0 until image.height).any { y -> AndroidColor.red(image.getPixel(x, y)) > 200 }

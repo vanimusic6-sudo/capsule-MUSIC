@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -27,13 +25,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nikhil.yt.R
-import kotlinx.coroutines.delay
 
 /**
  * Capsule heart with interaction-driven motion.
  *
- * Database/track restoration is snapped directly to the final state. The fill animation is only
- * armed by a real press, so opening a song that is already liked never replays the like animation.
+ * Initial composition and media changes use the final state. Changes on a mounted
+ * song use the same reversible fill everywhere, and explicit clicks add immediate feedback.
  */
 @Composable
 internal fun CapsuleFavoriteIcon(
@@ -42,6 +39,7 @@ internal fun CapsuleFavoriteIcon(
     modifier: Modifier = Modifier,
     interactionSource: InteractionSource? = null,
     userActionToken: Int = 0,
+    stateKey: Any? = null,
 ) {
     val pressed = interactionSource?.collectIsPressedAsState()?.value == true
     val press by animateFloatAsState(
@@ -50,46 +48,22 @@ internal fun CapsuleFavoriteIcon(
         label = "favoritePress",
     )
 
-    val fill = remember { Animatable(if (liked) 1f else 0f) }
-    var userInteractionPending by remember { mutableStateOf(false) }
-    // An explicit click and a pointer press have independent lifetimes.
-    // Releasing a pointer must not disarm a slower database update.
-    var consumedActionToken by remember { mutableStateOf(userActionToken) }
-
-    LaunchedEffect(pressed) {
-        if (pressed) {
-            userInteractionPending = true
-        } else if (userInteractionPending) {
-            // Room/network state can land a little after ACTION_UP. Keep a short interaction window
-            // so a genuine tap still gets its animation, then disarm to prevent unrelated updates
-            // (track restore/sync) from animating later.
-            delay(900)
-            userInteractionPending = false
+    // An already liked song mounts at its final state. Every subsequent real
+    // change on this same song animates, regardless of how Room delivers it.
+    // A new media identity must never inherit the previous song's fill.
+    val fill = remember(stateKey) { Animatable(if (liked) 1f else 0f) }
+    val pulse = remember(stateKey) { Animatable(0f) }
+    val initialToken = remember(stateKey) { userActionToken }
+    LaunchedEffect(stateKey, userActionToken) {
+        if (userActionToken != initialToken) {
+            pulse.animateTo(1f, tween(65, easing = CubicBezierEasing(0.2f, 0f, 0.3f, 1f)))
+            pulse.animateTo(0f, tween(125, easing = CubicBezierEasing(0.2f, 0f, 0.3f, 1f)))
         }
     }
-
-    /*
-     * Reorder/edit containers are allowed to observe the pointer stream around this button. In
-     * that case Compose may not deliver a PressInteraction reliably enough for the heart to infer
-     * that the coming database change belongs to this tap. The owner can therefore arm the same
-     * animation explicitly with a monotonically increasing token.
-     */
-    LaunchedEffect(userActionToken) {
-        if (userActionToken == 0) return@LaunchedEffect
-        delay(2_500)
-        consumedActionToken = userActionToken
-    }
-
-    LaunchedEffect(liked) {
+    LaunchedEffect(stateKey, liked) {
         val target = if (liked) 1f else 0f
-        if (fill.value == target) return@LaunchedEffect
-
-        if (userInteractionPending || userActionToken != consumedActionToken) {
-            userInteractionPending = false
-            consumedActionToken = userActionToken
+        if (fill.value != target) {
             fill.animateTo(target, tween(185, easing = CubicBezierEasing(0.22f, 0.08f, 0.32f, 1f)))
-        } else {
-            fill.snapTo(target)
         }
     }
 
@@ -102,7 +76,7 @@ internal fun CapsuleFavoriteIcon(
         val progress = fill.value.coerceIn(0f, 1f).let {
             when { it <= 0.003f -> 0f; it >= 0.997f -> 1f; else -> it }
         }
-        val pressIntensity = press.coerceIn(0f, 1f)
+        val pressIntensity = maxOf(press, 0.72f * pulse.value).coerceIn(0f, 1f)
         // Crisp, optically stable rounded-heart contour at both rest endpoints.
         val morph = (
             pressIntensity +

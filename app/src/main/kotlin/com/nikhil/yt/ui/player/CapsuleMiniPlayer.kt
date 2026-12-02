@@ -736,6 +736,7 @@ fun CapsuleMiniPlayer(
                 )
 
                 CapsuleFavoriteButton(
+                    mediaId = currentSong?.song?.id,
                     liked =
                         currentSong
                             ?.song
@@ -1233,6 +1234,7 @@ internal fun CapsuleMiniSongMetadata(
 
 @Composable
 private fun CapsuleFavoriteButton(
+    mediaId: String?,
     liked: Boolean,
     onClick: () -> Unit,
     standardStyle: Boolean = false,
@@ -1297,12 +1299,8 @@ private fun CapsuleFavoriteButton(
         CapsuleFavoriteIcon(
             liked = liked,
             interactionSource = favoriteInteraction,
-            tint =
-                if (liked) {
-                    favoriteTint
-                } else {
-                    LocalContentColor.current.copy(alpha = 0.65f)
-                },
+            tint = favoriteTint,
+            stateKey = mediaId,
             modifier =
                 Modifier.size(if (standardStyle) 28.dp else 24.dp),
             userActionToken = userActionToken,

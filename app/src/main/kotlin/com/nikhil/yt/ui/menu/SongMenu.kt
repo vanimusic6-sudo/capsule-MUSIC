@@ -13,7 +13,6 @@ import com.nikhil.yt.playback.visibleState
 
 import com.nikhil.yt.ui.component.CapsuleFavoriteIcon
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.nikhil.yt.ui.component.StandardChrome
 import com.nikhil.yt.ui.component.ArtistSelectionItem
 import com.nikhil.yt.ui.component.VeluneLoader
 import android.content.Intent
@@ -361,7 +360,8 @@ fun SongMenu(
                         liked = song.song.liked,
                         interactionSource = favoriteInteraction,
                         userActionToken = likeAction,
-                        tint = if (song.song.liked) StandardChrome.favorite else LocalContentColor.current,
+                        tint = LocalContentColor.current,
+                        stateKey = song.id,
                     )
                 }
             },
