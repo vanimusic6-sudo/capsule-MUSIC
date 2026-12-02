@@ -56,7 +56,7 @@ internal fun CapsuleAboutBrandCard() {
     val ink = scheme.onSurface
     val material = scheme.surfaceContainerHigh
     BoxWithConstraints(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(26.dp)).background(material)) {
-        val markSize=maxWidth*1.12f
+        val markSize=maxWidth*1.48f
         Canvas(Modifier.matchParentSize()) {
             val t = reveal.value.coerceIn(0f, 1f)
             drawRect(Brush.linearGradient(listOf(scheme.surfaceContainerHighest, material, scheme.surfaceContainerLow),
@@ -69,7 +69,7 @@ internal fun CapsuleAboutBrandCard() {
                 center=origin,radius=haloRadius),radius=haloRadius,center=origin)
             rotate(-40f,origin) {
                 for(i in 0..2) {
-                    val w=size.width*(.72f+.12f*i)
+                    val w=size.width*(.82f+.12f*i)
                     val h=w*.44f
                     drawOval(ink.copy(alpha=(.07f-i*.017f)*t),
                         topLeft=Offset(origin.x-w*.5f,origin.y-h*.5f),
@@ -79,7 +79,7 @@ internal fun CapsuleAboutBrandCard() {
         }
         Image(
                 painter = painterResource(R.drawable.ic_capsule_monochrome),
-                colorFilter = ColorFilter.tint(ink.copy(alpha = .22f)),
+                colorFilter = ColorFilter.tint(ink.copy(alpha = .36f)),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.align(Alignment.Center).requiredSize(markSize).graphicsLayer {
                     val p = reveal.value

@@ -1,7 +1,6 @@
 /* Capsule MUSIC — local UI-only previews. GPL-3.0. */
 package com.nikhil.yt.ui.screens.settings
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,10 +10,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +54,7 @@ import com.nikhil.yt.ui.player.PlayerBackground
 import com.nikhil.yt.ui.player.STATIC_BACKGROUND_TIME_MS
 import com.nikhil.yt.ui.component.LocalCapsuleBackgroundMotionEnabled
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -67,13 +66,13 @@ private val demoLyrics = listOf("The night is falling", "We follow the light", "
  * Only actual interactive settings install gesture handlers. Real player materials
  * render sample data in the same composables used during playback. */
 internal fun settingPreviewHeight(kind: SettingPreviewKind): Dp = when(kind) {
-    SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> 172.dp
-    SettingPreviewKind.MINI_BACKGROUND -> 100.dp
+    SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> 192.dp
+    SettingPreviewKind.MINI_BACKGROUND -> 92.dp
     SettingPreviewKind.SWIPE -> 112.dp
     SettingPreviewKind.VIDEO_AMBIENT, SettingPreviewKind.NAVIGATION -> 118.dp
     SettingPreviewKind.CROP -> 110.dp
     SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
-    SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 82.dp
+    SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 96.dp
     else -> 118.dp
 }
 
@@ -113,10 +112,7 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
         contentAlignment = Alignment.Center,
     ) {
         when(kind) {
-            SettingPreviewKind.PLAYER -> {
-                val immersive by animateFloatAsState(if(value=="IMMERSIVE") 1f else 0f,tween(if(motionEnabled) 320 else 0),label="layout-marker")
-                LayoutMarker(immersive, background=PlayerBackgroundStyle.entries.firstOrNull { it.name==lightBackground } ?: PlayerBackgroundStyle.DEFAULT, clock=sharedClock, stacked=stacked)
-            }
+            SettingPreviewKind.PLAYER -> LayoutMarker(if(value=="IMMERSIVE") 1f else 0f, clock=sharedClock, stacked=stacked)
             SettingPreviewKind.BACKGROUND ->
                 LayoutMarker(0f,
                     background=PlayerBackgroundStyle.entries.firstOrNull { it.name==value } ?: PlayerBackgroundStyle.DEFAULT,
@@ -139,35 +135,13 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
 /** Quiet neutral sample surfaces: light and depth, no illustrative content. */
 @Composable
 private fun DemoCover(index: Int, modifier: Modifier, radius: Dp = 9.dp) {
-    val scheme = MaterialTheme.colorScheme
-    val base = scheme.surfaceContainerHigh
-    val light = scheme.onSurface.copy(alpha = if(Math.floorMod(index,2)==0) .17f else .11f)
-    Box(modifier.clip(RoundedCornerShape(radius)).background(Brush.linearGradient(
-        listOf(lerp(base,scheme.onSurface,.09f),base,lerp(base,scheme.onSurface,.025f))
-    )).drawWithCache {
-        val edge = Brush.linearGradient(listOf(light, Color.Transparent),
-            start=Offset.Zero,end=Offset(size.width*.85f,size.height*.8f))
-        onDrawBehind { drawRect(edge) }
-    })
+    val scheme=MaterialTheme.colorScheme
+    Box(modifier.clip(RoundedCornerShape(radius)).background(scheme.surfaceContainerHighest)) {
+        StickerCanvas(Modifier.fillMaxSize(),70f,70f) { ink,_,_ ->
+            markerHatch(ink,0f,0f,70f,70f,4f,if(Math.floorMod(index,2)==0).72f else .46f)
+        }
+    }
 }
-
-@Composable
-private fun SketchBar(width: Dp, height: Dp, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(width,height).background(color,CircleShape))
-}
-
-/** The lower edge belongs to the card rather than looking like another boxed widget. */
-private fun Modifier.mergeIntoCard(color: Color): Modifier = drawWithCache {
-    val fade = Brush.verticalGradient(0f to Color.Transparent, .78f to Color.Transparent,
-        1f to color,startY=0f,endY=size.height.coerceAtLeast(1f))
-    onDrawWithContent { drawContent(); drawRect(fade) }
-}
-
-@Composable
-private fun DemoGlyph(id:Int, tint:Color, size:Dp=17.dp, modifier:Modifier=Modifier) {
-    Icon(painterResource(id),contentDescription=null,tint=tint,modifier=modifier.size(size))
-}
-
 @Composable
 private fun DemoProgress(progress:Float, ink:Color, modifier:Modifier=Modifier) {
     Box(modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(ink.copy(alpha=.19f))) {
@@ -175,139 +149,102 @@ private fun DemoProgress(progress:Float, ink:Color, modifier:Modifier=Modifier) 
     }
 }
 
-/** Show a substantial fragment of the layout; fade the lower part into the parent card. */
+/** Faithful to the paper sketch: a single full-height player sticker, no nested phone. */
 @Composable
 private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT, clock: State<Long>, stacked:Boolean=false) {
     val scheme=MaterialTheme.colorScheme
-    val surface=if(stacked) scheme.surfaceContainer else scheme.surfaceContainerLow
-    val ink=if(immersive>.5f || background!=PlayerBackgroundStyle.DEFAULT) Color.White else scheme.onSurface
-    val line=ink.copy(alpha=.20f)
-    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
-        val w=minOf(maxWidth*.79f,170.dp)
-        val lightCover=minOf(w*.70f,79.dp)
-        val cover=lightCover*(1f-immersive)+w*immersive
-        val coverHeight=lightCover*(1f-immersive)+88.dp*immersive
-        // A second, understated plane gives the composition a foreground and background.
-        if(!stacked) Box(Modifier.align(Alignment.BottomCenter).offset(x=(-18).dp,y=16.dp)
-            .width(w).height(146.dp).graphicsLayer{rotationZ=-9f}
-            .background(scheme.surfaceContainerHigh.copy(alpha=.64f),RoundedCornerShape(16.dp))
-            .border(1.dp,scheme.onSurface.copy(alpha=.11f),RoundedCornerShape(16.dp)))
-        Box(Modifier.width(w).height(166.dp).offset(x=if(stacked)0.dp else 8.dp,y=2.dp)
-            .clip(RoundedCornerShape(topStart=16.dp,topEnd=16.dp))
-            .background(scheme.surfaceContainerHighest).mergeIntoCard(surface)) {
-            if(immersive>.5f) {
-                // Immersion is an artwork-to-floor continuation; never render Light material here.
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(Color(0xFF777A80),Color(0xFF4E5157),Color(0xFF282A2E)))))
-            } else PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
-            Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(8.dp*(1f-immersive)))
-                if(immersive<.99f) Row(Modifier.fillMaxWidth().padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically) {
-                    DemoGlyph(R.drawable.expand_more,ink.copy(alpha=.55f),10.dp)
-                    Spacer(Modifier.weight(1f))
-                    SketchBar(22.dp,2.dp,line)
-                    Spacer(Modifier.weight(1f))
-                    DemoGlyph(R.drawable.capsule_setting_lyrics,ink.copy(alpha=.55f),10.dp)
-                }
-                Spacer(Modifier.height(3.dp*(1f-immersive)))
-                if(immersive>.5f) Box(Modifier.width(cover).height(coverHeight).background(Brush.verticalGradient(listOf(Color(0xFF898C91),Color(0xFF6D7076),Color(0xFF4F5258)))))
-                else DemoCover(0,Modifier.width(cover).height(coverHeight),radius=9.dp*(1f-immersive))
-                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),
-                    verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        SketchBar(54.dp,5.dp,ink.copy(alpha=.76f))
-                        Spacer(Modifier.weight(1f))
-                        DemoGlyph(R.drawable.favorite_border,ink.copy(alpha=.65f),12.dp)
-                    }
-                    SketchBar(36.dp,3.dp,line)
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(line,CircleShape)) {
-                        Box(Modifier.fillMaxWidth(.39f).fillMaxHeight().background(ink.copy(alpha=.64f),CircleShape))
-                    }
-                    Row(Modifier.fillMaxWidth().height(24.dp).background(ink.copy(alpha=.07f),RoundedCornerShape(7.dp)),horizontalArrangement=Arrangement.SpaceEvenly,
-                        verticalAlignment=Alignment.CenterVertically) {
-                        DemoGlyph(R.drawable.ic_skip_previous,ink.copy(alpha=.52f),11.dp)
-                        Box(Modifier.size(20.dp).background(ink.copy(alpha=.78f),CircleShape),contentAlignment=Alignment.Center) {
-                            DemoGlyph(R.drawable.pause,scheme.surfaceContainerHighest,11.dp)
-                        }
-                        DemoGlyph(R.drawable.ic_skip_next,ink.copy(alpha=.52f),11.dp)
-                    }
+    val immersion=immersive>.5f
+    val shape=RoundedCornerShape(9.dp)
+    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+        val w=minOf(maxWidth, maxHeight*.59f)
+        val h=w/0.59f
+        Box(Modifier.width(w).height(h).clip(shape).background(scheme.surfaceContainerHighest)) {
+            // Background effects are shown only for the Light-specific setting.
+            if(!immersion && background!=PlayerBackgroundStyle.DEFAULT)
+                PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
+            StickerCanvas(Modifier.fillMaxSize(),112f,190f) { normalInk,paper,accent ->
+                val ink=if(!immersion && background!=PlayerBackgroundStyle.DEFAULT) Color.White.copy(alpha=.88f) else normalInk
+                markerFrame(ink,1f,1f,110f,188f,8f)
+                if(immersion) {
+                    // The sketch's full-bleed marked artwork, fading just at the lower edge.
+                    markerHatch(ink,2f,2f,108f,86f,6f,1f)
+                    markerLine(ink.copy(alpha=.62f),2f,88f,110f,89f)
+                    markerLine(ink,9f,97f,65f,98f,1.4f)
+                    markerLine(ink.copy(alpha=.57f),9f,103f,47f,104f,1.2f)
+                    markerHeart(ink,87f,96f,14f)
+                    markerFrame(ink.copy(alpha=.70f),9f,119f,94f,7f,1f)
+                    markerHatch(ink,10f,120f,72f,5f,0f,.90f)
+                    markerPlay(ink,51f,138f,20f)
+                    markerDash(ink.copy(alpha=.35f),11f,173f,39f,173f)
+                } else {
+                    // Light: square inset art, metadata, progress, mode pill, real five-part transport.
+                    markerLine(ink.copy(alpha=.55f),9f,9f,13f,13f)
+                    markerLine(ink.copy(alpha=.55f),13f,13f,17f,9f)
+                    markerDash(ink.copy(alpha=.50f),46f,11f,65f,11f)
+                    markerFrame(ink.copy(alpha=.80f),19f,22f,74f,74f,7f)
+                    markerHatch(ink,20f,23f,72f,72f,6f,.82f)
+                    markerLine(ink,10f,105f,64f,106f,1.45f)
+                    markerLine(ink.copy(alpha=.55f),10f,112f,43f,112f)
+                    markerHeart(ink,87f,102f,13f)
+                    markerLine(ink.copy(alpha=.35f),10f,123f,102f,123f,2f)
+                    markerLine(ink,10f,123f,62f,123f,2.3f)
+                    markerFrame(ink.copy(alpha=.60f),35f,132f,42f,13f,6f)
+                    markerLine(ink.copy(alpha=.65f),56f,134f,56f,143f)
+                    markerFrame(ink.copy(alpha=.60f),9f,150f,94f,27f,6f)
+                    markerPlay(ink,50f,155f,16f)
+                    markerLine(ink,32f,158f,26f,163f);markerLine(ink,26f,163f,32f,168f)
+                    markerLine(ink,79f,158f,85f,163f);markerLine(ink,85f,163f,79f,168f)
+                    markerDash(ink.copy(alpha=.60f),15f,164f,21f,164f)
+                    markerDash(ink.copy(alpha=.60f),91f,164f,97f,164f)
+                    markerLine(ink.copy(alpha=.40f),45f,183f,68f,183f)
                 }
             }
         }
     }
 }
 
-/** Sample the real mini material with the actual mini geometry, not a row of unrelated controls. */
+/** The real mini layout: circular art/play/progress, title, artist, heart. */
 @Composable
 private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
     val scheme=MaterialTheme.colorScheme
     val style=MiniPlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: MiniPlayerBackgroundStyle.THEME
-    val shape=RoundedCornerShape(22.dp)
-    val ink=if(style==MiniPlayerBackgroundStyle.THEME) scheme.onSurface else Color.White
+    val shape=RoundedCornerShape(16.dp)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        val w=minOf(maxWidth*.90f,290.dp)
-        if(!stacked) Box(Modifier.width(w).height(62.dp).offset(x=(-6).dp,y=7.dp)
-            .graphicsLayer{rotationZ=-6f}.background(scheme.surfaceContainerHighest,shape))
+        val w=minOf(maxWidth*.96f,240.dp)
         MiniPlayerSurface(style=style,pureBlack=false,colors=previewPalette,animated=false,sharedAnimationTime=clock,
-            glassShape=shape,modifier=Modifier.width(w).height(64.dp).clip(shape)
-                .border(1.dp,ink.copy(alpha=.11f),shape)) {
-            Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(45.dp).border(1.5.dp,ink.copy(alpha=.25f),CircleShape).padding(4.dp),contentAlignment=Alignment.Center) {
-                    DemoCover(0,Modifier.fillMaxSize(),30.dp)
-                    DemoGlyph(R.drawable.pause,ink.copy(alpha=.85f),15.dp)
-                }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    SketchBar(46.dp,5.dp,ink.copy(alpha=.80f))
-                    SketchBar(30.dp,3.dp,ink.copy(alpha=.32f))
-                }
-                Box(Modifier.size(30.dp).border(1.dp,ink.copy(alpha=.23f),CircleShape),contentAlignment=Alignment.Center) {
-                    DemoGlyph(R.drawable.favorite_border,ink.copy(alpha=.72f),16.dp)
-                }
+            glassShape=shape,modifier=Modifier.width(w).height(w*.27f).clip(shape)) {
+            StickerCanvas(Modifier.fillMaxSize(),220f,60f) { defaultInk,_,_ ->
+                val ink=if(style==MiniPlayerBackgroundStyle.THEME) defaultInk else Color.White.copy(alpha=.86f)
+                markerFrame(ink,1f,1f,218f,58f,16f)
+                drawCircle(ink.copy(alpha=.22f),21f,Offset(31f,30f),style=Stroke(1.5f))
+                drawArc(ink,startAngle=-90f,sweepAngle=212f,useCenter=false,topLeft=Offset(10f,9f),size=Size(42f,42f),style=Stroke(2f,cap=StrokeCap.Round))
+                drawCircle(ink.copy(alpha=.10f),17f,Offset(31f,30f))
+                markerPlay(ink,27f,23f,14f)
+                markerLine(ink,62f,24f,142f,25f,2f)
+                markerLine(ink.copy(alpha=.60f),62f,36f,119f,36f,1.5f)
+                drawCircle(ink.copy(alpha=.50f),17f,Offset(190f,30f),style=Stroke(1.1f))
+                markerHeart(ink,181f,22f,18f)
             }
         }
     }
 }
 
-/** A fixed source under a moving crop aperture. Dashed guides reveal the removed area. */
+/** Crop the same hatched artwork; the excluded sides remain as ghost guides. */
 @Composable
 private fun DemoCrop(progress:Float) {
-    val scheme=MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=18.dp),contentAlignment=Alignment.Center) {
-        val h=minOf(74.dp,maxHeight*.73f,maxWidth*.65f)
-        val wide=minOf(maxWidth*.78f,h*1.85f)
-        val width=wide+(h-wide)*progress
-        val shape=RoundedCornerShape(10.dp)
-        Box(Modifier.width(wide).height(h)) {
-            Box(Modifier.matchParentSize().graphicsLayer { rotationZ = -7f; alpha=.23f }
-                .background(scheme.surfaceContainerHighest,RoundedCornerShape(10.dp)))
-            Box(Modifier.matchParentSize().graphicsLayer { alpha=.36f }) {
-                DemoCover(0,Modifier.fillMaxSize(),10.dp)
-            }
-            Box(Modifier.align(Alignment.Center).width(width).height(h).clip(shape)) {
-                DemoCover(0,Modifier.requiredWidth(wide).height(h).align(Alignment.Center),0.dp)
-            }
-            Canvas(Modifier.matchParentSize()) {
-                val inset=(size.width-width.toPx())*.5f
-                val stroke=1.25.dp.toPx()
-                val corner=8.dp.toPx()
-                val ink=scheme.onSurface.copy(alpha=.65f)
-                val left=inset+stroke
-                val right=size.width-inset-stroke
-                val top=stroke
-                val bottom=size.height-stroke
-                val path=Path().apply {
-                    moveTo(left,top+corner);lineTo(left,top);lineTo(left+corner,top)
-                    moveTo(right-corner,top);lineTo(right,top);lineTo(right,top+corner)
-                    moveTo(left,bottom-corner);lineTo(left,bottom);lineTo(left+corner,bottom)
-                    moveTo(right-corner,bottom);lineTo(right,bottom);lineTo(right,bottom-corner)
-                }
-                drawPath(path,ink,style=Stroke(stroke,cap=StrokeCap.Round))
-                if(progress>.01f) {
-                    val dash=PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(),4.dp.toPx()))
-                    drawLine(ink.copy(alpha=.25f*progress),Offset(0f,top),Offset(0f,bottom),stroke,pathEffect=dash)
-                    drawLine(ink.copy(alpha=.25f*progress),Offset(size.width,top),Offset(size.width,bottom),stroke,pathEffect=dash)
-                }
+    StickerCanvas(Modifier.fillMaxSize(),240f,100f) { ink,paper,accent ->
+        rotate(-8f,Offset(120f,50f)) {
+            markerFrame(ink.copy(alpha=.35f),51f,14f,138f,72f,7f)
+            markerHatch(ink,52f,15f,136f,70f,5f,.28f)
+            val w=138f-66f*progress
+            val x=120f-w*.5f
+            markerFrame(ink,x,14f,w,72f,7f,paper)
+            markerHatch(ink,x+2f,16f,w-4f,68f,5f,.78f)
+            if(progress>.01f) {
+                markerDash(ink.copy(alpha=.45f*progress),51f,9f,x,9f)
+                markerDash(ink.copy(alpha=.45f*progress),x+w,91f,189f,91f)
+                markerArrow(accent.copy(alpha=.75f*progress),38f,50f,x-5f,50f)
+                markerArrow(accent.copy(alpha=.75f*progress),202f,50f,x+w+5f,50f)
             }
         }
     }
@@ -322,10 +259,15 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
     val previous=stringResource(R.string.capsule_preview_previous)
     var dragging by remember { mutableStateOf(false) }
     var dragPosition by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     LaunchedEffect(enabled) {
         if(!enabled) {
+            settling?.cancel()
+            val start=if(dragging) dragPosition else position.value
+            position.snapTo(start)
             dragging=false
-            position.snapTo(position.value.roundToInt().toFloat())
+            if(motionEnabled) position.animateTo(start.roundToInt().toFloat(),spring(dampingRatio=.93f,stiffness=260f))
+            else position.snapTo(start.roundToInt().toFloat())
         }
     }
     suspend fun settle(target:Float) {
@@ -336,10 +278,10 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
         var origin=0f
         detectHorizontalDragGestures(
             onDragStart={
-                origin=position.value
+                settling?.cancel()
+                origin=if(dragging)dragPosition else position.value
                 dragPosition=origin
                 dragging=true
-                scope.launch { position.stop() }
             },
             onHorizontalDrag={change,amount ->
                 change.consume()
@@ -349,15 +291,15 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
                 val start=dragPosition
                 val delta=start-origin
                 val target=if(kotlin.math.abs(delta)>.17f) origin.roundToInt()+if(delta>0) 1 else -1 else origin.roundToInt()
-                scope.launch { position.snapTo(start);dragging=false;settle(target.toFloat()) }
+                settling=scope.launch { position.snapTo(start);dragging=false;settle(target.toFloat()) }
             },
-            onDragCancel={val start=dragPosition;scope.launch {position.snapTo(start);dragging=false;settle(origin.roundToInt().toFloat())}},
+            onDragCancel={val start=dragPosition;settling=scope.launch {position.snapTo(start);dragging=false;settle(origin.roundToInt().toFloat())}},
         )
     }.semantics {
         contentDescription=swipeHint
         customActions=listOf(
-            CustomAccessibilityAction(next){scope.launch{settle(position.value.roundToInt()+1f)};true},
-            CustomAccessibilityAction(previous){scope.launch{settle(position.value.roundToInt()-1f)};true},
+            CustomAccessibilityAction(next){settling?.cancel();settling=scope.launch{settle(position.value.roundToInt()+1f)};true},
+            CustomAccessibilityAction(previous){settling?.cancel();settling=scope.launch{settle(position.value.roundToInt()-1f)};true},
         )
     } else Modifier
     val index=if(dragging) dragPosition else position.value
@@ -374,8 +316,8 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
                 DemoCover(i,Modifier.offset(x=step*distance).size(cover).graphicsLayer {
                     val scale=.81f+.19f*focus
                     scaleX=scale;scaleY=scale
-                    rotationZ=(distance*11f).coerceIn(-15f,15f)
-                    alpha=.25f*progress+.75f*focus+.75f*(1f-progress)*focus
+                    rotationZ=(distance*11f*progress).coerceIn(-15f,15f)
+                    alpha=(.25f*progress+.75f*focus+.25f*(1f-progress)*focus)
                     alpha=alpha.coerceIn(0f,1f)
                 },12.dp)
             }
@@ -389,51 +331,45 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
 
 @Composable
 private fun DemoVideo(progress:Float,time:Float) {
-    val scheme=MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        val w=minOf(maxWidth*.76f,208.dp)
-        Box(Modifier.width(w+44.dp).height(94.dp).graphicsLayer{alpha=progress}.clip(RoundedCornerShape(20.dp))) {
-            PlayerBackground(PlayerBackgroundStyle.SCENE_LIGHT,previewPalette,animated=false)
-            Box(Modifier.matchParentSize().mergeIntoCard(scheme.surfaceContainerLow))
+    StickerCanvas(Modifier.fillMaxSize(),240f,104f) { ink,paper,accent ->
+        val glow=progress.coerceIn(0f,1f)
+        for(i in 0..2) {
+            val margin=8f+i*5f
+            markerFrame(accent.copy(alpha=glow*(.32f-i*.075f)),52f-margin,14f-margin*.4f,136f+margin*2,76.5f+margin*.8f,10f)
         }
-        Box(Modifier.width(w).aspectRatio(16f/9f).clip(RoundedCornerShape(12.dp))
-            .border(1.dp,scheme.onSurface.copy(alpha=.14f),RoundedCornerShape(12.dp))) {
-            DemoCover(0,Modifier.fillMaxSize(),0.dp)
-            Box(Modifier.align(Alignment.Center).size(29.dp).background(scheme.onSurface.copy(alpha=.13f),CircleShape),
-                contentAlignment=Alignment.Center) { DemoGlyph(R.drawable.ic_play_white,scheme.onSurface.copy(alpha=.75f),15.dp) }
-            DemoProgress(.32f+.18f*time,scheme.onSurface.copy(alpha=.75f),Modifier.align(Alignment.BottomCenter).padding(8.dp))
-        }
+        markerFrame(ink,52f,14f,136f,76.5f,7f,paper)
+        markerHatch(ink,54f,16f,132f,72.5f,5f,.55f)
+        drawCircle(paper,13f,Offset(120f,51f))
+        markerPlay(ink,116f,43f,15f)
+        markerLine(ink.copy(alpha=.42f),60f,82f,180f,82f,2f)
+        markerLine(ink,60f,82f,100f+25f*time,82f,2.2f)
+        markerDash(accent.copy(alpha=.55f*glow),26f,51f,42f,51f)
+        markerDash(accent.copy(alpha=.55f*glow),198f,51f,214f,51f)
     }
 }
 
 @Composable
 private fun DemoNavigation(progress:Float) {
-    val scheme=MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
-        val w=minOf(maxWidth*.86f,252.dp)
-        Box(Modifier.width(w*.87f).height(73.dp).offset(x=(-10).dp,y=9.dp).graphicsLayer{rotationZ=-6f}
-            .background(scheme.surfaceContainerHigh.copy(alpha=.75f),RoundedCornerShape(15.dp)))
-        Box(Modifier.width(w).height(88.dp).offset(x=10.dp,y=12.dp)
-            .clip(RoundedCornerShape(topStart=15.dp,topEnd=15.dp)).background(scheme.surfaceContainerHighest)) {
-            Column(Modifier.fillMaxSize().padding(horizontal=11.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                SketchBar(51.dp,4.dp,scheme.onSurface.copy(alpha=.32f))
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    repeat(3) { DemoCover(it,Modifier.weight(1f).height(19.dp),6.dp) }
-                }
+    StickerCanvas(Modifier.fillMaxSize(),240f,108f) { ink,paper,accent ->
+        rotate(-5f,Offset(120f,54f)) {
+            markerFrame(ink,37f,7f,166f,94f,11f,paper)
+            markerLine(ink,48f,17f,83f,17f,2f)
+            for(i in 0..2) {
+                markerFrame(ink.copy(alpha=.38f),48f+49f*i,27f,42f,30f,5f)
+                markerHatch(ink,49f+49f*i,28f,40f,28f,4f,.42f)
             }
-            Row(Modifier.align(Alignment.BottomCenter).padding(horizontal=8.dp,vertical=10.dp)
-                .fillMaxWidth().height(35.dp-9.dp*progress)
-                .background(scheme.surfaceContainerLow,RoundedCornerShape(13.dp)),
-                verticalAlignment=Alignment.CenterVertically) {
-                val icons=listOf(R.drawable.home_filled,R.drawable.search,R.drawable.library_outlined)
-                for(i in 0..2) Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.Center) {
-                    DemoGlyph(icons[i],scheme.onSurface.copy(alpha=if(i==0).85f else .42f),15.dp)
-                    if(progress<.98f) Box(Modifier.height(8.dp*(1f-progress)),contentAlignment=Alignment.Center) {
-                        SketchBar(19.dp,2.5.dp,scheme.onSurface.copy(alpha=.30f*(1f-progress)))
-                    }
-                }
-            }
+            val h=30f-10f*progress
+            val top=94f-h
+            markerFrame(ink,46f,top,148f,h,9f,paper)
+            // Home, search, library: actual order, labels disappear in compact mode.
+            val x=70f;val y=top+10f
+            markerLine(ink,x-5f,y,x,y-5f);markerLine(ink,x,y-5f,x+5f,y);markerFrame(ink,x-4f,y,8f,6f,1f)
+            drawCircle(ink,4.2f,Offset(119f,y),style=Stroke(1.3f))
+            markerLine(ink,122f,y+3f,127f,y+8f)
+            for(i in 0..2) markerLine(ink,166f+i*4f,y-4f,166f+i*4f,y+6f)
+            for(i in 0..2) markerLine(ink.copy(alpha=.60f*(1f-progress)),62f+50f*i,top+22f,78f+50f*i,top+22f)
+            markerDash(accent,210f,top,220f,top)
+            markerDash(accent,210f,94f,220f,94f)
         }
     }
 }
@@ -444,7 +380,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
     var selected by remember { mutableIntStateOf(1) }
     val active=when(kind) {
         SettingPreviewKind.LYRIC_SEEK -> if(enabled)selected else 1
-        SettingPreviewKind.LYRIC_SCROLL -> if(phase>.55f)2 else 1
+        SettingPreviewKind.LYRIC_SCROLL -> if(phase*progress>.55f)2 else 1
         SettingPreviewKind.LYRICS -> if(value!="NONE" && phase>.66f)2 else 1
         else -> 1
     }
@@ -457,8 +393,9 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
         else->TextAlign.Start
     } else TextAlign.Start
     Column(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=6.dp)
-        .clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHighest.copy(alpha=.64f))
-        .padding(horizontal=12.dp,vertical=4.dp).mergeIntoCard(scheme.surfaceContainerLow),verticalArrangement=Arrangement.Center) {
+        .clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerHighest.copy(alpha=.64f))
+        .border(1.dp,scheme.onSurface.copy(alpha=.38f),RoundedCornerShape(10.dp))
+        .padding(horizontal=12.dp,vertical=4.dp),verticalArrangement=Arrangement.Center) {
         for(i in demoLyrics.indices) {
             val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
             val karaoke=kind==SettingPreviewKind.LYRICS && value in listOf("KARAOKE","APPLE","ARCHIVE_TUNE")
@@ -470,88 +407,88 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                 customActions=listOf(CustomAccessibilityAction(next){selected=i;true})
             } else Modifier
             Box(Modifier.fillMaxWidth().height(21.dp).then(lineGesture).graphicsLayer {
-                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -7.dp.toPx()*phase else if(slide) -4.dp.toPx()*phase else 0f
+                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -7.dp.toPx()*phase*progress else if(slide) -4.dp.toPx()*phase else 0f
             }.background(if(glow) scheme.primary.copy(alpha=.12f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
                 Text(demoLyrics[i],fontSize=12.sp,lineHeight=16.sp,fontWeight=if(focus>.5f) FontWeight.Bold else FontWeight.Medium,
                     textAlign=alignment,color=if(karaoke && focus>.5f) scheme.primary else fg,maxLines=1,overflow=TextOverflow.Ellipsis,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp).graphicsLayer {
-                        alpha=if(kind==SettingPreviewKind.LYRICS && value=="FADE" && focus>.5f) .45f+.55f*phase else 1f
+                        alpha=if(kind==SettingPreviewKind.LYRICS && value=="FADE") .55f+.45f*focus else 1f
+                        scaleX=if(kind==SettingPreviewKind.LYRICS && value=="APPLE") .95f+.05f*focus else 1f
+                        scaleY=scaleX
                     })
             }
         }
-        if(kind==SettingPreviewKind.LYRIC_SEEK) DemoProgress((position+1f)/demoLyrics.size,scheme.primary,Modifier.padding(top=5.dp))
+        if(kind==SettingPreviewKind.LYRIC_SEEK) DemoProgress((position+1f)/demoLyrics.size,scheme.primary.copy(alpha=.35f+.65f*progress),Modifier.padding(top=5.dp))
     }
 }
 
 /** Small, single-purpose diagrams; all positions use normalized coordinates. */
 @Composable
 private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
-    val scheme=MaterialTheme.colorScheme
-    Canvas(Modifier.fillMaxSize().padding(horizontal=23.dp,vertical=6.dp)
-        .drawWithCache {
-            val wash=Brush.radialGradient(listOf(scheme.onSurface.copy(alpha=.035f),Color.Transparent),center=size.let { Offset(it.width*.5f,it.height*.5f) },radius=size.width.coerceAtLeast(1f)*.42f)
-            onDrawBehind { drawRect(wash) }
-        }) {
-        val w=size.width
-        val h=size.height
-        if(w<=0f || h<=0f) return@Canvas
-        val u=minOf(w/230f,h/52f)
-        val x=(w-220f*u)/2f
-        val y=(h-44f*u)/2f
-        val ink=scheme.onSurfaceVariant
-        val accent=scheme.primary
-        fun pt(a:Float,b:Float)=Offset(x+a*u,y+b*u)
-        fun line(a:Float,b:Float,c:Float,d:Float,color:Color=ink.copy(alpha=.58f)) =
-            drawLine(color,pt(a,b),pt(c,d),1.5f*u,StrokeCap.Round)
-        fun frame(a:Float,b:Float,width:Float,height:Float,color:Color=ink.copy(alpha=.33f)) {
-            drawRoundRect(Brush.linearGradient(listOf(ink.copy(alpha=.12f),ink.copy(alpha=.035f)),pt(a,b),pt(a+width,b+height)),pt(a,b),Size(width*u,height*u),CornerRadius(5f*u))
-            drawRoundRect(color.copy(alpha=color.alpha*.70f),pt(a,b),Size(width*u,height*u),CornerRadius(5f*u),style=Stroke(.75f*u))
-            // Restrained broken guide strokes convey direction, not noise.
-            if(width>35f) drawLine(color.copy(alpha=.30f),pt(a+5f,b+height+2f),pt(a+width-5f,b+height+2f),u*.65f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(3f*u,4f*u)))
-        }
-        fun arrow(a:Float,b:Float,c:Float,d:Float) {
-            line(a,b,c,d,accent.copy(alpha=.75f*state))
-            if(c>a){line(c-5f,d-4f,c,d,accent.copy(alpha=.75f*state));line(c-5f,d+4f,c,d,accent.copy(alpha=.75f*state))}
-            else if(d<b){line(c-4f,d+5f,c,d,accent.copy(alpha=.75f*state));line(c+4f,d+5f,c,d,accent.copy(alpha=.75f*state))}
-        }
+    StickerCanvas(Modifier.fillMaxSize(),240f,92f) { ink,paper,accent ->
         when(kind) {
             SettingPreviewKind.BLUR -> {
-                for(i in 0..5) {
-                    val alpha=.12f+(state*.42f)
-                    drawCircle(ink.copy(alpha=alpha), (8f-3f*state)*u,pt(65f+i*18f,22f),style=Stroke((5f-4f*state)*u))
-                }
-                frame(42f,5f,136f,34f)
+                markerFrame(ink,49f,9f,142f,74f,10f,paper)
+                markerHatch(ink,57f,16f,126f,25f,5f,.65f)
+                for(i in 0..2) markerLine(ink.copy(alpha=.62f),60f,48f+i*9f,115f+i*14f,48f+i*9f,2f)
+                val blur=1f-state
+                drawRoundRect(paper.copy(alpha=.55f*blur),Offset(50f,9f),Size(140f,22f),CornerRadius(8f))
+                for(i in 0..4) markerLine(ink.copy(alpha=.13f*blur),58f,13f+i*3f,181f,13f+i*3f,2f)
+                markerFrame(ink.copy(alpha=.55f),53f,10f,134f,18f,7f)
             }
-            SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE -> {
-                frame(73f,3f,74f,38f)
-                val shift=if(kind==SettingPreviewKind.LYRIC_EXPAND) 12f*state else 0f
-                frame(81f,8f-shift*.35f,20f,18f)
-                line(107f,12f-shift*.2f,137f,12f-shift*.2f)
-                line(107f,18f-shift*.2f,128f,18f-shift*.2f)
-                line(81f,31f-shift,137f,31f-shift,accent.copy(alpha=.78f*state))
-                if(kind==SettingPreviewKind.LYRIC_EXPAND)arrow(160f,33f,160f,11f)
+            SettingPreviewKind.LYRIC_EXPAND,SettingPreviewKind.LYRIC_LINE -> {
+                val expand=if(kind==SettingPreviewKind.LYRIC_EXPAND)state else 0f
+                rotate(-4f,Offset(120f,46f)) {
+                    markerFrame(ink,84f,3f,72f,86f,7f,paper)
+                    val coverH=27f-13f*expand
+                    markerHatch(ink,94f,9f,52f,coverH,5f,.72f)
+                    if(kind==SettingPreviewKind.LYRIC_EXPAND) {
+                        for(i in 0..2) markerLine(ink.copy(alpha=.72f*expand),93f,40f+i*9f,145f-i*7f,40f+i*9f,2f)
+                        markerArrow(accent.copy(alpha=.65f*state),167f,66f,167f,23f)
+                    } else {
+                        markerLine(accent.copy(alpha=.85f*state),92f,44f,146f,44f,2f)
+                        markerDash(ink.copy(alpha=.35f),165f,44f,179f,44f)
+                    }
+                    markerLine(ink,93f,69f,135f,69f,1.5f)
+                    markerPlay(ink,116f,76f,9f)
+                }
             }
             SettingPreviewKind.QUEUE_SWIPE -> {
-                frame(42f+30f*state,6f,136f-30f*state,32f)
-                frame(50f+30f*state,12f,20f,20f)
-                line(78f+30f*state,17f,151f,17f)
-                line(78f+30f*state,25f,132f,25f)
-                arrow(15f,22f,37f+30f*state,22f)
+                markerFrame(ink.copy(alpha=.40f),38f,22f,164f,48f,9f,paper)
+                markerFrame(ink,38f+31f*state,22f,164f-31f*state,48f,9f,paper)
+                markerHatch(ink,46f+31f*state,30f,32f,32f,5f,.70f)
+                markerLine(ink,88f+31f*state,39f,180f,39f,2f)
+                markerLine(ink.copy(alpha=.55f),88f+31f*state,50f,163f,50f,1.5f)
+                markerArrow(accent.copy(alpha=.80f*state),13f,46f,34f+31f*state,46f)
+                markerLine(accent.copy(alpha=state),48f,42f,48f,52f)
+                markerLine(accent.copy(alpha=state),43f,47f,53f,47f)
             }
             SettingPreviewKind.MUTE_PAUSE -> {
-                frame(46f,8f,36f,28f)
-                line(53f,19f,60f,19f);line(60f,19f,68f,13f);line(68f,13f,68f,29f);line(68f,29f,60f,23f);line(60f,23f,53f,23f);line(53f,23f,53f,19f)
-                line(71f,14f,77f,29f,accent.copy(alpha=.8f))
-                arrow(91f,22f,127f,22f)
-                drawCircle(ink.copy(alpha=.38f),15f*u,pt(151f,22f),style=Stroke(u))
-                line(147f,15f,147f,29f,accent.copy(alpha=.75f*state));line(155f,15f,155f,29f,accent.copy(alpha=.75f*state))
+                rotate(-6f,Offset(70f,46f)) {
+                    markerFrame(ink,41f,21f,58f,50f,9f,paper)
+                    val speaker=Path().apply{moveTo(52f,40f);lineTo(60f,40f);lineTo(72f,31f);lineTo(72f,60f);lineTo(60f,51f);lineTo(52f,51f);close()}
+                    drawPath(speaker,ink,style=Stroke(1.4f))
+                    markerLine(accent,78f,36f,88f,55f,2f)
+                }
+                markerArrow(accent.copy(alpha=.80f*state),108f,46f,142f,46f)
+                drawCircle(ink.copy(alpha=.66f),25f,Offset(173f,46f),style=Stroke(1.3f))
+                markerPlay(ink.copy(alpha=1f-state),167f,35f,20f)
+                markerLine(ink.copy(alpha=state),168f,35f,168f,57f,3f)
+                markerLine(ink.copy(alpha=state),178f,35f,178f,57f,3f)
             }
             SettingPreviewKind.QUEUE_SAVE -> {
-                frame(48f,4f,78f,36f)
-                for(i in 0..2){frame(54f,8f+i*10f,7f,7f);line(67f,11f+i*10f,116f,11f+i*10f)}
-                arrow(134f,22f,153f,22f)
-                frame(163f,10f,25f,25f)
-                line(168f,22f,174f,28f,accent.copy(alpha=.8f*state));line(174f,28f,183f,16f,accent.copy(alpha=.8f*state))
+                rotate(-6f,Offset(83f,46f)) {
+                    markerFrame(ink,42f,11f,82f,70f,8f,paper)
+                    for(i in 0..2) {
+                        markerHatch(ink,49f,19f+i*19f,13f,13f,3f,.60f)
+                        markerLine(ink,68f,24f+i*19f,115f,24f+i*19f,1.6f)
+                        markerLine(ink.copy(alpha=.44f),68f,29f+i*19f,98f,29f+i*19f)
+                    }
+                }
+                markerArrow(accent.copy(alpha=.75f*state),132f,46f,155f,46f)
+                markerFrame(ink,163f,29f,36f,36f,7f,paper)
+                markerLine(accent.copy(alpha=state),170f,46f,179f,54f,2f)
+                markerLine(accent.copy(alpha=state),179f,54f,192f,37f,2f)
             }
             else -> Unit
         }

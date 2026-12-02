@@ -114,7 +114,7 @@ private fun PreviewChoiceStack(
         // If a second choice arrives mid-flight, start from the visually foremost card.
         val shown = if(exchange.value>=.5f) incoming ?: front else front
         if(shown==value || !motionEnabled) {
-            if(front!=value) back=front
+            if(front!=value) back=choices[(selected+1)%choices.size]
             front=value
             incoming=null
             exchange.snapTo(0f)
@@ -125,9 +125,9 @@ private fun PreviewChoiceStack(
             direction=if(to>=from)1f else -1f
             incoming=value
             exchange.snapTo(0f)
-            exchange.animateTo(1f,tween(460,easing=CubicBezierEasing(.25f,.0f,.2f,1f)))
-            back=shown
+            exchange.animateTo(1f,tween(540,easing=CubicBezierEasing(.33f,.12f,.22f,1f)))
             front=value
+            back=if(choices.size==2) shown else choices[(selected+1)%choices.size]
             incoming=null
             exchange.snapTo(0f)
         }
@@ -137,7 +137,7 @@ private fun PreviewChoiceStack(
         if(!latestEnabled || incoming!=null) return
         val values=latestChoices
         val index=values.indexOf(latestValue).coerceAtLeast(0)
-        values.getOrNull(index+step)?.let(latestCallback)
+        if(values.size>1) latestCallback(values[Math.floorMod(index+step,values.size)])
     }
     val gestures = if(enabled) Modifier.pointerInput(kind) {
         var drag=0f
@@ -154,31 +154,29 @@ private fun PreviewChoiceStack(
         )
     } else Modifier
     val h=settingPreviewHeight(kind)
-    val shape=RoundedCornerShape(19.dp)
+    val portrait=kind==SettingPreviewKind.PLAYER || kind==SettingPreviewKind.BACKGROUND
+    val shape=RoundedCornerShape(11.dp)
     Column(Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(h+46.dp).padding(horizontal=10.dp)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(h+29.dp).padding(horizontal=10.dp)
             .clip(shape).then(gestures),contentAlignment=Alignment.Center) {
             val active=incoming
             val p=if(active==null)0f else exchange.value.coerceIn(0f,1f)
-            val arc=sin(p*PI.toFloat())
             val behind=active ?: back
             // The lower card travels out from under the first, then crosses in depth.
             for ((index,choice) in listOf(behind,front).withIndex()) {
                 val old=index==1
-                val depth=if(old) p else 1f-p
-                val layer=if(old) {if(p<.5f)2f else 0f} else {if(p<.5f)0f else 2f}
+                val pose=previewStickerPose(p,old,direction)
+                val layer=pose.layer
                 key(choice) {
-                    Box(Modifier.fillMaxWidth(.86f).height(h+6.dp).zIndex(layer)
+                    val cardWidth=if(portrait) minOf(maxWidth*.47f,h*.59f) else minOf(maxWidth*.76f,250.dp)
+                    Box(Modifier.size(cardWidth,h).zIndex(layer)
                         .graphicsLayer {
-                            val scale=1f-.10f*depth
-                            scaleX=scale;scaleY=scale
-                            translationY=23.dp.toPx()*depth+(if(old) -25.dp.toPx() else 13.dp.toPx())*arc
-                            translationX=9.dp.toPx()*depth+direction*(if(old) -1f else 1f)*size.width*.20f*arc
-                            rotationZ=if(old) -5f*depth-7f*arc*direction else -5f*depth+7f*arc*direction
-                            alpha=1f-.16f*depth
-                        }.clip(shape)
-                        .background(scheme.surfaceContainer)
-                        .border(1.dp,scheme.onSurface.copy(alpha=.13f),shape),
+                            scaleX=pose.scale;scaleY=pose.scale
+                            translationY=pose.yDp.dp.toPx()
+                            translationX=pose.xDp.dp.toPx()+size.width*pose.travel
+                            rotationZ=pose.rotation
+                            alpha=1f
+                        }.then(if(portrait || kind==SettingPreviewKind.MINI_BACKGROUND) Modifier else Modifier.clip(shape).background(scheme.surfaceContainerHighest).border(1.dp,scheme.onSurface.copy(alpha=.46f),shape)),
                         contentAlignment=Alignment.Center) {
                         CapsuleVisualSettingPreview(kind,choice,enabled,lightBackground=lightBackground,
                             activePage=active==null && old, stacked=true)
@@ -194,6 +192,24 @@ private fun PreviewChoiceStack(
             }
         }
     }
+}
+
+/** Pure geometry: incoming and outgoing cards exchange identical endpoint poses.
+ * Separation reaches its maximum at the depth switch, not at the end. */
+internal data class PreviewStickerPose(val xDp:Float,val yDp:Float,val travel:Float,val scale:Float,val rotation:Float,val layer:Float)
+internal fun previewStickerPose(progress:Float, outgoing:Boolean, direction:Float):PreviewStickerPose {
+    val p=progress.coerceIn(0f,1f)
+    val depth=if(outgoing)p else 1f-p
+    val arc=if(p==0f || p==1f)0f else sin(p*PI.toFloat())
+    val side=if(outgoing)-1f else 1f
+    return PreviewStickerPose(
+        xDp=12f-36f*depth,
+        yDp=10f*depth+(if(outgoing)-15f else 9f)*arc,
+        travel=if(arc==0f) 0f else direction*side*.53f*arc,
+        scale=1f-.07f*depth,
+        rotation=2f-10f*depth+side*5f*arc*direction,
+        layer=if(outgoing == (p<.5f))2f else 0f,
+    )
 }
 
 /** The audio illustrations deliberately retain the approved waveforms and reversible geometry.
@@ -297,6 +313,6 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
 }
 
 private fun DrawScope.panel(x:Float,y:Float,w:Float,h:Float,r:Float,c:Color) =
-    drawRoundRect(c,Offset(x,y),Size(w,h),CornerRadius(r))
+    markerFrame(c.copy(alpha=.60f),x,y,w,h,r,c)
 private fun DrawScope.bar(c:Color,x:Float,y:Float,x2:Float,y2:Float,w:Float) =
-    drawLine(c,Offset(x,y),Offset(x2,y2),strokeWidth=w,cap=StrokeCap.Round)
+    markerLine(c,x,y,x2,y2,w.coerceAtLeast(.15f))
