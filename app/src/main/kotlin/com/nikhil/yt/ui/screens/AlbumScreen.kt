@@ -230,8 +230,7 @@ fun AlbumScreen(
                                 if (albumWithSongs.album.bookmarkedAt != null)
                                     R.string.action_remove_like else R.string.action_like,
                             ),
-                            tint = if (albumWithSongs.album.bookmarkedAt != null)
-                                StandardChrome.favorite else StandardChrome.text,
+                            favoriteKey = albumWithSongs.album.id,
                             onClick = { database.query { update(albumWithSongs.album.toggleLike()) } },
                         )
                         PlaylistAction(

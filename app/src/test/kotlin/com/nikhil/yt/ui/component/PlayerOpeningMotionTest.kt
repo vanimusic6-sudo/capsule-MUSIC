@@ -493,8 +493,9 @@ class PlayerOpeningMotionTest {
 
     @Test fun dockGeometryRampsIntoThePreviouslyAcceptedTravel() {
         assertEquals(0f, playerFrameGeometryProgress(0f), 0f)
-        assertEquals(0f, playerFrameGeometryProgress(0.025f), 0f)
-        assertTrue(playerFrameGeometryProgress(0.05f) in 0f..0.01f)
+        assertTrue(playerFrameGeometryProgress(0.01f) in 0.001f..0.002f)
+        assertTrue(playerFrameGeometryProgress(0.025f) in 0.002f..0.004f)
+        assertTrue(playerFrameGeometryProgress(0.05f) in 0f..0.012f)
         assertTrue(playerFrameGeometryProgress(0.10f) > playerFrameGeometryProgress(0.05f))
         assertEquals(1f, playerFrameGeometryProgress(1f), 0f)
         assertEquals(124f, PLAYER_OPEN_STIFFNESS, 0f)

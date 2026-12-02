@@ -361,7 +361,7 @@ fun OnlinePlaylistScreen(
                                     PlaylistAction(
                                         icon = if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border, label = stringResource(if (dbPlaylist?.playlist?.bookmarkedAt != null) R.string.action_remove_like else R.string.action_like),
                                         onClick = toggleLibraryBookmark,
-                                        tint = StandardChrome.favorite,
+                                        favoriteKey = playlist.id,
                                     )
                                 }
                                 PlaylistAction(

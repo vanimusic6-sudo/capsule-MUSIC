@@ -34,6 +34,21 @@ import org.robolectric.annotation.Config
 class CapsuleVideoArtworkTransitionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun immersiveElasticExpansionPreservesAspectAndSettledSize() {
+        assertEquals(1f, capsuleVideoElasticScale(0f, 0f, true), 0f)
+        assertEquals(1f, capsuleVideoElasticScale(1f, 1f, true), 0f)
+        assertEquals(1f, capsuleVideoElasticScale(Float.NaN, 0f, true), 0f)
+        assertTrue(capsuleVideoElasticScale(0.5f, 0.25f, true) <
+            capsuleVideoElasticScale(0.5f, 0.75f, true))
+        for (i in 0..1000) {
+            val p = i / 1000f
+            for (lead in listOf(-0.2f, p, 1.2f)) {
+                assertTrue(capsuleVideoElasticScale(p, lead, true) in 0.94f..1f)
+                assertEquals(1f, capsuleVideoElasticScale(p, lead, false), 0f)
+            }
+        }
+    }
+
     @Test fun modeSwitchGeometryAndDissolveTravelTogether() {
         for (style in CapsuleVideoBlendStyle.entries) {
             var previous = 1f

@@ -8,7 +8,6 @@
 package com.nikhil.yt.ui.menu
 import com.nikhil.yt.ui.utils.rememberCapsuleFlingBehavior
 
-import com.nikhil.yt.ui.component.StandardChrome
 import com.nikhil.yt.ui.component.VeluneLoader
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -206,7 +205,8 @@ fun YouTubePlaylistMenu(
                         liked = dbPlaylist?.playlist?.bookmarkedAt != null,
                         interactionSource = favoriteInteraction,
                         userActionToken = likeAction,
-                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) StandardChrome.favorite else LocalContentColor.current,
+                        tint = LocalContentColor.current,
+                        stateKey = playlist.id,
                     )
                 }
             }

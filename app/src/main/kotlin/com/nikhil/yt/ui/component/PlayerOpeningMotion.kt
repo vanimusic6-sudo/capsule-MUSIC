@@ -276,10 +276,18 @@ internal fun playerFrameGeometryProgress(progress: Float): Float {
     val end = 0.085f
     val span = end - start
     val normalization = 1f - (start + end) * 0.5f
-    if (p <= start) return 0f
-    if (p >= end) return ((p - (start + end) * 0.5f) / normalization).coerceIn(0f, 1f)
-    val t = (p - start) / span
-    return span * t * t * t * (1f - 0.5f * t) / normalization
+    val ramped = when {
+        p <= start -> 0f
+        p >= end -> ((p - (start + end) * 0.5f) / normalization).coerceIn(0f, 1f)
+        else -> {
+            val t = (p - start) / span
+            span * t * t * t * (1f - 0.5f * t) / normalization
+        }
+    }
+    // A small initial slope makes the spring visible from the first frame,
+    // instead of waiting at the dock and then catching up with a kick.
+    // Keep 88% of the previously accepted trajectory and all closing accents.
+    return (0.12f * p + 0.88f * ramped).coerceIn(0f, 1f)
 }
 
 // Insets are retained in this internal signature for existing callers; only the dock uses them.

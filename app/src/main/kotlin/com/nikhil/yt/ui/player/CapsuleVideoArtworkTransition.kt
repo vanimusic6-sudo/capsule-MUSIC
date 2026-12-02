@@ -56,7 +56,7 @@ internal data class CapsuleVideoBlendSpec(
 
 internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoBlendSpec =
     when (style) {
-        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.50f, fadeSpan = 0.40f)
+        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.58f, fadeSpan = 0.42f)
         CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.30f, fadeSpan = 0.70f)
     }
 
@@ -355,7 +355,7 @@ internal fun CapsuleVideoArtworkTransition(
                                 p >= 0.999f && abs(lead.value - 1f) <= 0.001f) 1f
                             else capsuleVideoMorphFitScale(
                                 contourWidth, contourHeight, videoWidth, videoHeight,
-                            )
+                            ) * capsuleVideoElasticScale(p, lead.value, immersive)
                             scaleX = scale
                             scaleY = scale
                             // Native output, retained bitmap and matte share
@@ -437,6 +437,18 @@ internal fun CapsuleVideoArtworkTransition(
 }
 
 /** The video is always fitted, including every intermediate/reversed morph frame. */
+/** In Immersion the full-bleed photo remains stationary. Give the incoming
+ * movie a small uniform elastic expansion inside its exact aspect ratio.
+ * Never enlarge it past the fitted viewport or bend its pixels. */
+internal fun capsuleVideoElasticScale(body: Float, lead: Float, immersive: Boolean): Float {
+    if (!immersive || !body.isFinite() || !lead.isFinite()) return 1f
+    val p = body.coerceIn(0f, 1f)
+    if (p == 0f || p == 1f) return 1f
+    val envelope = sin((PI * p).toFloat()).coerceIn(0f, 1f)
+    val separation = (lead - body).coerceIn(-0.4f, 0.4f)
+    return 1f - envelope * envelope * (0.045f - 0.035f * separation)
+}
+
 internal fun capsuleVideoMorphFitScale(
     contourWidth: Float, contourHeight: Float, videoWidth: Int, videoHeight: Int,
 ): Float {
@@ -489,7 +501,7 @@ internal fun sharedVideoMorphDimension(fromPx: Int, toPx: Int, progress: Float):
  * a second time at both ends. Keep width, height and reverse motion in sync. */
 internal fun capsuleVideoGeometryProgress(progress: Float): Float {
     val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
-    return (0.15f * p + 0.85f * smoothVideoStep(p)).coerceIn(0f, 1f)
+    return (0.30f * p + 0.70f * smoothVideoStep(p)).coerceIn(0f, 1f)
 }
 
 /** Small optical pull on the outgoing photo only; never stretch the decoded video. */
@@ -528,8 +540,11 @@ internal fun capsuleMorphCornerRadius(startPx: Float, endPx: Float, progress: Fl
 internal fun sculptedStickyStretch(body: Float, lead: Float): Float {
     val p = body.coerceIn(0f, 1f)
     val middle = sin((PI * p).toFloat()).coerceAtLeast(0f)
-    return (((lead - body) * 0.17f * middle) + (body - p) * 0.10f)
-        .coerceIn(-0.016f, 0.016f)
+    val pull = (lead - body) * 0.19f * middle + (body - p) * 0.10f
+    // Smooth saturation, rather than a hard clamp that abruptly stops the
+    // edge deformation when the leading spring reaches maximum separation.
+    val limit = 0.024f
+    return pull / kotlin.math.sqrt(1f + (pull / limit) * (pull / limit))
 }
 
 internal fun sculptedEdgeTension(body: Float, lead: Float): Float {

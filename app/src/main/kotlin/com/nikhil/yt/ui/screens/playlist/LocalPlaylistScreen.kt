@@ -422,7 +422,7 @@ fun LocalPlaylistScreen(
                                                 update(playlist.playlist.toggleLike())
                                             }
                                         },
-                                        tint = StandardChrome.favorite,
+                                        favoriteKey = playlist.id,
                                     )
                                 }
                                 PlaylistAction(

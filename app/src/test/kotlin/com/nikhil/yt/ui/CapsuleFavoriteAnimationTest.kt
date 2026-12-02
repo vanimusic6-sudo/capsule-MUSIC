@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.nikhil.yt.R
 import com.nikhil.yt.ui.component.CapsuleFavoriteColors
 import com.nikhil.yt.ui.component.CapsuleFavoriteIcon
+import com.nikhil.yt.ui.component.PlaylistAction
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -148,6 +150,29 @@ class CapsuleFavoriteAnimationTest {
         val fresh = capture()
         assertEquals(0, AndroidColor.red(fresh.getPixel(fresh.width / 2, fresh.height / 2)))
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun playlistFavoriteUsesTheSharedAnimatedHeart() {
+        var liked by mutableStateOf(false)
+        var clicks = 0
+        compose.setContent {
+            MaterialTheme {
+                Row(Modifier.size(120.dp, 60.dp)) {
+                    PlaylistAction(
+                        icon = if (liked) R.drawable.favorite else R.drawable.favorite_border,
+                        label = "favorite",
+                        onClick = { clicks++; liked = !liked },
+                        favoriteKey = "playlist",
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("favorite").performClick()
+        compose.waitForIdle()
+        assertEquals(1, clicks)
+        compose.onNodeWithContentDescription(
+            compose.activity.getString(R.string.action_remove_like), useUnmergedTree = true,
+        ).assertIsDisplayed()
     }
 
     private fun inkWidth(image: Bitmap): Int {
