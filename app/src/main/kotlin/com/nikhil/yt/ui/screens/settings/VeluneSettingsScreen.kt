@@ -719,16 +719,22 @@ private fun SettingsItemScreenshotStyle(
         modifier = Modifier
             .fillMaxWidth()
             .settingsRowPress(onClick)
-            .padding(vertical = 30.dp, horizontal = 4.dp),
+            .padding(vertical = 16.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = icon,
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.width(20.dp))
+        Box(
+            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = icon,
+                contentDescription = null,
+                modifier = Modifier.size(25.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -756,7 +762,7 @@ private fun SettingsItemAccountStyle(
         modifier = Modifier
             .fillMaxWidth()
             .settingsRowPress(onClick)
-            .padding(vertical = 22.dp, horizontal = 4.dp),
+            .padding(vertical = 16.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (model != null) {
@@ -764,14 +770,14 @@ private fun SettingsItemAccountStyle(
                 model = model,
                 contentDescription = title,
                 modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(15.dp))
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(15.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
@@ -783,7 +789,7 @@ private fun SettingsItemAccountStyle(
                 )
             }
         }
-        Spacer(modifier = Modifier.width(20.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,

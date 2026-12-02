@@ -964,7 +964,7 @@ fun PalettePickerScreen(
                     text = { Text(stringResource(R.string.custom_theme)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.palette),
+                            painter = painterResource(R.drawable.capsule_setting_appearance),
                             contentDescription = null
                         )
                     },
@@ -976,7 +976,7 @@ fun PalettePickerScreen(
                     text = { Text(stringResource(R.string.import_theme)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.restore),
+                            painter = painterResource(R.drawable.capsule_setting_restore),
                             contentDescription = null
                         )
                     },

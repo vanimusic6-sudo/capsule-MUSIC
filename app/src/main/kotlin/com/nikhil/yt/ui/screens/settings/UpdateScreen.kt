@@ -243,7 +243,7 @@ fun UpdateScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.update),
+                                painter = painterResource(R.drawable.capsule_setting_sync),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp),
@@ -307,7 +307,7 @@ fun UpdateScreen(
                         enabled = !isLoading,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.update),
+                            painter = painterResource(R.drawable.capsule_setting_sync),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -321,7 +321,7 @@ fun UpdateScreen(
                         enabled = normalizedLatest != null,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.capsule_setting_download),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -362,7 +362,7 @@ fun UpdateScreen(
                         SwitchPreference(
                             title = { Text("Update notifications") },
                             description = "Check stable capsule releases from vanimusic6-sudo/capsule-MUSIC every 6 hours",
-                            icon = { Icon(painterResource(R.drawable.new_release), null) },
+                            icon = { Icon(painterResource(R.drawable.capsule_setting_spark), null) },
                             checked = enableUpdateNotification,
                             onCheckedChange = { enabled ->
                                 if (!enabled) {

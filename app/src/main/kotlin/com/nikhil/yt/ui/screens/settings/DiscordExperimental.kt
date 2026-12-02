@@ -85,7 +85,7 @@ fun DiscordExperimental(
                     SwitchPreference(
                         title = { Text(stringResource(R.string.enable_translator)) },
                         description = stringResource(R.string.enable_translator_desc),
-                        icon = { Icon(painterResource(R.drawable.translate), null) },
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
                         checked = translatorEnabled,
                         onCheckedChange = onTranslatorEnabledChange,
                     )
@@ -113,7 +113,7 @@ fun DiscordExperimental(
                             PreferenceEntry(
                                 title = { Text(stringResource(R.string.target_language)) },
                                 description = currentLangName,
-                                icon = { Icon(painterResource(R.drawable.translate), null) },
+                                icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
                                 trailingContent = {
                                     TextButton(onClick = { showLangDialog = true }) {
                                         Text(stringResource(R.string.select_dialog))
@@ -210,7 +210,7 @@ fun DiscordExperimental(
                     PreferenceEntry(
                         title = { Text(stringResource(R.string.show_button)) },
                         description = stringResource(R.string.show_button1_description),
-                        icon = { Icon(painterResource(R.drawable.buttons), null) },
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_navigation), null) },
                         trailingContent = {
                             Switch(
                                 checked = button1Enabled,
@@ -240,7 +240,7 @@ fun DiscordExperimental(
                                             detectTapGestures { expanded = true }
                                         }
                                         .padding(horizontal = 13.dp, vertical = 16.dp),
-                                leadingIcon = { Icon(painterResource(R.drawable.link), null) }
+                                leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_link), null) }
                             )
                             ExposedDropdownMenu(
                                 expanded = expanded,
@@ -267,7 +267,7 @@ fun DiscordExperimental(
                         }
                         EditablePreference(
                             title = stringResource(R.string.discord_activity_button1_label),
-                            iconRes = R.drawable.buttons,
+                            iconRes = R.drawable.capsule_setting_navigation,
                             value = button1Label,
                             defaultValue = "Listen on YouTube Music",
                             onValueChange = onButton1LabelChange
@@ -275,7 +275,7 @@ fun DiscordExperimental(
                         if (button1UrlSource == "custom") {
                             EditablePreference(
                                 title = stringResource(R.string.discord_activity_button1_url),
-                                iconRes = R.drawable.link,
+                                iconRes = R.drawable.capsule_setting_link,
                                 value = button1CustomUrl,
                                 defaultValue = "",
                                 onValueChange = onButton1CustomUrlChange
@@ -286,7 +286,7 @@ fun DiscordExperimental(
                     PreferenceEntry(
                         title = { Text(stringResource(R.string.show_button)) },
                         description = stringResource(R.string.show_button2_description),
-                        icon = { Icon(painterResource(R.drawable.buttons), null) },
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_navigation), null) },
                         trailingContent = {
                             Switch(
                                 checked = button2Enabled,
@@ -316,7 +316,7 @@ fun DiscordExperimental(
                                             detectTapGestures { expanded2 = true }
                                         }
                                         .padding(horizontal = 13.dp, vertical = 16.dp),
-                                leadingIcon = { Icon(painterResource(R.drawable.link), null) }
+                                leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_link), null) }
                             )
                             ExposedDropdownMenu(
                                 expanded = expanded2,
@@ -343,7 +343,7 @@ fun DiscordExperimental(
                         }
                         EditablePreference(
                             title = stringResource(R.string.discord_activity_button2_label),
-                            iconRes = R.drawable.buttons,
+                            iconRes = R.drawable.capsule_setting_navigation,
                             value = button2Label,
                             defaultValue = CapsuleBrand.DEFAULT_DISCORD_BUTTON_LABEL,
                             onValueChange = onButton2LabelChange
@@ -351,7 +351,7 @@ fun DiscordExperimental(
                         if (button2UrlSource == "custom") {
                             EditablePreference(
                                 title = stringResource(R.string.discord_activity_button2_url),
-                                iconRes = R.drawable.link,
+                                iconRes = R.drawable.capsule_setting_link,
                                 value = button2CustomUrl,
                                 defaultValue = "",
                                 onValueChange = onButton2CustomUrlChange

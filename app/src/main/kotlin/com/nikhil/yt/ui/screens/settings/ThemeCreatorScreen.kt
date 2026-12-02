@@ -283,7 +283,7 @@ fun ThemeCreatorScreen(
             ) {
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.import_theme)) },
-                    icon = { Icon(painter = painterResource(R.drawable.restore), contentDescription = null) },
+                    icon = { Icon(painter = painterResource(R.drawable.capsule_setting_restore), contentDescription = null) },
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -298,7 +298,7 @@ fun ThemeCreatorScreen(
                         exportLauncher.launch("$safeName.json")
                     },
                     text = { Text(stringResource(R.string.export_theme)) },
-                    icon = { Icon(painter = painterResource(R.drawable.share), contentDescription = null) },
+                    icon = { Icon(painter = painterResource(R.drawable.capsule_setting_share), contentDescription = null) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -470,7 +470,7 @@ private fun ThemeHeroPreview(
                             shadowElevation = 6.dp,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.palette),
+                                painter = painterResource(R.drawable.capsule_setting_appearance),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.padding(10.dp).size(20.dp),
@@ -559,7 +559,7 @@ private fun ThemeHeroPreview(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.style),
+                                    painter = painterResource(R.drawable.capsule_setting_tag),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(18.dp),
@@ -585,7 +585,7 @@ private fun ThemeHeroPreview(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.tune),
+                                    painter = painterResource(R.drawable.capsule_setting_tune),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp),
@@ -746,7 +746,7 @@ private fun ThemeRichPreview(
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Icon(
-                                            painter = painterResource(R.drawable.new_release),
+                                            painter = painterResource(R.drawable.capsule_setting_spark),
                                             contentDescription = null,
                                             modifier = Modifier.padding(10.dp).size(18.dp),
                                         )
@@ -885,7 +885,7 @@ private fun ThemeRichPreview(
                                     onClick = { },
                                     label = { Text("Assist") },
                                     leadingIcon = {
-                                        Icon(painter = painterResource(R.drawable.tune), contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(painter = painterResource(R.drawable.capsule_setting_tune), contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     colors = AssistChipDefaults.assistChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1325,7 +1325,7 @@ private fun SeedColorEditor(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(painter = painterResource(R.drawable.link), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(painter = painterResource(R.drawable.capsule_setting_link), contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(text = stringResource(R.string.copy), style = MaterialTheme.typography.labelLarge)
                     }
                 }
