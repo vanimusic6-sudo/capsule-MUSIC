@@ -150,7 +150,7 @@ fun VeluneSettingsScreen(
                             onAdvancedSettingsChange(requestedAdvanced)
                         },
                         modifier = Modifier.padding(end = if (compactHeader) 8.dp else 10.dp),
-                        width = if (compactHeader) 164.dp else 186.dp,
+                        width = if (compactHeader) 144.dp else 160.dp,
                     )
                 },
             )
@@ -548,13 +548,13 @@ private fun SettingsModeSegmentedToggle(
     Box(
         modifier = modifier
             .width(width)
-            .height(48.dp),
+            .height(42.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(36.dp)
                 .clip(trackShape)
                 .background(scheme.onSurface.copy(alpha = 0.085f))
                 .border(0.8.dp, scheme.onSurface.copy(alpha = 0.13f), trackShape)
@@ -644,9 +644,9 @@ private fun SettingsModeSegment(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 2.dp)) {
             val ink = if (selected) selectedTextColor else unselectedTextColor
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(15.dp), tint = ink)
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(13.dp), tint = ink)
             Text(
                 text = title,
                 fontSize = 10.sp,

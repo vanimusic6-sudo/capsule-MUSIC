@@ -55,7 +55,7 @@
     <item type="drawable" name="swipe">@drawable/capsule_setting_gesture</item>
     <item type="drawable" name="tune">@drawable/capsule_setting_tune</item>
     <item type="drawable" name="sliders">@drawable/capsule_setting_tune</item>
-    <item type="drawable" name="settings">@drawable/capsule_setting_tune</item>
+    <item type="drawable" name="settings">@drawable/capsule_gear</item>
     <item type="drawable" name="language">@drawable/capsule_setting_language</item>
     <item type="drawable" name="location_on">@drawable/capsule_setting_location</item>
     <item type="drawable" name="filter_alt">@drawable/capsule_setting_filter</item>

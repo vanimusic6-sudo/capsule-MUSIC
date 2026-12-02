@@ -45,14 +45,21 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(File(settings, "PlayerSettings.kt").readText().contains("CapsulePreviewPreference(SettingPreviewKind.CROSSFADE"))
         assertFalse(settings.walkTopDown().filter { it.extension == "kt" }.any { it.readText().contains("CapsuleSettingsBanner(") })
     }
-    @Test fun previewStylesAndBrandUseDistinctRealStates() {
+    @Test fun visualPreviewsReusePlayerMaterialAndOnlyRealGestures() {
         val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")
-        val preview = File(settings, "CapsulePreviewPreference.kt").readText()
-        for (style in listOf("GRADIENT", "COLORING", "GLOW_ANIMATED", "CAPSULE_STAR", "NEBULA", "CAPSULE_GLOW", "SCENE_LIGHT", "GLASS", "COLOR_FLOW")) {
-            assertTrue(style, preview.contains("\"$style\""))
+        val audio = File(settings, "CapsulePreviewPreference.kt").readText()
+        val visual = File(settings, "CapsuleVisualSettingPreview.kt").readText()
+        assertTrue(visual.contains("PlayerBackground(background"))
+        assertTrue(visual.contains("MiniPlayerSurface("))
+        assertTrue(visual.contains("if(kind==SettingPreviewKind.LYRIC_SEEK && enabled)"))
+        assertTrue(visual.contains("detectHorizontalDragGestures("))
+        assertFalse(audio.contains("pointerInput"))
+        for (source in listOf(audio, visual)) {
+            assertFalse(source.contains("replay++"))
+            assertFalse(source.contains("capsule_preview_replay"))
+            assertFalse(source.contains("rememberInfiniteTransition"))
+            assertFalse(source.contains("LocalPlayerConnection"))
         }
-        assertTrue(preview.contains("SettingPreviewKind.SILENCE ->"))
-        assertTrue(preview.contains("SettingPreviewKind.NORMALIZATION ->"))
         assertTrue(File(settings, "CapsuleAboutBrandCard.kt").readText().contains("getApplicationIcon(context.applicationInfo)"))
         assertTrue(File(settings, "VeluneSettingsScreen.kt").readText().contains("Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)"))
     }
@@ -62,8 +69,8 @@ class CapsuleSettingsVisualRegressionTest {
         val playback = File(settings, "PlayerSettings.kt").readText()
         val preview = File(settings, "CapsulePreviewPreference.kt").readText()
         assertTrue(Regex("CapsulePreviewPreference\\(").findAll(appearance + playback).count() == 14)
-        assertTrue(preview.contains("detectHorizontalDragGestures("))
-        assertTrue(preview.contains("detectTapGestures"))
+        assertTrue(File(settings, "CapsuleVisualSettingPreview.kt").readText().contains("detectHorizontalDragGestures("))
+        assertTrue(File(settings, "CapsuleVisualSettingPreview.kt").readText().contains("detectTapGestures"))
         assertFalse(preview.contains("LocalPlayerConnection"))
         assertTrue(File(settings, "AboutScreen.kt").readText().contains("CapsuleAboutBrandCard()"))
         for (page in listOf("AppearanceSettings", "PlayerSettings", "ContentSettings", "PrivacySettings",

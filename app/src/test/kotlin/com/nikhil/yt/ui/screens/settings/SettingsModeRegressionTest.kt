@@ -82,9 +82,9 @@ class SettingsModeRegressionTest {
         assertTrue(home.contains(".width(width)"))
         // Not the old grey sketch: toned surface, clear sliding thumb,
         // readable typography and proportional room for the developer label.
-        assertTrue(home.contains("width = if (compactHeader) 154.dp else 174.dp"))
-        assertTrue(home.contains("height(48.dp)"))
-        assertTrue(home.contains("height(44.dp)"))
+        assertTrue(home.contains("width = if (compactHeader) 144.dp else 160.dp"))
+        assertTrue(home.contains("height(42.dp)"))
+        assertTrue(home.contains("height(36.dp)"))
         assertTrue(home.contains("scheme.onSurface.copy(alpha = 0.085f)"))
         // The basic/developer selection is a single drawing-phase spring.
         // The width and position are sampled from the SAME state: no per-frame
@@ -105,7 +105,7 @@ class SettingsModeRegressionTest {
         assertTrue(modeControl.contains("performHapticFeedback"))
         assertTrue(home.contains("icon = R.drawable.capsule_setting_account"))
         assertTrue(home.contains("icon = R.drawable.capsule_setting_lab"))
-        assertTrue(home.contains("fontSize = 9.sp"))
+        assertTrue(home.contains("fontSize = 10.sp"))
         assertTrue(home.contains("capsule_settings_mode_advanced_compact"))
         assertTrue(home.contains("overflow = TextOverflow.Ellipsis"))
         assertTrue(home.contains(".selectableGroup()"))
