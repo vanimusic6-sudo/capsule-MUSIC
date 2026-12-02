@@ -68,8 +68,8 @@ class CapsuleSettingsVisualRegressionTest {
         assertFalse(audio.contains("onChoice"))
         assertTrue(audio.contains("snapshotFlow { currentValue }.collect"))
         assertTrue(audio.contains("back=shown"))
-        assertTrue(visual.contains("previewGlyph(repeat"))
-        assertTrue(visual.contains("previewGlyph(previous"))
+        assertTrue(visual.contains("markerCenteredPlay(ink,56f,cy,12f)"))
+        assertTrue(visual.contains("markerSkip(ink.copy(alpha=.75f)"))
         assertTrue(visual.contains("playerPreviewLayout(immersion)"))
         for (source in listOf(audio, visual)) {
             assertFalse(source.contains("replay++"))

@@ -248,7 +248,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                         val x=left+i*step-(if(i>=20)removed else if(quiet)(i-12)*step*state else 0f)
                         if(quiet && state >= .96f) continue
                         val h=if(quiet) 2f else 6f+17f*abs(sin(i*1.73f))
-                        bar(if(quiet) muted.copy(alpha=.65f*(1f-state)) else ink.copy(alpha=.60f),x,45f-h,x,45f+h,if(quiet) 1.5f*(1f-state) else 1.8f)
+                        bar(if(quiet) muted.copy(alpha=.65f*(1f-state)*(1f-state)) else ink.copy(alpha=.60f),x,45f-h,x,45f+h,if(quiet) 1.5f*(1f-state) else 1.8f)
                     }
                     bar(muted.copy(alpha=.28f),left,78f,left+35f*step,78f,2f)
                     bar(accent,left,78f,left+35f*step-removed,78f,2f)
@@ -277,7 +277,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                     val left=21f; val right=259f
                     val a=muted.copy(alpha=.72f); val b=accent.copy(alpha=.78f)
                     val start=mid-span; val end=mid+span
-                    if(span>.1f) panel(start,9f,span*2f,65f,7f,accent.copy(alpha=.09f))
+                    if(span>.1f) panel(start,8f,span*2f,69f,7f,accent.copy(alpha=.09f))
                     for(i in 0..38) {
                         val x=left+i*(right-left)/38f
                         val out=if(span<.1f) {if(x<mid)1f else 0f} else ((end-x)/(2f*span)).coerceIn(0f,1f)

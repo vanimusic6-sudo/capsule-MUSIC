@@ -75,7 +75,7 @@ internal fun DrawScope.markerHeart(ink:Color,x:Float,y:Float,s:Float) {
 }
 internal fun DrawScope.markerPlay(ink:Color,x:Float,y:Float,s:Float) {
     val path=Path().apply{moveTo(x,y);lineTo(x+s*.83f,y+s*.50f);lineTo(x,y+s);close()}
-    drawPath(path,ink.copy(alpha=ink.alpha*.13f))
+    drawPath(path,ink.copy(alpha=ink.alpha*.20f))
     drawPath(path,ink,style=Stroke(1.15f,cap=StrokeCap.Round,join=StrokeJoin.Round))
 }
 /** Metadata is a deliberate rounded stroke, distinct from decorative pen lines. */
@@ -107,4 +107,34 @@ internal fun StickerCanvas(modifier:Modifier, width:Float,height:Float, draw:Dra
             scale(scale,scale,Offset.Zero)
         }) { draw(ink,paper,accent) }
     }
+}
+
+/** Concentric contours share a single radius; insets cannot round independently. */
+internal data class StickerBounds(val x:Float,val y:Float,val width:Float,val height:Float,val radius:Float) {
+    fun inset(amount:Float):StickerBounds {
+        val d=amount.coerceIn(0f,minOf(width,height)*.5f)
+        return StickerBounds(x+d,y+d,width-2f*d,height-2f*d,(radius-d).coerceAtLeast(0f))
+    }
+}
+internal fun DrawScope.markerPanel(ink:Color,bounds:StickerBounds,fill:Color,strength:Float=.65f) {
+    markerSticker(ink,bounds.x,bounds.y,bounds.width,bounds.height,bounds.radius,fill)
+    val inner=bounds.inset(2f)
+    markerWash(ink,inner.x,inner.y,inner.width,inner.height,inner.radius,strength)
+}
+internal fun DrawScope.markerCenteredPlay(ink:Color,x:Float,y:Float,s:Float) {
+    markerPlay(ink,x-s*.415f,y-s*.5f,s)
+}
+internal fun DrawScope.markerSkip(ink:Color,x:Float,y:Float,s:Float,next:Boolean) {
+    val dir=if(next)1f else -1f
+    val tip=x+dir*s*.18f
+    val base=x-dir*s*.32f
+    val path=Path().apply {
+        moveTo(base,y-s*.38f);lineTo(tip,y);lineTo(base,y+s*.38f);close()
+    }
+    drawPath(path,ink.copy(alpha=ink.alpha*.15f))
+    drawPath(path,ink,style=Stroke(1.15f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+    markerLine(ink,x+dir*s*.34f,y-s*.38f,x+dir*s*.34f,y+s*.38f,1.15f)
+}
+internal fun DrawScope.markerDots(ink:Color,x:Float,y:Float) {
+    for(i in -1..1) drawCircle(ink,1.05f,Offset(x+i*3.4f,y))
 }
