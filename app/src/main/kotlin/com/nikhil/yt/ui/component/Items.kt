@@ -10,7 +10,6 @@ package com.nikhil.yt.ui.component
 import com.nikhil.yt.playback.visibleState
 
 import com.nikhil.yt.ui.component.StandardChrome
-import com.nikhil.yt.ui.component.VeluneLoader
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -1774,7 +1773,7 @@ private object Icon {
                 if (state == STATE_COMPLETED) Icon(
                     painter = painterResource(R.drawable.offline), contentDescription = null,
                     modifier = Modifier.size(18.dp),
-                ) else VeluneLoader(size = 18.dp)
+                ) else CapsuleDownloadingIcon(size = 18.dp)
             }
         }
     }

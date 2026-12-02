@@ -2,7 +2,7 @@ package com.nikhil.yt.ui.menu
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import com.nikhil.yt.ui.component.VeluneLoader
+import com.nikhil.yt.ui.component.CapsuleDownloadingIcon
 
 /**
  * Compatibility entry point for older More menus. All download progress
@@ -11,5 +11,5 @@ import com.nikhil.yt.ui.component.VeluneLoader
  */
 @Composable
 internal fun CapsuleDownloadComet() {
-    VeluneLoader(size = 24.dp)
+    CapsuleDownloadingIcon(size = 24.dp)
 }

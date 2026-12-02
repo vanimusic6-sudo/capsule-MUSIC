@@ -263,12 +263,12 @@ internal fun RowScope.PlaylistAction(
         modifier = Modifier.weight(1f).height(60.dp).semantics { contentDescription = label },
     ) {
         if (loading) {
-            VeluneLoader(size = 22.dp)
+            CapsuleDownloadingIcon(size = 24.dp, color = tint)
         } else if (favorite) {
             CapsuleFavoriteIcon(
                 liked = icon == R.drawable.favorite,
                 tint = if (enabled) StandardChrome.text else StandardChrome.text.copy(alpha = 0.35f),
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(24.dp),
                 interactionSource = interaction,
                 userActionToken = actionToken,
                 stateKey = favoriteKey,
@@ -277,7 +277,7 @@ internal fun RowScope.PlaylistAction(
             Icon(
                 painter = painterResource(capsuleCollectionActionIcon(icon)),
                 contentDescription = null,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(24.dp),
                 tint = if (enabled) tint else tint.copy(alpha = 0.35f),
             )
         }

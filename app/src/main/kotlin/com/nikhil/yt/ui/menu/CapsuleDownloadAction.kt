@@ -24,7 +24,7 @@ import kotlinx.coroutines.delay
 import androidx.media3.exoplayer.offline.Download
 import com.nikhil.yt.R
 import com.nikhil.yt.ui.component.DefaultDialog
-import com.nikhil.yt.ui.component.VeluneLoader
+import com.nikhil.yt.ui.component.CapsuleDownloadingIcon
 
 
 private val collectionParenthesisPattern = Regex("""\s*\(""")
@@ -279,7 +279,7 @@ internal fun CapsuleDownloadAction(
             },
             leadingContent = {
                 if (visual.isLoading) {
-                    VeluneLoader(size = 24.dp)
+                    CapsuleDownloadingIcon(size = 24.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Icon(
                         painter = painterResource(visual.iconRes),

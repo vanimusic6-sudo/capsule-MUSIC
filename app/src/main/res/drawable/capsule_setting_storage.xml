@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Capsule MUSIC original settings glyph. GPL-3.0. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M5,5 H19 Q21,5 21,7 V17 Q21,19 19,19 H5 Q3,19 3,17 V7 Q3,5 5,5 Z M3,13 H21 M7,16 L7.1,16 M11,16 L11.1,16" android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
+<!-- Capsule MUSIC original rounded UI glyph. GPL-3.0. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+ <path android:pathData="M6.5,5.2 H17.5 Q20.2,5.2 20.2,7.9 V16.1 Q20.2,18.8 17.5,18.8 H6.5 Q3.8,18.8 3.8,16.1 V7.9 Q3.8,5.2 6.5,5.2 Z M4.4,12.5 H19.6 M7.7,15.7 L7.8,15.7 M11,15.7 L11.1,15.7" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.95" android:strokeLineCap="round" android:strokeLineJoin="round" />
+ 
 </vector>

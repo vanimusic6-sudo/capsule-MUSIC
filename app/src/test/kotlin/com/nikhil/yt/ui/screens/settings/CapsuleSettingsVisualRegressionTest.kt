@@ -16,10 +16,16 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(glyphs.size >= 35)
         glyphs.forEach { name ->
             val xml = File(root, "res/drawable/$name.xml")
-            assertTrue("Missing settings glyph $name", xml.isFile)
-            val vector = xml.readText()
-            assertTrue(vector.contains("android:viewportWidth=\"24\""))
-            assertTrue(vector.contains("android:strokeLineCap=\"round\""))
+            val alias = File(root, "res/values/capsule_icon_aliases.xml").readText()
+            if (xml.isFile) {
+                val vector = xml.readText()
+                assertTrue(vector.contains("android:viewportWidth=\"24\""))
+                assertTrue(vector.contains("android:strokeLineCap=\"round\""))
+            } else {
+                val match = Regex("name=\"$name\">@drawable/([a-z_]+)</item>").find(alias)
+                assertTrue("Missing settings glyph $name", match != null)
+                assertTrue(File(root, "res/drawable/${match!!.groupValues[1]}.xml").isFile)
+            }
         }
     }
 
