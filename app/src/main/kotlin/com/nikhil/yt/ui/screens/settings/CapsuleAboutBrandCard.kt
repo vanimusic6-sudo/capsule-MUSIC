@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,8 +31,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,24 +58,28 @@ internal fun CapsuleAboutBrandCard() {
             val t = reveal.value.coerceIn(0f, 1f)
             drawRect(Brush.linearGradient(listOf(scheme.surfaceContainerHighest, material, scheme.surfaceContainerLow),
                 start = Offset.Zero, end = Offset(size.width, size.height)))
-            val extent = size.width * .58f
-            val x = size.width * .78f
-            val y = size.height * .34f
-            for (i in 0..2) {
-                val w = extent + i * 19.dp.toPx()
-                val h = w * .49f
-                drawRoundRect(ink.copy(alpha = (.065f-i*.013f)*t),
-                    topLeft = Offset(x-w*.5f + (1f-t)*20.dp.toPx(), y-h*.5f),
-                    size = Size(w,h), cornerRadius = CornerRadius(h*.5f),
-                    style = Stroke(width = 1.dp.toPx()))
+            // The mark and its atmosphere share the same origin and orbit angle.
+            val origin = Offset(56.dp.toPx(), 62.dp.toPx())
+            val haloRadius = 84.dp.toPx()
+            drawCircle(Brush.radialGradient(
+                listOf(ink.copy(alpha=.065f*t), Color.Transparent),
+                center=origin,radius=haloRadius),radius=haloRadius,center=origin)
+            rotate(-40f,origin) {
+                for(i in 0..2) {
+                    val w=(82+20*i).dp.toPx()
+                    val h=w*.44f
+                    drawOval(ink.copy(alpha=(.07f-i*.017f)*t),
+                        topLeft=Offset(origin.x-w*.5f,origin.y-h*.5f),
+                        size=Size(w,h),style=Stroke(.8.dp.toPx()))
+                }
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp)) {
             Image(
                 painter = painterResource(R.drawable.ic_capsule_monochrome),
-                colorFilter = ColorFilter.tint(ink),
+                colorFilter = ColorFilter.tint(ink.copy(alpha = .88f)),
                 contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.size(76.dp).graphicsLayer {
+                modifier = Modifier.size(76.dp).offset(x=(-6).dp).graphicsLayer {
                     val p = reveal.value
                     scaleX = .88f + .12f * p
                     scaleY = scaleX

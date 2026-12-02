@@ -690,7 +690,10 @@ fun AppearanceSettings(
                 ),
         )
 
-        CapsulePreviewPreference(SettingPreviewKind.PLAYER, playerDesign.name, enabled = true) {
+        CapsulePreviewPreference(SettingPreviewKind.PLAYER, playerDesign.name, enabled = true,
+            choices = CapsulePlayerDesign.entries.map { it.name },
+            onChoice = { selected -> onPlayerDesignChange(CapsulePlayerDesign.valueOf(selected)) },
+        ) {
             EnumListPreference(
                 title = { Text(stringResource(R.string.capsule_player_design)) },
                 icon = { Icon(painterResource(R.drawable.capsule_setting_player), contentDescription = null) },
@@ -728,7 +731,10 @@ fun AppearanceSettings(
             }
         }
 
-        CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true) {
+        CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true,
+            choices = PlayerBackgroundStyle.entries.map { it.name },
+            onChoice = { selected -> onPlayerBackgroundChange(PlayerBackgroundStyle.valueOf(selected)) }, playerLayout = playerDesign.name,
+        ) {
             EnumListPreference(
                 title = {
                     Text(
@@ -792,7 +798,10 @@ fun AppearanceSettings(
             )
         }
 
-        CapsulePreviewPreference(SettingPreviewKind.MINI_BACKGROUND, miniPlayerBackground.name, enabled = true) {
+        CapsulePreviewPreference(SettingPreviewKind.MINI_BACKGROUND, miniPlayerBackground.name, enabled = true,
+            choices = MiniPlayerBackgroundStyle.entries.map { it.name },
+            onChoice = { selected -> onMiniPlayerBackgroundChange(MiniPlayerBackgroundStyle.valueOf(selected)) },
+        ) {
             EnumListPreference(
                 title = {
                     Text(stringResource(R.string.mini_player_background_style))
@@ -1079,7 +1088,10 @@ fun AppearanceSettings(
                 ),
         )
 
-        CapsulePreviewPreference(SettingPreviewKind.LYRIC_ALIGNMENT, lyricsPosition.name, enabled = true) {
+        CapsulePreviewPreference(SettingPreviewKind.LYRIC_ALIGNMENT, lyricsPosition.name, enabled = true,
+            choices = LyricsPosition.entries.map { it.name },
+            onChoice = { selected -> onLyricsPositionChange(LyricsPosition.valueOf(selected)) },
+        ) {
             EnumListPreference(
                 title = {
                     Text(
@@ -1136,7 +1148,10 @@ fun AppearanceSettings(
             onCheckedChange = onLyricsUsePlayerThemeChange,
         )
 
-        CapsulePreviewPreference(SettingPreviewKind.LYRICS, lyricsAnimation.name, enabled = true) {
+        CapsulePreviewPreference(SettingPreviewKind.LYRICS, lyricsAnimation.name, enabled = true,
+            choices = LyricsAnimationStyle.entries.map { it.name },
+            onChoice = { selected -> onLyricsAnimationChange(LyricsAnimationStyle.valueOf(selected)) },
+        ) {
             EnumListPreference(
                 title = {
                     Text(

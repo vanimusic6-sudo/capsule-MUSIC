@@ -2,6 +2,21 @@
 package com.nikhil.yt.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.collect
+import com.nikhil.yt.ui.component.LocalCapsuleBackgroundMotionEnabled
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -44,6 +59,9 @@ internal fun CapsulePreviewPreference(
     kind: SettingPreviewKind,
     value: String,
     enabled: Boolean = true,
+    choices: List<String> = emptyList(),
+    onChoice: ((String) -> Unit)? = null,
+    playerLayout: String = "LIGHT",
     content: @Composable () -> Unit,
 ) {
     // The marker belongs to the same PreferenceEntry surface.
@@ -51,7 +69,9 @@ internal fun CapsulePreviewPreference(
         when (kind) {
             SettingPreviewKind.CROSSFADE, SettingPreviewKind.SILENCE, SettingPreviewKind.NORMALIZATION ->
                 AudioSettingDemonstration(kind, value, enabled)
-            else -> CapsuleVisualSettingPreview(kind, value, enabled)
+            else -> if (choices.size > 1 && onChoice != null) {
+                PreviewChoicePager(kind, value, choices, enabled, playerLayout, onChoice)
+            } else CapsuleVisualSettingPreview(kind, value, enabled, playerLayout = playerLayout)
         }
     }
     CompositionLocalProvider(
@@ -59,6 +79,52 @@ internal fun CapsulePreviewPreference(
         LocalSettingsMarker provides marker,
         content = content,
     )
+}
+
+/** One gesture settles one real preference. External dialog changes align the pager;
+ * observing only settled pages prevents writes for each drag frame. */
+@Composable
+private fun PreviewChoicePager(
+    kind: SettingPreviewKind, value: String, choices: List<String>, enabled: Boolean,
+    playerLayout: String, onChoice: (String) -> Unit,
+) {
+    val selected = choices.indexOf(value).coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = selected) { choices.size }
+    val latestValue by rememberUpdatedState(value)
+    val latestCallback by rememberUpdatedState(onChoice)
+    val latestChoices by rememberUpdatedState(choices)
+    val latestEnabled by rememberUpdatedState(enabled)
+    val scheme = MaterialTheme.colorScheme
+    LaunchedEffect(selected, choices) {
+        if (pager.settledPage != selected) pager.scrollToPage(selected)
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            val next = latestChoices.getOrNull(page)
+            if (latestEnabled && next != null && next != latestValue) latestCallback(next)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pager,
+            userScrollEnabled = enabled,
+            contentPadding = PaddingValues(horizontal = 19.dp),
+            pageSpacing = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            CapsuleVisualSettingPreview(
+                kind, choices[page], enabled, playerLayout = playerLayout,
+                activePage = pager.currentPage == page && !pager.isScrollInProgress,
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+            repeat(choices.size) { i ->
+                Box(Modifier.size(width = if (pager.currentPage == i) 13.dp else 4.dp, height = 4.dp)
+                    .background(scheme.onSurface.copy(alpha = if (pager.currentPage == i) .66f else .18f), CircleShape))
+            }
+        }
+    }
 }
 
 /** The audio illustrations deliberately retain the approved waveforms and reversible geometry.
@@ -74,16 +140,14 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
         else -> if (value == "true") 1f else 0f
     }
     val moving = target > 0f
-    val effect = remember(kind) { Animatable(target) }
+    val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
+    val effect = animateFloatAsState(target, tween(if (motionEnabled) 520 else 0, easing = CubicBezierEasing(.2f, .0f, .2f, 1f)), label = "audio-preview-state")
     val phase = remember(kind) { Animatable(0f) }
     var visible by remember { mutableStateOf(false) }
     var played by remember(kind, value) { mutableStateOf(false) }
-    LaunchedEffect(visible, target) {
-        if (visible) effect.animateTo(target, tween(520, easing = CubicBezierEasing(.2f, .0f, .2f, 1f)))
-        else effect.snapTo(target)
-    }
-    LaunchedEffect(visible, moving, kind, value) {
-        if (visible && moving && !played) {
+
+    LaunchedEffect(visible, moving, kind, value, motionEnabled) {
+        if (visible && moving && !played && motionEnabled) {
             phase.snapTo(0f)
             phase.animateTo(1f, tween(1100, easing = CubicBezierEasing(.25f,.1f,.25f,1f)))
             played = true
@@ -155,7 +219,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                     bar(a,left,82f,start,82f,2f)
                     if(span>.1f) bar(accent,start,82f,end,82f,3f)
                     bar(b,end,82f,right,82f,2f)
-                    if(moving) drawCircle(ink,3f,Offset(left+(right-left)*motion,82f))
+                    if(state>.001f) drawCircle(ink.copy(alpha=state),3f,Offset(left+(right-left)*motion,82f))
                 }
                 else -> Unit
             }

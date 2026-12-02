@@ -67,16 +67,13 @@ private val demoLyrics = listOf("The night is falling", "We follow the light", "
  * Only actual interactive settings install gesture handlers. Real player materials
  * render sample data in the same composables used during playback. */
 @Composable
-internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String, enabled: Boolean) {
+internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String, enabled: Boolean, playerLayout: String = "LIGHT", activePage: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
     var visible by remember { mutableStateOf(false) }
     val target = if (enabled && value == "true") 1f else 0f
-    val state = remember(kind) { Animatable(target) }
-    LaunchedEffect(visible, target, motionEnabled) {
-        if (visible && motionEnabled) state.animateTo(target, tween(420))
-        else state.snapTo(target)
-    }
+    // Keep a single reversible progress; layout visibility must not snap it on a toggle.
+    val state = animateFloatAsState(target, tween(if(motionEnabled) 460 else 0), label="visual-preview-state")
     val time = remember(kind) { Animatable(0f) }
     var demonstrated by remember(kind, value) { mutableStateOf(false) }
     val temporal = when (kind) {
@@ -86,17 +83,16 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
         SettingPreviewKind.LYRIC_SCROLL, SettingPreviewKind.VIDEO_AMBIENT -> target > 0f
         else -> false
     }
-    LaunchedEffect(visible, value, temporal, motionEnabled) {
-        if (visible && temporal && motionEnabled && !demonstrated) {
+    LaunchedEffect(visible, value, temporal, motionEnabled, activePage) {
+        if (visible && activePage && temporal && motionEnabled && !demonstrated) {
             time.snapTo(0f)
             time.animateTo(1f, tween(1500))
             demonstrated = true
-        } else if (!temporal || !motionEnabled) time.snapTo(0f)
+        } else if (!temporal || !motionEnabled) time.animateTo(0f, tween(if(motionEnabled) 460 else 0))
     }
     val sharedClock = remember(time) { derivedStateOf { STATIC_BACKGROUND_TIME_MS + (time.value * 2400f).toLong() } }
     val height = when(kind) {
-        SettingPreviewKind.PLAYER -> 140.dp
-        SettingPreviewKind.BACKGROUND -> 112.dp
+        SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> 166.dp
         SettingPreviewKind.MINI_BACKGROUND -> 84.dp
         SettingPreviewKind.SWIPE -> 104.dp
         SettingPreviewKind.VIDEO_AMBIENT -> 112.dp
@@ -118,12 +114,13 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
         when(kind) {
             SettingPreviewKind.PLAYER -> {
                 val immersive by animateFloatAsState(if(value=="IMMERSIVE") 1f else 0f,tween(if(motionEnabled) 320 else 0),label="layout-marker")
-                LayoutMarker(immersive)
+                LayoutMarker(immersive, clock = sharedClock)
             }
-            SettingPreviewKind.BACKGROUND, SettingPreviewKind.MINI_BACKGROUND ->
-                Crossfade(targetState=value, animationSpec=tween(if(motionEnabled) 240 else 0), label="material-marker") { selected ->
-                    MaterialMarker(kind, selected, sharedClock)
-                }
+            SettingPreviewKind.BACKGROUND ->
+                LayoutMarker(if(playerLayout=="IMMERSIVE") 1f else 0f,
+                    background=PlayerBackgroundStyle.entries.firstOrNull { it.name==value } ?: PlayerBackgroundStyle.DEFAULT,
+                    clock=sharedClock)
+            SettingPreviewKind.MINI_BACKGROUND -> MaterialMarker(kind, value, sharedClock)
             SettingPreviewKind.SWIPE -> DemoSwipe(enabled=target>0f,motionEnabled=motionEnabled,progress=state.value)
             SettingPreviewKind.CROP -> DemoCrop(state.value)
             SettingPreviewKind.VIDEO_AMBIENT -> DemoVideo(state.value,time.value)
@@ -160,7 +157,7 @@ private fun SketchBar(width: Dp, height: Dp, color: Color, modifier: Modifier = 
 
 /** The lower edge belongs to the card rather than looking like another boxed widget. */
 private fun Modifier.mergeIntoCard(color: Color): Modifier = drawWithCache {
-    val fade = Brush.verticalGradient(0f to Color.Transparent, .58f to Color.Transparent,
+    val fade = Brush.verticalGradient(0f to Color.Transparent, .78f to Color.Transparent,
         1f to color,startY=0f,endY=size.height.coerceAtLeast(1f))
     onDrawWithContent { drawContent(); drawRect(fade) }
 }
@@ -179,27 +176,43 @@ private fun DemoProgress(progress:Float, ink:Color, modifier:Modifier=Modifier) 
 
 /** Show a substantial fragment of the layout; fade the lower part into the parent card. */
 @Composable
-private fun LayoutMarker(immersive: Float) {
+private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT, clock: State<Long>) {
     val scheme=MaterialTheme.colorScheme
     val surface=scheme.surfaceContainerLow
-    val ink=scheme.onSurface
+    val ink=if(background==PlayerBackgroundStyle.DEFAULT) scheme.onSurface else Color.White
     val line=ink.copy(alpha=.20f)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
         val w=minOf(maxWidth*.62f,166.dp)
-        val cover=w*(.72f+.28f*immersive)
+        val lightCover=minOf(w*.70f,76.dp)
+        val cover=lightCover*(1f-immersive)+w*immersive
+        val coverHeight=lightCover*(1f-immersive)+88.dp*immersive
         // A second, understated plane gives the composition a foreground and background.
         Box(Modifier.align(Alignment.BottomCenter).offset(x=(-18).dp,y=16.dp)
-            .width(w).height(118.dp).graphicsLayer{rotationZ=-9f}
-            .background(scheme.surfaceContainerHigh.copy(alpha=.64f),RoundedCornerShape(16.dp)))
-        Box(Modifier.width(w).height(134.dp).offset(x=12.dp,y=10.dp)
+            .width(w).height(146.dp).graphicsLayer{rotationZ=-9f}
+            .background(scheme.surfaceContainerHigh.copy(alpha=.64f),RoundedCornerShape(16.dp))
+            .border(1.dp,scheme.onSurface.copy(alpha=.11f),RoundedCornerShape(16.dp)))
+        Box(Modifier.width(w).height(160.dp).offset(x=8.dp,y=4.dp)
             .clip(RoundedCornerShape(topStart=16.dp,topEnd=16.dp))
             .background(scheme.surfaceContainerHighest).mergeIntoCard(surface)) {
+            PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
             Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(9.dp*(1f-immersive)))
-                DemoCover(0,Modifier.width(cover).height(59.dp+17.dp*immersive),radius=9.dp*(1f-immersive))
-                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=9.dp),
-                    verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    SketchBar(54.dp,5.dp,ink.copy(alpha=.76f))
+                Spacer(Modifier.height(8.dp*(1f-immersive)))
+                if(immersive<.99f) Row(Modifier.fillMaxWidth().padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically) {
+                    DemoGlyph(R.drawable.expand_more,ink.copy(alpha=.55f),10.dp)
+                    Spacer(Modifier.weight(1f))
+                    SketchBar(22.dp,2.dp,line)
+                    Spacer(Modifier.weight(1f))
+                    DemoGlyph(R.drawable.capsule_setting_lyrics,ink.copy(alpha=.55f),10.dp)
+                }
+                Spacer(Modifier.height(3.dp*(1f-immersive)))
+                DemoCover(0,Modifier.width(cover).height(coverHeight),radius=9.dp*(1f-immersive))
+                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        SketchBar(54.dp,5.dp,ink.copy(alpha=.76f))
+                        Spacer(Modifier.weight(1f))
+                        DemoGlyph(R.drawable.favorite_border,ink.copy(alpha=.65f),12.dp)
+                    }
                     SketchBar(36.dp,3.dp,line)
                     Box(Modifier.fillMaxWidth().height(2.dp).background(line,CircleShape)) {
                         Box(Modifier.fillMaxWidth(.39f).fillMaxHeight().background(ink.copy(alpha=.64f),CircleShape))
@@ -282,6 +295,8 @@ private fun DemoCrop(progress:Float) {
         val width=wide+(h-wide)*progress
         val shape=RoundedCornerShape(10.dp)
         Box(Modifier.width(wide).height(h)) {
+            Box(Modifier.matchParentSize().graphicsLayer { rotationZ = -7f; alpha=.23f }
+                .background(scheme.surfaceContainerHighest,RoundedCornerShape(10.dp)))
             Box(Modifier.matchParentSize().graphicsLayer { alpha=.36f }) {
                 DemoCover(0,Modifier.fillMaxSize(),10.dp)
             }
@@ -397,7 +412,8 @@ private fun DemoVideo(progress:Float,time:Float) {
             PlayerBackground(PlayerBackgroundStyle.SCENE_LIGHT,previewPalette,animated=false)
             Box(Modifier.matchParentSize().mergeIntoCard(scheme.surfaceContainerLow))
         }
-        Box(Modifier.width(w).aspectRatio(16f/9f).clip(RoundedCornerShape(12.dp))) {
+        Box(Modifier.width(w).aspectRatio(16f/9f).clip(RoundedCornerShape(12.dp))
+            .border(1.dp,scheme.onSurface.copy(alpha=.14f),RoundedCornerShape(12.dp))) {
             DemoCover(0,Modifier.fillMaxSize(),0.dp)
             Box(Modifier.align(Alignment.Center).size(29.dp).background(scheme.onSurface.copy(alpha=.13f),CircleShape),
                 contentAlignment=Alignment.Center) { DemoGlyph(R.drawable.ic_play_white,scheme.onSurface.copy(alpha=.75f),15.dp) }
@@ -411,6 +427,8 @@ private fun DemoNavigation(progress:Float) {
     val scheme=MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
         val w=minOf(maxWidth*.86f,252.dp)
+        Box(Modifier.width(w*.87f).height(73.dp).offset(x=(-10).dp,y=9.dp).graphicsLayer{rotationZ=-6f}
+            .background(scheme.surfaceContainerHigh.copy(alpha=.75f),RoundedCornerShape(15.dp)))
         Box(Modifier.width(w).height(88.dp).offset(x=10.dp,y=12.dp)
             .clip(RoundedCornerShape(topStart=15.dp,topEnd=15.dp)).background(scheme.surfaceContainerHighest)) {
             Column(Modifier.fillMaxSize().padding(horizontal=11.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
@@ -442,7 +460,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
     var selected by remember { mutableIntStateOf(1) }
     val active=when(kind) {
         SettingPreviewKind.LYRIC_SEEK -> if(enabled)selected else 1
-        SettingPreviewKind.LYRIC_SCROLL -> if(enabled && phase>.55f)2 else 1
+        SettingPreviewKind.LYRIC_SCROLL -> if(phase>.55f)2 else 1
         SettingPreviewKind.LYRICS -> if(value!="NONE" && phase>.66f)2 else 1
         else -> 1
     }
@@ -454,7 +472,9 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
         "RIGHT"->TextAlign.End
         else->TextAlign.Start
     } else TextAlign.Start
-    Column(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=6.dp),verticalArrangement=Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=6.dp)
+        .clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHighest.copy(alpha=.64f))
+        .padding(horizontal=12.dp,vertical=4.dp).mergeIntoCard(scheme.surfaceContainerLow),verticalArrangement=Arrangement.Center) {
         for(i in demoLyrics.indices) {
             val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
             val karaoke=kind==SettingPreviewKind.LYRICS && value in listOf("KARAOKE","APPLE","ARCHIVE_TUNE")
@@ -466,7 +486,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                 customActions=listOf(CustomAccessibilityAction(next){selected=i;true})
             } else Modifier
             Box(Modifier.fillMaxWidth().height(21.dp).then(lineGesture).graphicsLayer {
-                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -7.dp.toPx()*progress*phase else if(slide) -4.dp.toPx()*phase else 0f
+                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -7.dp.toPx()*phase else if(slide) -4.dp.toPx()*phase else 0f
             }.background(if(glow) scheme.primary.copy(alpha=.12f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
                 Text(demoLyrics[i],fontSize=12.sp,lineHeight=16.sp,fontWeight=if(focus>.5f) FontWeight.Bold else FontWeight.Medium,
                     textAlign=alignment,color=if(karaoke && focus>.5f) scheme.primary else fg,maxLines=1,overflow=TextOverflow.Ellipsis,
@@ -483,7 +503,11 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
 @Composable
 private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
     val scheme=MaterialTheme.colorScheme
-    Canvas(Modifier.fillMaxSize().padding(horizontal=23.dp,vertical=6.dp)) {
+    Canvas(Modifier.fillMaxSize().padding(horizontal=23.dp,vertical=6.dp)
+        .drawWithCache {
+            val wash=Brush.radialGradient(listOf(scheme.onSurface.copy(alpha=.035f),Color.Transparent),center=size.let { Offset(it.width*.5f,it.height*.5f) },radius=size.width.coerceAtLeast(1f)*.42f)
+            onDrawBehind { drawRect(wash) }
+        }) {
         val w=size.width
         val h=size.height
         if(w<=0f || h<=0f) return@Canvas
@@ -498,6 +522,8 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
         fun frame(a:Float,b:Float,width:Float,height:Float,color:Color=ink.copy(alpha=.33f)) {
             drawRoundRect(Brush.linearGradient(listOf(ink.copy(alpha=.12f),ink.copy(alpha=.035f)),pt(a,b),pt(a+width,b+height)),pt(a,b),Size(width*u,height*u),CornerRadius(5f*u))
             drawRoundRect(color.copy(alpha=color.alpha*.70f),pt(a,b),Size(width*u,height*u),CornerRadius(5f*u),style=Stroke(.75f*u))
+            // Restrained broken guide strokes convey direction, not noise.
+            if(width>35f) drawLine(color.copy(alpha=.30f),pt(a+5f,b+height+2f),pt(a+width-5f,b+height+2f),u*.65f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(3f*u,4f*u)))
         }
         fun arrow(a:Float,b:Float,c:Float,d:Float) {
             line(a,b,c,d,accent.copy(alpha=.75f*state))
