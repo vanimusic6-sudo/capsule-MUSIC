@@ -382,7 +382,6 @@ fun PlayerSettings(
             ),
         )
 
-        CapsuleSettingsBanner(SettingsBannerKind.PLAYBACK)
 
         PreferenceGroupTitle(
             title = stringResource(R.string.player),
@@ -513,11 +512,13 @@ fun PlayerSettings(
         }
 
         if (advancedSettings) {
-        CrossfadeSliderPreference(
-            value = audioCrossfadeSeconds,
-            onValueChange = onAudioCrossfadeSecondsChange,
-            isEnabled = !audioOffload,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.CROSSFADE, audioCrossfadeSeconds.toString(), enabled = !audioOffload) {
+            CrossfadeSliderPreference(
+                value = audioCrossfadeSeconds,
+                onValueChange = onAudioCrossfadeSecondsChange,
+                isEnabled = !audioOffload,
+            )
+        }
         }
 
         if (advancedSettings) {

@@ -328,7 +328,6 @@ fun CapsuleCustomizeSettings(
             ),
         )
 
-        CapsuleSettingsBanner(SettingsBannerKind.CUSTOMIZE)
 
         PreferenceGroupTitle(
             title = stringResource(R.string.capsule_customize_edit_section),

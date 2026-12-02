@@ -155,7 +155,6 @@ fun PrivacySettings(
             )
         )
 
-        CapsuleSettingsBanner(SettingsBannerKind.PRIVACY)
 
         PreferenceGroupTitle(
             title = stringResource(R.string.listen_history)

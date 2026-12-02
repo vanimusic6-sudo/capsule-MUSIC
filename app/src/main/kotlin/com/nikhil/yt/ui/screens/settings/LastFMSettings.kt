@@ -285,7 +285,6 @@ fun LastFMSettings(
             )
         )
 
-        CapsuleSettingsBanner(SettingsBannerKind.NETWORK)
 
         PreferenceGroupTitle(
             title = stringResource(R.string.account),

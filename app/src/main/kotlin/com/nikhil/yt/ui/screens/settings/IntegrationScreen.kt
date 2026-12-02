@@ -73,7 +73,6 @@ fun IntegrationScreen(
             )
         )
 
-        CapsuleSettingsBanner(SettingsBannerKind.NETWORK)
 
         PreferenceGroupTitle(
                 title = stringResource(R.string.general),

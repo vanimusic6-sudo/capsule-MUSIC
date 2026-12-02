@@ -261,7 +261,7 @@ fun MusicTogetherScreen(
             ),
         )
 
-        CapsuleSettingsBanner(SettingsBannerKind.SOCIAL)
+
         StatusCard(
             state = sessionState,
             onCopyText = { labelRes, value ->

@@ -226,8 +226,6 @@ fun StorageSettings(
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "capsule-settings-visual") { CapsuleSettingsBanner(SettingsBannerKind.STORAGE, modifier = Modifier, horizontalInset = 0.dp) }
-
             item {
                 Row(
                     modifier =

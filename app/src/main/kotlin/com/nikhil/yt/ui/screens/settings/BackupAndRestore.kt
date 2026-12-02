@@ -207,8 +207,6 @@ fun BackupAndRestore(
                 bottom = settingsBottomContentPadding(extra = 16.dp),
             ),
         ) {
-            item(key = "capsule-settings-visual") { CapsuleSettingsBanner(SettingsBannerKind.BACKUP, modifier = Modifier, horizontalInset = 0.dp) }
-
             item {
                 BackupSettingsItemStyle(
                     icon = painterResource(R.drawable.capsule_setting_backup),

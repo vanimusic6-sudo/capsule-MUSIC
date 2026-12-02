@@ -115,9 +115,6 @@ fun VeluneAccountSettingsScreen(
             contentPadding = PaddingValues(bottom = settingsBottomContentPadding() + 32.dp),
         ) {
 
-            item(key = "capsule-account-visual") {
-                CapsuleSettingsBanner(SettingsBannerKind.ACCOUNT, horizontalInset = 0.dp)
-            }
             // Settings Section
             item {
                 AccountSectionHeader("Settings")

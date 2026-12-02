@@ -195,7 +195,6 @@ fun DebugSettings(
                 .padding(bottom = settingsBottomContentPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CapsuleSettingsBanner(SettingsBannerKind.LAB)
 
             PreferenceGroupTitle(
                 title = stringResource(R.string.experimental_features)

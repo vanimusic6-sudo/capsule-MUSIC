@@ -449,7 +449,6 @@ fun AppearanceSettings(
          * =========================
          */
 
-        CapsuleSettingsBanner(SettingsBannerKind.APPEARANCE)
 
         PreferenceGroupTitle(
             title =
@@ -547,7 +546,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.capsule_setting_theme,
+                        R.drawable.capsule_setting_moon,
                     ),
                     null,
                 )
@@ -688,18 +687,20 @@ fun AppearanceSettings(
                 ),
         )
 
-        EnumListPreference(
-            title = { Text(stringResource(R.string.capsule_player_design)) },
-            icon = { Icon(painterResource(R.drawable.capsule_setting_player), contentDescription = null) },
-            selectedValue = playerDesign,
-            onValueSelected = onPlayerDesignChange,
-            valueText = {
-                stringResource(when (it) {
-                    CapsulePlayerDesign.LIGHT -> R.string.capsule_player_light
-                    CapsulePlayerDesign.IMMERSIVE -> R.string.capsule_player_immersive
-                })
-            },
-        )
+        CapsulePreviewPreference(SettingPreviewKind.PLAYER, playerDesign.name, enabled = true) {
+            EnumListPreference(
+                title = { Text(stringResource(R.string.capsule_player_design)) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_player), contentDescription = null) },
+                selectedValue = playerDesign,
+                onValueSelected = onPlayerDesignChange,
+                valueText = {
+                    stringResource(when (it) {
+                        CapsulePlayerDesign.LIGHT -> R.string.capsule_player_light
+                        CapsulePlayerDesign.IMMERSIVE -> R.string.capsule_player_immersive
+                    })
+                },
+            )
+        }
 
         SwitchPreference(
             title = { Text(stringResource(R.string.capsule_scroll_to_lyrics_title)) },
@@ -869,26 +870,28 @@ fun AppearanceSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.enable_swipe_thumbnail,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_image,
-                    ),
-                    null,
-                )
-            },
-            checked = swipeThumbnail,
-            onCheckedChange =
-                onSwipeThumbnailChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.SWIPE, swipeThumbnail.toString(), enabled = true) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.enable_swipe_thumbnail,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_gesture,
+                        ),
+                        null,
+                    )
+                },
+                checked = swipeThumbnail,
+                onCheckedChange =
+                    onSwipeThumbnailChange,
+            )
+        }
         }
 
         if (advancedSettings) {
@@ -1116,65 +1119,67 @@ fun AppearanceSettings(
             onCheckedChange = onLyricsUsePlayerThemeChange,
         )
 
-        EnumListPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.lyrics_animation_style,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_lyrics,
-                    ),
-                    null,
-                )
-            },
-            selectedValue =
-                lyricsAnimation,
-            onValueSelected =
-                onLyricsAnimationChange,
-            valueText = {
-                when (it) {
-                    LyricsAnimationStyle.NONE ->
+        CapsulePreviewPreference(SettingPreviewKind.LYRICS, lyricsAnimation.name, enabled = true) {
+            EnumListPreference(
+                title = {
+                    Text(
                         stringResource(
-                            R.string.none,
-                        )
-
-                    LyricsAnimationStyle.FADE ->
-                        stringResource(
-                            R.string.fade,
-                        )
-
-                    LyricsAnimationStyle.GLOW ->
-                        stringResource(
-                            R.string.glow,
-                        )
-
-                    LyricsAnimationStyle.SLIDE ->
-                        stringResource(
-                            R.string.slide,
-                        )
-
-                    LyricsAnimationStyle.KARAOKE ->
-                        stringResource(
-                            R.string.karaoke,
-                        )
-
-                    LyricsAnimationStyle.APPLE ->
-                        stringResource(
-                            R.string.apple_music_style,
-                        )
-
-                    LyricsAnimationStyle.ARCHIVE_TUNE ->
-                        stringResource(
-                            R.string.archive_tune_style,
-                        )
-                }
-            },
-        )
+                            R.string.lyrics_animation_style,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_lyrics,
+                        ),
+                        null,
+                    )
+                },
+                selectedValue =
+                    lyricsAnimation,
+                onValueSelected =
+                    onLyricsAnimationChange,
+                valueText = {
+                    when (it) {
+                        LyricsAnimationStyle.NONE ->
+                            stringResource(
+                                R.string.none,
+                            )
+    
+                        LyricsAnimationStyle.FADE ->
+                            stringResource(
+                                R.string.fade,
+                            )
+    
+                        LyricsAnimationStyle.GLOW ->
+                            stringResource(
+                                R.string.glow,
+                            )
+    
+                        LyricsAnimationStyle.SLIDE ->
+                            stringResource(
+                                R.string.slide,
+                            )
+    
+                        LyricsAnimationStyle.KARAOKE ->
+                            stringResource(
+                                R.string.karaoke,
+                            )
+    
+                        LyricsAnimationStyle.APPLE ->
+                            stringResource(
+                                R.string.apple_music_style,
+                            )
+    
+                        LyricsAnimationStyle.ARCHIVE_TUNE ->
+                            stringResource(
+                                R.string.archive_tune_style,
+                            )
+                    }
+                },
+            )
+        }
 
         if (advancedSettings) {
         SwitchPreference(

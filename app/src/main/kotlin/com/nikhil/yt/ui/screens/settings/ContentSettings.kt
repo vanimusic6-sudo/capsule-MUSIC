@@ -124,7 +124,6 @@ fun ContentSettings(
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding()),
     ) {
-        CapsuleSettingsBanner(SettingsBannerKind.CONTENT)
 
         PreferenceGroupTitle(title = stringResource(R.string.general))
         if (advancedSettings) {
@@ -270,7 +269,7 @@ fun ContentSettings(
         }
 
         if (advancedSettings) {
-            CapsuleSettingsBanner(SettingsBannerKind.LYRICS)
+
         PreferenceGroupTitle(title = stringResource(R.string.lyrics))
             SwitchPreference(
                 title = { Text("Better Lyrics · Portato (QQ)") },

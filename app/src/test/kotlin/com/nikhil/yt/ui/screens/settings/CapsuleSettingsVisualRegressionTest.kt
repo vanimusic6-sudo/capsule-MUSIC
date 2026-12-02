@@ -29,12 +29,16 @@ class CapsuleSettingsVisualRegressionTest {
         }
     }
 
-    @Test fun settingsBannersHaveBoundedVisibleEntryMotionWithoutInfiniteAnimation() {
-        val text = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings/CapsuleSettingsBanner.kt").readText()
+    @Test fun settingPreviewsHaveBoundedVisibleEntryMotionWithoutInfiniteAnimation() {
+        val text = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings/CapsulePreviewPreference.kt").readText()
         assertTrue(text.contains("boundsInWindow()"))
-        assertTrue(text.contains("if (visible && !played)"))
-        assertTrue(text.contains("tween(1250"))
+        assertTrue(text.contains("if (visible && moving && !played)"))
+        assertTrue(text.contains("tween(1100"))
         assertFalse(text.contains("rememberInfiniteTransition"))
         assertFalse(text.contains("while (true)"))
+        val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")
+        assertTrue(File(settings, "AppearanceSettings.kt").readText().contains("CapsulePreviewPreference(SettingPreviewKind.SWIPE"))
+        assertTrue(File(settings, "PlayerSettings.kt").readText().contains("CapsulePreviewPreference(SettingPreviewKind.CROSSFADE"))
+        assertFalse(settings.walkTopDown().filter { it.extension == "kt" }.any { it.readText().contains("CapsuleSettingsBanner(") })
     }
 }
