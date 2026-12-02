@@ -315,6 +315,7 @@ fun CapsuleCustomizeSettings(
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
             )
+            .settingsPinnedHeaderPadding()
             .verticalScroll(
                 rememberScrollState(),
                 flingBehavior = rememberSettingsFlingBehavior(),
@@ -322,11 +323,6 @@ fun CapsuleCustomizeSettings(
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding()),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
-            ),
-        )
 
 
         PreferenceGroupTitle(
@@ -483,19 +479,5 @@ fun CapsuleCustomizeSettings(
         Spacer(Modifier.height(96.dp))
     }
 
-    TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.capsule_customize_title)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.capsule_customize_title))
 }

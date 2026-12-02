@@ -273,17 +273,11 @@ fun LastFMSettings(
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding())
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
-                )
-            )
-        )
 
 
         PreferenceGroupTitle(
@@ -524,19 +518,5 @@ fun LastFMSettings(
         )
     }
 
-    TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.lastfm_integration)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        }
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.lastfm_integration))
 }

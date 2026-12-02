@@ -251,15 +251,11 @@ fun MusicTogetherScreen(
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding()),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
-            ),
-        )
 
 
         StatusCard(
@@ -337,19 +333,7 @@ fun MusicTogetherScreen(
         )
     }
 
-    TopAppBar(
-        modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.music_together)) },
-        navigationIcon = {
-            AtIconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(painterResource(R.drawable.arrow_back), null)
-            }
-        },
-        scrollBehavior = scrollBehavior,
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.music_together))
 }
 
 @Composable

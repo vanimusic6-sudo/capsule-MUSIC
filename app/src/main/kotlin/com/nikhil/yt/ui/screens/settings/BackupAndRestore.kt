@@ -169,24 +169,7 @@ fun BackupAndRestore(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text(stringResource(R.string.backup_restore)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.backup_restore))
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->

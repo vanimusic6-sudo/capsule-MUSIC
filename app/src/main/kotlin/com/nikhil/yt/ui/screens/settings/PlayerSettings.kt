@@ -370,17 +370,11 @@ fun PlayerSettings(
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
             )
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding()),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top,
-                ),
-            ),
-        )
 
 
         PreferenceGroupTitle(
@@ -824,22 +818,5 @@ fun PlayerSettings(
         }
     }
 
-    TopAppBar(
-        modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = {
-            Text(stringResource(R.string.player_and_audio))
-        },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-        scrollBehavior = scrollBehavior,
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.player_and_audio))
 }

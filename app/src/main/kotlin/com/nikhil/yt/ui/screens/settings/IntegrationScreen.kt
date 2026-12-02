@@ -61,17 +61,11 @@ fun IntegrationScreen(
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding())
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
-                )
-            )
-        )
 
 
         PreferenceGroupTitle(
@@ -111,21 +105,7 @@ fun IntegrationScreen(
         )
     }
 
-    TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.integration)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null
-                )
-            }
-        }
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.integration))
 
     if (showListenBrainzTokenEditor.value) {
         TextFieldDialog(

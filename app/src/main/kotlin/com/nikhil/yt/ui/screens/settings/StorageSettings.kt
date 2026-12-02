@@ -188,22 +188,7 @@ fun StorageSettings(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text(stringResource(R.string.storage)) },
-                navigationIcon = {
-                    IconButton(onClick = navController::navigateUp) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.storage))
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->

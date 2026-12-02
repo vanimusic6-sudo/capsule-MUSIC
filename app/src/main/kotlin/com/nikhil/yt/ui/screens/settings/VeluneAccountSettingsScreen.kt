@@ -86,22 +86,7 @@ fun VeluneAccountSettingsScreen(
             LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Horizontal),
         topBar = {
-            TopAppBar(
-        modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text("Account", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = "Back",
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.account))
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->

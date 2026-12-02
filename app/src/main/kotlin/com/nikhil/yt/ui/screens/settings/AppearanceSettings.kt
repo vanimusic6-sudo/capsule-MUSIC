@@ -429,9 +429,10 @@ fun AppearanceSettings(
             // area is a trailing spacer so rows can travel behind liquid glass while scrolling.
             .windowInsetsPadding(
                 playerAwareInsets.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
+                    WindowInsetsSides.Horizontal,
                 ),
             )
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null),
     ) {
@@ -1868,31 +1869,7 @@ fun AppearanceSettings(
         Spacer(Modifier.height(playerAwareBottomPadding))
     }
 
-    TopAppBar(
-        modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = {
-            Text(
-                stringResource(
-                    R.string.appearance,
-                ),
-            )
-        },
-        navigationIcon = {
-            IconButton(
-                onClick =
-                    navController::navigateUp,
-                onLongClick =
-                    navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(
-                        R.drawable.arrow_back,
-                    ),
-                    contentDescription = null,
-                )
-            }
-        },
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.appearance))
 }
 
 enum class DarkMode {

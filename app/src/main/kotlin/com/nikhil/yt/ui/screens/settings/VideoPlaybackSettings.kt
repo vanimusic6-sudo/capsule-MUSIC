@@ -59,15 +59,11 @@ fun VideoPlaybackSettings(
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
             )
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding()),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
-            ),
-        )
 
 
         PreferenceGroupTitle(title = stringResource(R.string.capsule_video_quality_title))
@@ -137,21 +133,7 @@ fun VideoPlaybackSettings(
         Spacer(Modifier.height(96.dp))
     }
 
-    TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.capsule_video_settings_title)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                androidx.compose.material3.Icon(
-                    painter = androidx.compose.ui.res.painterResource(com.nikhil.yt.R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.capsule_video_settings_title))
 }
 
 @Composable

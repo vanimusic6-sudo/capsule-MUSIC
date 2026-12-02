@@ -165,25 +165,7 @@ fun DebugSettings(
             LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Horizontal),
         topBar = {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.experiment_settings),
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain
-                    ) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
-                    }
-                }
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.experiment_settings))
         }
     ) { innerPadding: PaddingValues ->
         Column(
