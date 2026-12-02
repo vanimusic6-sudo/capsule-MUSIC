@@ -147,7 +147,7 @@ internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: 
 /**
  * A small landing accent driven by actual closing velocity. It is zero at
  * both ends, continuous through a reversal, and never changes the sheet anchor.
- * Mini settles down by at most 0.60 dp; the navigation remains rigid.
+ * Mini settles down by at most 0.18 dp; the navigation remains rigid.
  */
 internal fun playerDockLanding(progress: Float, velocityFraction: Float): Float {
     if (!velocityFraction.isFinite() || velocityFraction >= 0f) return 0f
@@ -168,7 +168,7 @@ internal fun playerMiniTravelPx(progress: Float, dockTop: Float, density: Float,
     val geometry = playerFrameGeometryProgress(progress)
     // The compact material and the expanding frame now share their top edge.
     return -dockTop.coerceAtLeast(0f) * geometry +
-        0.60f * density * playerDockLanding(progress, velocityFraction)
+        0.18f * density * playerDockLanding(progress, velocityFraction)
 }
 
 internal fun playerNavigationTravelPx(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float {
@@ -251,8 +251,8 @@ internal fun playerFrameGeometryProgress(progress: Float): Float {
     // position by another easing. The latter creates a second acceleration
     // just when the closing spring is supposed to be braking.
     // This mapping is C2 at both joins, with a bounded spatial derivative.
-    val start = 0.025f
-    val end = 0.085f
+    val start = 0f
+    val end = 0.055f
     val span = end - start
     val normalization = 1f - (start + end) * 0.5f
     if (p <= start) return 0f

@@ -34,6 +34,30 @@ import org.robolectric.annotation.Config
 class CapsuleVideoArtworkTransitionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun modeSwitchGeometryAndDissolveTravelTogether() {
+        for (style in CapsuleVideoBlendStyle.entries) {
+            var previous = 1f
+            for (i in 0..1000) {
+                val p = i / 1000f
+                val photo = capsulePhotoOpacity(p, style)
+                assertTrue(photo in 0f..1f)
+                assertTrue(photo <= previous + 0.00001f)
+                assertTrue("No sharp optical step", previous - photo < 0.004f)
+                val zoom = capsuleCoverDissolveZoom(photo)
+                assertTrue(zoom in 1f..1.0241f)
+                previous = photo
+            }
+            assertTrue("Video already emerges midway through its physical morph",
+                capsulePhotoOpacity(0.5f, style) in 0.15f..0.85f)
+        }
+        assertEquals(0f, capsuleVideoGeometryProgress(0f), 0f)
+        assertTrue(capsuleVideoGeometryProgress(0.05f) > 0.02f)
+        assertEquals(1f, capsuleVideoGeometryProgress(1f), 0f)
+        assertEquals(1f, capsuleCoverDissolveZoom(0f), 0f)
+        assertEquals(1f, capsuleCoverDissolveZoom(1f), 0f)
+        assertEquals(1f, capsuleCoverDissolveZoom(Float.NaN), 0f)
+    }
+
     @Test fun videoMaskAndIntegerChildShareCentreAtOddPixelSizes() {
         for (cover in listOf(319, 320, 321, 481)) {
             for (video in listOf(135, 203, 270, 360, 479)) {

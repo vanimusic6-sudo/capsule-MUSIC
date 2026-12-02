@@ -356,7 +356,7 @@ class PlayerOpeningMotionTest {
         for (density in listOf(1f, 2f, 3.5f)) {
             assertEquals(0f, playerMiniTravelPx(0f, 590f * density, density, -1f), 0f)
             assertEquals(0f, playerNavigationTravelPx(0f, 60f * density, density, -1f), 0f)
-            assertEquals(0.60f * density, playerMiniTravelPx(0.0262f, 590f * density, density, -0.3f) - playerMiniTravelPx(0.0262f, 590f * density, density, 0f), 0.001f)
+            assertEquals(0.18f * density, playerMiniTravelPx(0.0262f, 590f * density, density, -0.3f) - playerMiniTravelPx(0.0262f, 590f * density, density, 0f), 0.001f)
             assertEquals(0f, (playerNavigationStretch(0.0262f, 60f * density, density, -0.3f) - 1f) * 60f * density, 0.001f)
             assertEquals(1f, playerNavigationStretch(0f, 60f * density, density, -1f), 0f)
             assertEquals(0f, playerDockLanding(0.0262f, 0.3f), 0f)
@@ -366,7 +366,7 @@ class PlayerOpeningMotionTest {
                 val landing = playerDockLanding(p, -0.3f)
                 assertTrue(landing in 0f..1f)
                 if (p >= 0.085f || p <= 0.001f) assertEquals(0f, landing, 0.0001f)
-                assertTrue(playerMiniTravelPx(p, 590f * density, density, -0.3f) <= 0.60f * density + 0.001f)
+                assertTrue(playerMiniTravelPx(p, 590f * density, density, -0.3f) <= 0.18f * density + 0.001f)
                 val height = 60f * density
                 val translation = playerNavigationTravelPx(p, height, density, -0.3f)
                 val stretch = playerNavigationStretch(p, height, density, -0.3f)
@@ -484,6 +484,13 @@ class PlayerOpeningMotionTest {
             CAPSULE_COVER_HANDOFF_MS in 160..260)
     }
 
+    @Test fun geometryRespondsImmediatelyWithoutADeadZone() {
+        assertEquals(0f, playerFrameGeometryProgress(0f), 0f)
+        assertTrue(playerFrameGeometryProgress(0.01f) > 0f)
+        assertTrue(playerFrameGeometryProgress(0.025f) > 0f)
+        assertEquals(1f, playerFrameGeometryProgress(1f), 0f)
+    }
+
     @Test fun dockApproachNeverAddsASecondSpatialAccelerationSpike() {
         var previous = 0f
         for (i in 1..10000) {
@@ -508,7 +515,7 @@ class PlayerOpeningMotionTest {
             val close = ((1.0 + closeRate * t) * kotlin.math.exp(-closeRate * t)).toFloat()
             val velocity = (-closeRate * closeRate * t * kotlin.math.exp(-closeRate * t)).toFloat()
             val nav = playerNavigationTuck(open)
-            val accent = 0.60f * playerDockLanding(close, velocity)
+            val accent = 0.18f * playerDockLanding(close, velocity)
             assertTrue("Avoid a fast navigation shove", nav - previousNav < 0.025f)
             assertTrue("Elastic accent builds and releases gently", kotlin.math.abs(accent - previousAccent) < 0.045f)
             previousNav = nav

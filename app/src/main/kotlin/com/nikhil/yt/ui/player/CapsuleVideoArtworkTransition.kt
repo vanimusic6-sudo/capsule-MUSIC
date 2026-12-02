@@ -56,8 +56,8 @@ internal data class CapsuleVideoBlendSpec(
 
 internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoBlendSpec =
     when (style) {
-        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.58f, fadeSpan = 0.28f)
-        CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.32f, fadeSpan = 0.68f)
+        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.30f, fadeSpan = 0.64f)
+        CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.19f, fadeSpan = 0.81f)
     }
 
 /**
@@ -67,7 +67,10 @@ internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoB
  */
 internal fun capsulePhotoOpacity(progress: Float, style: CapsuleVideoBlendStyle): Float {
     val blend = capsuleVideoBlendSpec(style)
-    return 1f - smoothVideoStep((progress - blend.fadeStart) / blend.fadeSpan)
+    val p = if (progress.isFinite()) ((progress - blend.fadeStart) / blend.fadeSpan).coerceIn(0f, 1f) else 0f
+    // Keep the soft ends, but avoid stacking two steep S-curves over the spring.
+    val cubic = p * p * (3f - 2f * p)
+    return (1f - (0.65f * cubic + 0.35f * smoothVideoStep(p))).coerceIn(0f, 1f)
 }
 
 /**
@@ -127,9 +130,9 @@ internal fun CapsuleVideoArtworkTransition(
             body.animateTo(
                 targetValue = target,
                 animationSpec = if (immersive)
-                    spring(dampingRatio = 0.90f, stiffness = 106f, visibilityThreshold = 0.001f)
+                    spring(dampingRatio = 0.98f, stiffness = 112f, visibilityThreshold = 0.001f)
                 else
-                    spring(dampingRatio = 0.94f, stiffness = 162f, visibilityThreshold = 0.001f),
+                    spring(dampingRatio = 0.99f, stiffness = 148f, visibilityThreshold = 0.001f),
             )
         }
     }
@@ -142,9 +145,9 @@ internal fun CapsuleVideoArtworkTransition(
             lead.animateTo(
                 targetValue = target,
                 animationSpec = if (immersive)
-                    spring(dampingRatio = 0.84f, stiffness = 184f, visibilityThreshold = 0.001f)
+                    spring(dampingRatio = 0.93f, stiffness = 174f, visibilityThreshold = 0.001f)
                 else
-                    spring(dampingRatio = 0.90f, stiffness = 242f, visibilityThreshold = 0.001f),
+                    spring(dampingRatio = 0.95f, stiffness = 212f, visibilityThreshold = 0.001f),
             )
         }
     }
@@ -153,9 +156,9 @@ internal fun CapsuleVideoArtworkTransition(
     // reproducible by Robolectric and avoids photo/video state drift.
     // Render lease must not flicker during a negative spring overshoot.
     // Derived state only changes composition at the mount/unmount boundary.
-    val surfaceActive by remember(needsSurface, body, lead) {
+    val surfaceActive by remember(presentingVideo, needsSurface, body, lead) {
         derivedStateOf {
-            needsSurface || body.isRunning || lead.isRunning ||
+            presentingVideo || needsSurface || body.isRunning || lead.isRunning ||
                 abs(body.value) > 0.001f || abs(lead.value) > 0.001f
         }
     }
@@ -288,8 +291,8 @@ internal fun CapsuleVideoArtworkTransition(
                     // a nested TextureView/bitmap inconsistently while the
                     // entire page was also translucent. Keep the elastic
                     // path only for the actual album/video morph.
-                    val settledVideo = presentingVideo && p >= 0.999f &&
-                        abs(leading - 1f) <= 0.001f
+                    val settledVideo = presentingVideo && !body.isRunning && !lead.isRunning &&
+                        p >= 0.999f && abs(leading - 1f) <= 0.001f
                     if (!settledVideo) {
                         shape = GenericShape { _, _ ->
                             addPath(capsuleStickyContourPath(left, top, w, h, radius, pullPx))
@@ -348,8 +351,8 @@ internal fun CapsuleVideoArtworkTransition(
                             // encoded black bars or the sides of a wide movie.
                             // Only the actual AUDIO/VIDEO mode switch may
                             // morph the contour. Mini/full travel is irrelevant.
-                            val scale = if (presentingVideo && p >= 0.999f &&
-                                abs(lead.value - 1f) <= 0.001f) 1f
+                            val scale = if (presentingVideo && !body.isRunning && !lead.isRunning &&
+                                p >= 0.999f && abs(lead.value - 1f) <= 0.001f) 1f
                             else capsuleVideoMorphFitScale(
                                 contourWidth, contourHeight, videoWidth, videoHeight,
                             )
@@ -419,8 +422,9 @@ internal fun CapsuleVideoArtworkTransition(
                                     heightAt(p, lead.value) / coverHeight.toFloat(),
                                 ).coerceIn(0.5f, 3f)
                                 val stretch = sculptedStickyStretch(p, lead.value)
-                                scaleX = fill * (1f + stretch * 0.20f)
-                                scaleY = fill * (1f - stretch * 0.12f)
+                                val zoom = capsuleCoverDissolveZoom(capsulePhotoOpacity(p, blendStyle))
+                                scaleX = fill * zoom * (1f + stretch * 0.12f)
+                                scaleY = fill * zoom * (1f - stretch * 0.08f)
                             }
                         },
                     contentAlignment = Alignment.Center,
@@ -476,7 +480,20 @@ internal fun smoothVideoStep(progress: Float): Float {
  * The old independent stages created a two-step flatten-then-expand jump.
  */
 internal fun sharedVideoMorphDimension(fromPx: Int, toPx: Int, progress: Float): Float =
-    fromPx.toFloat() + (toPx - fromPx).toFloat() * smoothVideoStep(progress)
+    fromPx.toFloat() + (toPx - fromPx).toFloat() * capsuleVideoGeometryProgress(progress)
+
+/** Physical time already comes from the body spring. Do not stop the geometry
+ * a second time at both ends. Keep width, height and reverse motion in sync. */
+internal fun capsuleVideoGeometryProgress(progress: Float): Float {
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    return (0.55f * p + 0.45f * smoothVideoStep(p)).coerceIn(0f, 1f)
+}
+
+/** Small optical pull on the outgoing photo only; never stretch the decoded video. */
+internal fun capsuleCoverDissolveZoom(photoAlpha: Float): Float {
+    val a = if (photoAlpha.isFinite()) photoAlpha.coerceIn(0f, 1f) else 1f
+    return 1f + 0.024f * 4f * a * (1f - a)
+}
 
 /**
  * Two springs create a perceptible, BOUNDED trailing deformation. Sampling

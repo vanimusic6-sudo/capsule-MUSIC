@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 /** Shared Capsule heart colors. The icon itself owns the active red state. */
 object CapsuleFavoriteColors {
-    val active = Color(0xFFD32F2F)
+    val active = Color(0xFFB83A36)
 
     /**
      * Neutral contour used before a like is applied.
