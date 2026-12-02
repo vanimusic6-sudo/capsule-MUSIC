@@ -28,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.zIndex
 import com.nikhil.yt.R
 import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,7 +127,7 @@ private fun PreviewChoiceStack(
             direction=if(to>=from)1f else -1f
             incoming=value
             exchange.snapTo(0f)
-            exchange.animateTo(1f,tween(540,easing=CubicBezierEasing(.33f,.12f,.22f,1f)))
+            exchange.animateTo(1f,tween(380,easing=CubicBezierEasing(.2f,.0f,.25f,1f)))
             front=value
             back=if(choices.size==2) shown else choices[(selected+1)%choices.size]
             incoming=null
@@ -154,26 +156,27 @@ private fun PreviewChoiceStack(
         )
     } else Modifier
     val h=settingPreviewHeight(kind)
+    val stageHeight=h+48.dp
     val portrait=kind==SettingPreviewKind.PLAYER || kind==SettingPreviewKind.BACKGROUND
     val shape=RoundedCornerShape(11.dp)
     Column(Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(h+29.dp).padding(horizontal=10.dp)
-            .clip(shape).then(gestures),contentAlignment=Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(stageHeight).padding(horizontal=6.dp)
+            .then(gestures),contentAlignment=Alignment.Center) {
             val active=incoming
             val p=if(active==null)0f else exchange.value.coerceIn(0f,1f)
             val behind=active ?: back
             // The lower card travels out from under the first, then crosses in depth.
             for ((index,choice) in listOf(behind,front).withIndex()) {
                 val old=index==1
-                val pose=previewStickerPose(p,old,direction)
+                val cardWidth=if(portrait) minOf(maxWidth*.43f,h*.59f) else minOf(maxWidth*.59f,250.dp)
+                val pose=previewStickerPose(p,old,direction,cardWidth.value,h.value,maxWidth.value,stageHeight.value)
                 val layer=pose.layer
                 key(choice) {
-                    val cardWidth=if(portrait) minOf(maxWidth*.47f,h*.59f) else minOf(maxWidth*.76f,250.dp)
                     Box(Modifier.size(cardWidth,h).zIndex(layer)
                         .graphicsLayer {
                             scaleX=pose.scale;scaleY=pose.scale
                             translationY=pose.yDp.dp.toPx()
-                            translationX=pose.xDp.dp.toPx()+size.width*pose.travel
+                            translationX=pose.xDp.dp.toPx()
                             rotationZ=pose.rotation
                             alpha=1f
                         }.then(if(portrait || kind==SettingPreviewKind.MINI_BACKGROUND) Modifier else Modifier.clip(shape).background(scheme.surfaceContainerHighest).border(1.dp,scheme.onSurface.copy(alpha=.46f),shape)),
@@ -184,7 +187,7 @@ private fun PreviewChoiceStack(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top=3.dp,bottom=10.dp),
+        Row(Modifier.fillMaxWidth().padding(top=2.dp,bottom=12.dp),
             horizontalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterHorizontally)) {
             repeat(choices.size) { i ->
                 Box(Modifier.size(width=if(selected==i)13.dp else 4.dp,height=4.dp)
@@ -194,22 +197,36 @@ private fun PreviewChoiceStack(
     }
 }
 
-/** Pure geometry: incoming and outgoing cards exchange identical endpoint poses.
- * Separation reaches its maximum at the depth switch, not at the end. */
-internal data class PreviewStickerPose(val xDp:Float,val yDp:Float,val travel:Float,val scale:Float,val rotation:Float,val layer:Float)
-internal fun previewStickerPose(progress:Float, outgoing:Boolean, direction:Float):PreviewStickerPose {
+/** A bounded, two-card exchange. The outgoing sticker slides away while
+ * the incoming sticker rises, then both settle without changing identity.
+ * Fit rotated bounds to the actual available stage, including stroke margins. */
+internal data class PreviewStickerPose(val xDp:Float,val yDp:Float,val scale:Float,val rotation:Float,val layer:Float)
+internal fun previewStickerPose(
+    progress:Float, outgoing:Boolean, direction:Float,
+    cardWidth:Float, cardHeight:Float, stageWidth:Float, stageHeight:Float,
+):PreviewStickerPose {
     val p=progress.coerceIn(0f,1f)
     val depth=if(outgoing)p else 1f-p
     val arc=if(p==0f || p==1f)0f else sin(p*PI.toFloat())
     val side=if(outgoing)-1f else 1f
-    return PreviewStickerPose(
-        xDp=12f-36f*depth,
-        yDp=10f*depth+(if(outgoing)-15f else 9f)*arc,
-        travel=if(arc==0f) 0f else direction*side*.53f*arc,
-        scale=1f-.07f*depth,
-        rotation=2f-10f*depth+side*5f*arc*direction,
-        layer=if(outgoing == (p<.5f))2f else 0f,
-    )
+    val rotation=1f-6f*depth
+    val rad=rotation*PI.toFloat()/180f
+    val c=abs(cos(rad));val s=abs(sin(rad))
+    val rotatedWidth=cardWidth*c+cardHeight*s
+    val rotatedHeight=cardWidth*s+cardHeight*c
+    val margin=4f
+    val restScale=1f-.055f*depth
+    val passingScale=minOf(restScale, (stageWidth*.5f-2f*margin).coerceAtLeast(0f)/rotatedWidth.coerceAtLeast(1f))
+    val scale=minOf(restScale+(passingScale-restScale)*arc,
+        (stageWidth-2f*margin).coerceAtLeast(0f)/rotatedWidth.coerceAtLeast(1f),
+        (stageHeight-2f*margin).coerceAtLeast(0f)/rotatedHeight.coerceAtLeast(1f))
+    val xLimit=((stageWidth-rotatedWidth*scale)*.5f-margin).coerceAtLeast(0f)
+    val yLimit=((stageHeight-rotatedHeight*scale)*.5f-margin).coerceAtLeast(0f)
+    val restX=9f-28f*depth
+    val passingX=direction*side*stageWidth*.25f
+    val x=(restX*(1f-arc)+passingX*arc).coerceIn(-xLimit,xLimit)
+    val y=(7f*depth+(if(outgoing)-6f else 3f)*arc).coerceIn(-yLimit,yLimit)
+    return PreviewStickerPose(x,y,scale,rotation,if(outgoing==(p<.5f))2f else 0f)
 }
 
 /** The audio illustrations deliberately retain the approved waveforms and reversible geometry.

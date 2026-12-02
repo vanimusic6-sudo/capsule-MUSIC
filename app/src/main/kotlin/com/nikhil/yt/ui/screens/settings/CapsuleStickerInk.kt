@@ -8,16 +8,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.material3.MaterialTheme
-import kotlin.math.sin
 
 /** Deliberate, deterministic pen irregularity; no texture files or per-frame randomness. */
 internal fun DrawScope.markerLine(ink:Color, x:Float,y:Float,x2:Float,y2:Float,width:Float=1.2f) {
@@ -46,20 +44,17 @@ internal fun DrawScope.markerFrame(ink:Color,x:Float,y:Float,w:Float,h:Float,r:F
     if(fill!=Color.Transparent)drawPath(path,fill)
     drawPath(path,ink,style=Stroke(1.25f,cap=StrokeCap.Round))
 }
-internal fun DrawScope.markerHatch(ink:Color,x:Float,y:Float,w:Float,h:Float,r:Float=3f, strength:Float=1f) {
-    if(w<=0f||h<=0f)return
-    val mask=Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(
-        androidx.compose.ui.geometry.Rect(x,y,x+w,y+h),CornerRadius(r))) }
-    clipPath(mask) {
-        drawRoundRect(ink.copy(alpha=ink.alpha*.07f*strength),Offset(x,y),Size(w,h),CornerRadius(r))
-        val count=((w+h*.55f)/3.5f).toInt().coerceIn(1,160)
-        for(i in 0..count) {
-            val base=x+i*3.5f-h*.5f
-            val jitter=sin(i*2.13f)*.85f
-            markerLine(ink.copy(alpha=ink.alpha*(.23f+.12f*sin(i*1.9f))*strength),
-                base,y+h+1f,base+h*.50f+jitter,y-1f,1.7f+(i%3)*.23f)
-        }
-    }
+/** A single muted marker wash. No stripes, grain or repeated strokes. */
+internal fun DrawScope.markerWash(ink:Color,x:Float,y:Float,w:Float,h:Float,r:Float=3f,strength:Float=1f) {
+    if(w<=0f || h<=0f)return
+    val opacity=ink.alpha*strength.coerceIn(0f,1f)
+    val corner=CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f))
+    drawRoundRect(
+        brush=Brush.linearGradient(
+            listOf(ink.copy(alpha=opacity*.29f),ink.copy(alpha=opacity*.16f)),
+            start=Offset(x,y),end=Offset(x+w,y+h)),
+        topLeft=Offset(x,y),size=Size(w,h),cornerRadius=corner,
+    )
 }
 internal fun DrawScope.markerDash(ink:Color,x:Float,y:Float,x2:Float,y2:Float) {
     drawLine(ink,Offset(x,y),Offset(x2,y2),1f,StrokeCap.Round,

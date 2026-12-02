@@ -68,12 +68,12 @@ private val demoLyrics = listOf("The night is falling", "We follow the light", "
 internal fun settingPreviewHeight(kind: SettingPreviewKind): Dp = when(kind) {
     SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> 192.dp
     SettingPreviewKind.MINI_BACKGROUND -> 92.dp
-    SettingPreviewKind.SWIPE -> 112.dp
-    SettingPreviewKind.VIDEO_AMBIENT, SettingPreviewKind.NAVIGATION -> 118.dp
+    SettingPreviewKind.SWIPE -> 126.dp
+    SettingPreviewKind.VIDEO_AMBIENT, SettingPreviewKind.NAVIGATION -> 132.dp
     SettingPreviewKind.CROP -> 110.dp
     SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
     SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 96.dp
-    else -> 118.dp
+    else -> 144.dp
 }
 
 @Composable
@@ -104,7 +104,7 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     val height = settingPreviewHeight(kind)
     Box(
         Modifier.fillMaxWidth().padding(start=if(stacked) 0.dp else 12.dp,end=if(stacked) 0.dp else 12.dp,bottom=if(stacked) 0.dp else 12.dp)
-            .height(height).clip(RoundedCornerShape(12.dp))
+            .height(height)
             .onGloballyPositioned {
                 val b=it.boundsInWindow()
                 visible=b.width>0f && b.height >= it.size.height*.5f
@@ -138,7 +138,7 @@ private fun DemoCover(index: Int, modifier: Modifier, radius: Dp = 9.dp) {
     val scheme=MaterialTheme.colorScheme
     Box(modifier.clip(RoundedCornerShape(radius)).background(scheme.surfaceContainerHighest)) {
         StickerCanvas(Modifier.fillMaxSize(),70f,70f) { ink,_,_ ->
-            markerHatch(ink,0f,0f,70f,70f,4f,if(Math.floorMod(index,2)==0).72f else .46f)
+            markerWash(ink,0f,0f,70f,70f,4f,if(Math.floorMod(index,2)==0).72f else .46f)
         }
     }
 }
@@ -162,18 +162,18 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
             // Background effects are shown only for the Light-specific setting.
             if(!immersion && background!=PlayerBackgroundStyle.DEFAULT)
                 PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
-            StickerCanvas(Modifier.fillMaxSize(),112f,190f) { normalInk,paper,accent ->
+            StickerCanvas(Modifier.fillMaxSize().padding(1.dp),112f,190f) { normalInk,paper,accent ->
                 val ink=if(!immersion && background!=PlayerBackgroundStyle.DEFAULT) Color.White.copy(alpha=.88f) else normalInk
                 markerFrame(ink,1f,1f,110f,188f,8f)
                 if(immersion) {
-                    // The sketch's full-bleed marked artwork, fading just at the lower edge.
-                    markerHatch(ink,2f,2f,108f,86f,6f,1f)
+                    // The sketch's full-bleed neutral artwork.
+                    markerWash(ink,2f,2f,108f,86f,6f,1f)
                     markerLine(ink.copy(alpha=.62f),2f,88f,110f,89f)
                     markerLine(ink,9f,97f,65f,98f,1.4f)
                     markerLine(ink.copy(alpha=.57f),9f,103f,47f,104f,1.2f)
                     markerHeart(ink,87f,96f,14f)
                     markerFrame(ink.copy(alpha=.70f),9f,119f,94f,7f,1f)
-                    markerHatch(ink,10f,120f,72f,5f,0f,.90f)
+                    markerWash(ink,10f,120f,72f,5f,0f,.90f)
                     markerPlay(ink,51f,138f,20f)
                     markerDash(ink.copy(alpha=.35f),11f,173f,39f,173f)
                 } else {
@@ -182,7 +182,7 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                     markerLine(ink.copy(alpha=.55f),13f,13f,17f,9f)
                     markerDash(ink.copy(alpha=.50f),46f,11f,65f,11f)
                     markerFrame(ink.copy(alpha=.80f),19f,22f,74f,74f,7f)
-                    markerHatch(ink,20f,23f,72f,72f,6f,.82f)
+                    markerWash(ink,20f,23f,72f,72f,6f,.82f)
                     markerLine(ink,10f,105f,64f,106f,1.45f)
                     markerLine(ink.copy(alpha=.55f),10f,112f,43f,112f)
                     markerHeart(ink,87f,102f,13f)
@@ -229,17 +229,17 @@ private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
     }
 }
 
-/** Crop the same hatched artwork; the excluded sides remain as ghost guides. */
+/** Crop the same muted artwork; the excluded sides remain as ghost guides. */
 @Composable
 private fun DemoCrop(progress:Float) {
     StickerCanvas(Modifier.fillMaxSize(),240f,100f) { ink,paper,accent ->
         rotate(-8f,Offset(120f,50f)) {
             markerFrame(ink.copy(alpha=.35f),51f,14f,138f,72f,7f)
-            markerHatch(ink,52f,15f,136f,70f,5f,.28f)
+            markerWash(ink,52f,15f,136f,70f,5f,.28f)
             val w=138f-66f*progress
             val x=120f-w*.5f
             markerFrame(ink,x,14f,w,72f,7f,paper)
-            markerHatch(ink,x+2f,16f,w-4f,68f,5f,.78f)
+            markerWash(ink,x+2f,16f,w-4f,68f,5f,.78f)
             if(progress>.01f) {
                 markerDash(ink.copy(alpha=.45f*progress),51f,9f,x,9f)
                 markerDash(ink.copy(alpha=.45f*progress),x+w,91f,189f,91f)
@@ -306,8 +306,8 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
     val selected=index.roundToInt()
     val ink=MaterialTheme.colorScheme.onSurface
     Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).then(gesture),contentAlignment=Alignment.Center) {
-            val cover=minOf(62.dp,maxWidth*.32f)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(84.dp).then(gesture),contentAlignment=Alignment.Center) {
+            val cover=minOf(62.dp,maxWidth*.29f)
             val step=cover+5.dp
             val base=floor(index).toInt()
             for(i in base-2..base+2) {
@@ -338,7 +338,7 @@ private fun DemoVideo(progress:Float,time:Float) {
             markerFrame(accent.copy(alpha=glow*(.32f-i*.075f)),52f-margin,14f-margin*.4f,136f+margin*2,76.5f+margin*.8f,10f)
         }
         markerFrame(ink,52f,14f,136f,76.5f,7f,paper)
-        markerHatch(ink,54f,16f,132f,72.5f,5f,.55f)
+        markerWash(ink,54f,16f,132f,72.5f,5f,.55f)
         drawCircle(paper,13f,Offset(120f,51f))
         markerPlay(ink,116f,43f,15f)
         markerLine(ink.copy(alpha=.42f),60f,82f,180f,82f,2f)
@@ -356,7 +356,7 @@ private fun DemoNavigation(progress:Float) {
             markerLine(ink,48f,17f,83f,17f,2f)
             for(i in 0..2) {
                 markerFrame(ink.copy(alpha=.38f),48f+49f*i,27f,42f,30f,5f)
-                markerHatch(ink,49f+49f*i,28f,40f,28f,4f,.42f)
+                markerWash(ink,49f+49f*i,28f,40f,28f,4f,.42f)
             }
             val h=30f-10f*progress
             val top=94f-h
@@ -395,7 +395,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
     Column(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=6.dp)
         .clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerHighest.copy(alpha=.64f))
         .border(1.dp,scheme.onSurface.copy(alpha=.38f),RoundedCornerShape(10.dp))
-        .padding(horizontal=12.dp,vertical=4.dp),verticalArrangement=Arrangement.Center) {
+        .padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.Center) {
         for(i in demoLyrics.indices) {
             val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
             val karaoke=kind==SettingPreviewKind.LYRICS && value in listOf("KARAOKE","APPLE","ARCHIVE_TUNE")
@@ -406,8 +406,8 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                 contentDescription=hint
                 customActions=listOf(CustomAccessibilityAction(next){selected=i;true})
             } else Modifier
-            Box(Modifier.fillMaxWidth().height(21.dp).then(lineGesture).graphicsLayer {
-                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -7.dp.toPx()*phase*progress else if(slide) -4.dp.toPx()*phase else 0f
+            Box(Modifier.fillMaxWidth().height(23.dp).then(lineGesture).graphicsLayer {
+                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -4.dp.toPx()*phase*progress else if(slide) -4.dp.toPx()*phase else 0f
             }.background(if(glow) scheme.primary.copy(alpha=.12f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
                 Text(demoLyrics[i],fontSize=12.sp,lineHeight=16.sp,fontWeight=if(focus>.5f) FontWeight.Bold else FontWeight.Medium,
                     textAlign=alignment,color=if(karaoke && focus>.5f) scheme.primary else fg,maxLines=1,overflow=TextOverflow.Ellipsis,
@@ -429,7 +429,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
         when(kind) {
             SettingPreviewKind.BLUR -> {
                 markerFrame(ink,49f,9f,142f,74f,10f,paper)
-                markerHatch(ink,57f,16f,126f,25f,5f,.65f)
+                markerWash(ink,57f,16f,126f,25f,5f,.65f)
                 for(i in 0..2) markerLine(ink.copy(alpha=.62f),60f,48f+i*9f,115f+i*14f,48f+i*9f,2f)
                 val blur=1f-state
                 drawRoundRect(paper.copy(alpha=.55f*blur),Offset(50f,9f),Size(140f,22f),CornerRadius(8f))
@@ -441,7 +441,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 rotate(-4f,Offset(120f,46f)) {
                     markerFrame(ink,84f,3f,72f,86f,7f,paper)
                     val coverH=27f-13f*expand
-                    markerHatch(ink,94f,9f,52f,coverH,5f,.72f)
+                    markerWash(ink,94f,9f,52f,coverH,5f,.72f)
                     if(kind==SettingPreviewKind.LYRIC_EXPAND) {
                         for(i in 0..2) markerLine(ink.copy(alpha=.72f*expand),93f,40f+i*9f,145f-i*7f,40f+i*9f,2f)
                         markerArrow(accent.copy(alpha=.65f*state),167f,66f,167f,23f)
@@ -456,7 +456,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
             SettingPreviewKind.QUEUE_SWIPE -> {
                 markerFrame(ink.copy(alpha=.40f),38f,22f,164f,48f,9f,paper)
                 markerFrame(ink,38f+31f*state,22f,164f-31f*state,48f,9f,paper)
-                markerHatch(ink,46f+31f*state,30f,32f,32f,5f,.70f)
+                markerWash(ink,46f+31f*state,30f,32f,32f,5f,.70f)
                 markerLine(ink,88f+31f*state,39f,180f,39f,2f)
                 markerLine(ink.copy(alpha=.55f),88f+31f*state,50f,163f,50f,1.5f)
                 markerArrow(accent.copy(alpha=.80f*state),13f,46f,34f+31f*state,46f)
@@ -480,7 +480,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 rotate(-6f,Offset(83f,46f)) {
                     markerFrame(ink,42f,11f,82f,70f,8f,paper)
                     for(i in 0..2) {
-                        markerHatch(ink,49f,19f+i*19f,13f,13f,3f,.60f)
+                        markerWash(ink,49f,19f+i*19f,13f,13f,3f,.60f)
                         markerLine(ink,68f,24f+i*19f,115f,24f+i*19f,1.6f)
                         markerLine(ink.copy(alpha=.44f),68f,29f+i*19f,98f,29f+i*19f)
                     }
