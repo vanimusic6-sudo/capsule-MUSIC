@@ -78,6 +78,8 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(visual.contains("rotationZ"))
         assertTrue(visual.contains("StickerCanvas"))
         assertTrue(File(settings,"CapsuleStickerInk.kt").readText().contains("markerWash"))
+        assertTrue(visual.contains("queueSwipePreviewPose(state)"))
+        assertTrue(visual.contains("markerSticker"))
         assertFalse(visual.contains("markerHatch"))
         assertFalse(brand.contains("Alignment.CenterEnd"))
         assertTrue(brand.contains("Modifier.align(Alignment.Center).requiredSize(markSize)"))

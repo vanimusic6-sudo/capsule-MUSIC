@@ -164,16 +164,17 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                 PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
             StickerCanvas(Modifier.fillMaxSize().padding(1.dp),112f,190f) { normalInk,paper,accent ->
                 val ink=if(!immersion && background!=PlayerBackgroundStyle.DEFAULT) Color.White.copy(alpha=.88f) else normalInk
-                markerFrame(ink,1f,1f,110f,188f,8f)
+                markerSticker(ink,1f,1f,110f,188f,8f)
                 if(immersion) {
                     // The sketch's full-bleed neutral artwork.
-                    markerWash(ink,2f,2f,108f,86f,6f,1f)
+                    markerWash(ink,4f,4f,104f,84f,5f,1f)
                     markerLine(ink.copy(alpha=.62f),2f,88f,110f,89f)
-                    markerLine(ink,9f,97f,65f,98f,1.4f)
-                    markerLine(ink.copy(alpha=.57f),9f,103f,47f,104f,1.2f)
+                    markerText(ink,10f,97f,55f,2.7f)
+                    markerText(ink.copy(alpha=.52f),10f,104f,37f,1.9f)
                     markerHeart(ink,87f,96f,14f)
-                    markerFrame(ink.copy(alpha=.70f),9f,119f,94f,7f,1f)
-                    markerWash(ink,10f,120f,72f,5f,0f,.90f)
+                    markerFrame(ink.copy(alpha=.52f),9f,119f,94f,7f,3f)
+                    markerWash(ink,10f,120f,72f,5f,2f,1f)
+                    drawCircle(ink.copy(alpha=.76f),2.3f,Offset(82f,122.5f))
                     markerPlay(ink,51f,138f,20f)
                     markerDash(ink.copy(alpha=.35f),11f,173f,39f,173f)
                 } else {
@@ -183,8 +184,8 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                     markerDash(ink.copy(alpha=.50f),46f,11f,65f,11f)
                     markerFrame(ink.copy(alpha=.80f),19f,22f,74f,74f,7f)
                     markerWash(ink,20f,23f,72f,72f,6f,.82f)
-                    markerLine(ink,10f,105f,64f,106f,1.45f)
-                    markerLine(ink.copy(alpha=.55f),10f,112f,43f,112f)
+                    markerText(ink,10f,105f,54f,2.7f)
+                    markerText(ink.copy(alpha=.52f),10f,112f,33f,1.8f)
                     markerHeart(ink,87f,102f,13f)
                     markerLine(ink.copy(alpha=.35f),10f,123f,102f,123f,2f)
                     markerLine(ink,10f,123f,62f,123f,2.3f)
@@ -215,13 +216,13 @@ private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
             glassShape=shape,modifier=Modifier.width(w).height(w*.27f).clip(shape)) {
             StickerCanvas(Modifier.fillMaxSize(),220f,60f) { defaultInk,_,_ ->
                 val ink=if(style==MiniPlayerBackgroundStyle.THEME) defaultInk else Color.White.copy(alpha=.86f)
-                markerFrame(ink,1f,1f,218f,58f,16f)
+                markerSticker(ink,1f,1f,218f,58f,16f)
                 drawCircle(ink.copy(alpha=.22f),21f,Offset(31f,30f),style=Stroke(1.5f))
                 drawArc(ink,startAngle=-90f,sweepAngle=212f,useCenter=false,topLeft=Offset(10f,9f),size=Size(42f,42f),style=Stroke(2f,cap=StrokeCap.Round))
                 drawCircle(ink.copy(alpha=.10f),17f,Offset(31f,30f))
                 markerPlay(ink,27f,23f,14f)
-                markerLine(ink,62f,24f,142f,25f,2f)
-                markerLine(ink.copy(alpha=.60f),62f,36f,119f,36f,1.5f)
+                markerText(ink,62f,24f,80f,3.0f)
+                markerText(ink.copy(alpha=.52f),62f,36f,57f,2.0f)
                 drawCircle(ink.copy(alpha=.50f),17f,Offset(190f,30f),style=Stroke(1.1f))
                 markerHeart(ink,181f,22f,18f)
             }
@@ -337,7 +338,7 @@ private fun DemoVideo(progress:Float,time:Float) {
             val margin=8f+i*5f
             markerFrame(accent.copy(alpha=glow*(.32f-i*.075f)),52f-margin,14f-margin*.4f,136f+margin*2,76.5f+margin*.8f,10f)
         }
-        markerFrame(ink,52f,14f,136f,76.5f,7f,paper)
+        markerSticker(ink,52f,14f,136f,76.5f,7f,paper)
         markerWash(ink,54f,16f,132f,72.5f,5f,.55f)
         drawCircle(paper,13f,Offset(120f,51f))
         markerPlay(ink,116f,43f,15f)
@@ -352,8 +353,8 @@ private fun DemoVideo(progress:Float,time:Float) {
 private fun DemoNavigation(progress:Float) {
     StickerCanvas(Modifier.fillMaxSize(),240f,108f) { ink,paper,accent ->
         rotate(-5f,Offset(120f,54f)) {
-            markerFrame(ink,37f,7f,166f,94f,11f,paper)
-            markerLine(ink,48f,17f,83f,17f,2f)
+            markerSticker(ink,37f,7f,166f,94f,11f,paper)
+            markerText(ink,48f,17f,35f,2.6f)
             for(i in 0..2) {
                 markerFrame(ink.copy(alpha=.38f),48f+49f*i,27f,42f,30f,5f)
                 markerWash(ink,49f+49f*i,28f,40f,28f,4f,.42f)
@@ -367,7 +368,7 @@ private fun DemoNavigation(progress:Float) {
             drawCircle(ink,4.2f,Offset(119f,y),style=Stroke(1.3f))
             markerLine(ink,122f,y+3f,127f,y+8f)
             for(i in 0..2) markerLine(ink,166f+i*4f,y-4f,166f+i*4f,y+6f)
-            for(i in 0..2) markerLine(ink.copy(alpha=.60f*(1f-progress)),62f+50f*i,top+22f,78f+50f*i,top+22f)
+            for(i in 0..2) markerText(ink.copy(alpha=.60f*(1f-progress)),62f+50f*i,top+h-5f,16f,1.6f)
             markerDash(accent,210f,top,220f,top)
             markerDash(accent,210f,94f,220f,94f)
         }
@@ -394,7 +395,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
     } else TextAlign.Start
     Column(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=6.dp)
         .clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerHighest.copy(alpha=.64f))
-        .border(1.dp,scheme.onSurface.copy(alpha=.38f),RoundedCornerShape(10.dp))
+        .border(1.dp,scheme.onSurfaceVariant.copy(alpha=.25f),RoundedCornerShape(10.dp))
         .padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.Center) {
         for(i in demoLyrics.indices) {
             val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
@@ -428,18 +429,18 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
     StickerCanvas(Modifier.fillMaxSize(),240f,92f) { ink,paper,accent ->
         when(kind) {
             SettingPreviewKind.BLUR -> {
-                markerFrame(ink,49f,9f,142f,74f,10f,paper)
+                markerSticker(ink,49f,9f,142f,74f,10f,paper)
                 markerWash(ink,57f,16f,126f,25f,5f,.65f)
-                for(i in 0..2) markerLine(ink.copy(alpha=.62f),60f,48f+i*9f,115f+i*14f,48f+i*9f,2f)
+                for(i in 0..2) markerText(ink.copy(alpha=.62f),60f,48f+i*9f,55f+i*14f,2.4f)
                 val blur=1f-state
                 drawRoundRect(paper.copy(alpha=.55f*blur),Offset(50f,9f),Size(140f,22f),CornerRadius(8f))
-                for(i in 0..4) markerLine(ink.copy(alpha=.13f*blur),58f,13f+i*3f,181f,13f+i*3f,2f)
+                markerWash(ink,54f,11f,132f,16f,6f,.65f*blur)
                 markerFrame(ink.copy(alpha=.55f),53f,10f,134f,18f,7f)
             }
             SettingPreviewKind.LYRIC_EXPAND,SettingPreviewKind.LYRIC_LINE -> {
                 val expand=if(kind==SettingPreviewKind.LYRIC_EXPAND)state else 0f
                 rotate(-4f,Offset(120f,46f)) {
-                    markerFrame(ink,84f,3f,72f,86f,7f,paper)
+                    markerSticker(ink,84f,3f,72f,86f,7f,paper)
                     val coverH=27f-13f*expand
                     markerWash(ink,94f,9f,52f,coverH,5f,.72f)
                     if(kind==SettingPreviewKind.LYRIC_EXPAND) {
@@ -454,18 +455,25 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 }
             }
             SettingPreviewKind.QUEUE_SWIPE -> {
-                markerFrame(ink.copy(alpha=.40f),38f,22f,164f,48f,9f,paper)
-                markerFrame(ink,38f+31f*state,22f,164f-31f*state,48f,9f,paper)
-                markerWash(ink,46f+31f*state,30f,32f,32f,5f,.70f)
-                markerLine(ink,88f+31f*state,39f,180f,39f,2f)
-                markerLine(ink.copy(alpha=.55f),88f+31f*state,50f,163f,50f,1.5f)
-                markerArrow(accent.copy(alpha=.80f*state),13f,46f,34f+31f*state,46f)
-                markerLine(accent.copy(alpha=state),48f,42f,48f,52f)
-                markerLine(accent.copy(alpha=state),43f,47f,53f,47f)
+                // Actual SwipeToSongBox: left swipe reveals add-to-queue at the right.
+                // The arrow lives above the row and never intersects the add glyph.
+                val pose=queueSwipePreviewPose(state)
+                markerFrame(ink.copy(alpha=.30f),38f,28f,164f,44f,9f,paper)
+                if(pose.progress>.001f) {
+                    markerWash(accent,pose.rowRight,29f,202f-pose.rowRight,42f,7f,.82f)
+                    val plus=accent.copy(alpha=pose.progress)
+                    markerLine(plus,pose.plusX,43f,pose.plusX,57f,2f)
+                    markerLine(plus,pose.plusX-7f,50f,pose.plusX+7f,50f,2f)
+                }
+                markerSticker(ink,pose.rowLeft,28f,164f,44f,9f,paper)
+                markerWash(ink,pose.rowLeft+9f,35f,30f,30f,5f,.74f)
+                markerText(ink,pose.rowLeft+51f,43f,92f,2.7f)
+                markerText(ink.copy(alpha=.52f),pose.rowLeft+51f,54f,70f,1.8f)
+                markerArrow(accent.copy(alpha=.80f*pose.progress),pose.arrowStartX,pose.arrowY,pose.arrowEndX,pose.arrowY)
             }
             SettingPreviewKind.MUTE_PAUSE -> {
                 rotate(-6f,Offset(70f,46f)) {
-                    markerFrame(ink,41f,21f,58f,50f,9f,paper)
+                    markerSticker(ink,41f,21f,58f,50f,9f,paper)
                     val speaker=Path().apply{moveTo(52f,40f);lineTo(60f,40f);lineTo(72f,31f);lineTo(72f,60f);lineTo(60f,51f);lineTo(52f,51f);close()}
                     drawPath(speaker,ink,style=Stroke(1.4f))
                     markerLine(accent,78f,36f,88f,55f,2f)
@@ -478,11 +486,11 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
             }
             SettingPreviewKind.QUEUE_SAVE -> {
                 rotate(-6f,Offset(83f,46f)) {
-                    markerFrame(ink,42f,11f,82f,70f,8f,paper)
+                    markerSticker(ink,42f,11f,82f,70f,8f,paper)
                     for(i in 0..2) {
                         markerWash(ink,49f,19f+i*19f,13f,13f,3f,.60f)
-                        markerLine(ink,68f,24f+i*19f,115f,24f+i*19f,1.6f)
-                        markerLine(ink.copy(alpha=.44f),68f,29f+i*19f,98f,29f+i*19f)
+                        markerText(ink,68f,24f+i*19f,44f,2f)
+                        markerText(ink.copy(alpha=.44f),68f,29f+i*19f,30f,1.3f)
                     }
                 }
                 markerArrow(accent.copy(alpha=.75f*state),132f,46f,155f,46f)
@@ -493,4 +501,16 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
             else -> Unit
         }
     }
+}
+
+/** Geometry mirrors the real leftward gesture; fixed-width song, revealed action at the right.
+ * The arrow has its own vertical lane including its head and line caps. */
+internal data class QueueSwipePreviewPose(
+    val progress:Float,val rowLeft:Float,val rowRight:Float,val plusX:Float,
+    val arrowStartX:Float,val arrowEndX:Float,val arrowY:Float,
+)
+internal fun queueSwipePreviewPose(state:Float):QueueSwipePreviewPose {
+    val p=state.coerceIn(0f,1f)
+    val left=38f-31f*p
+    return QueueSwipePreviewPose(p,left,left+164f,186.5f,166f,112f-31f*p,14f)
 }
