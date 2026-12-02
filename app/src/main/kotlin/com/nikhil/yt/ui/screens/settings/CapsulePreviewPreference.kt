@@ -35,6 +35,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,28 +97,29 @@ private fun PreviewChoiceStack(
     var direction by remember(kind) { mutableStateOf(1f) }
     val exchange = remember(kind) { Animatable(0f) }
     val scheme = MaterialTheme.colorScheme
-    LaunchedEffect(value, motionEnabled, choices) {
-        // If a second choice arrives mid-flight, start from the visually foremost card.
-        val shown = if(exchange.value>=.5f) incoming ?: front else front
-        if(shown==value || !motionEnabled) {
-            if(front!=value) back=choices[(selected+1)%choices.size]
-            front=value
-            incoming=null
-            exchange.snapTo(0f)
-        } else {
-            front=shown
-            val from=choices.indexOf(shown)
-            val to=choices.indexOf(value)
-            direction=if(to>=from)1f else -1f
-            incoming=value
-            exchange.snapTo(0f)
-            exchange.animateTo(1f,tween(380,easing=CubicBezierEasing(.2f,.0f,.25f,1f)))
-            front=value
-            back=if(choices.size==2) shown else choices[(selected+1)%choices.size]
-            incoming=null
-            exchange.snapTo(0f)
+    val currentValue by rememberUpdatedState(value)
+    LaunchedEffect(kind, motionEnabled, choices) {
+        snapshotFlow { currentValue }.collect { chosen ->
+            val nextIndex=choices.indexOf(chosen)
+            if(nextIndex<0) return@collect
+            if(!motionEnabled || front==chosen) {
+                front=chosen
+                incoming=null
+                exchange.snapTo(0f)
+                if(back !in choices || back==front) back=choices[(nextIndex+1)%choices.size]
+            } else {
+                val shown=front
+                direction=if(nextIndex>=choices.indexOf(shown))1f else -1f
+                incoming=chosen
+                exchange.snapTo(0f)
+                exchange.animateTo(1f,tween(380,easing=CubicBezierEasing(.2f,.0f,.25f,1f)))
+                // Keep the outgoing card behind the new one; no abrupt rear-card replacement.
+                front=chosen
+                back=shown
+                incoming=null
+                exchange.snapTo(0f)
+            }
         }
-        if(back !in choices || back==front) back=choices[(selected+1)%choices.size]
     }
     val h=settingPreviewHeight(kind)
     val stageHeight=h+48.dp
@@ -140,7 +144,7 @@ private fun PreviewChoiceStack(
                             translationX=pose.xDp.dp.toPx()
                             rotationZ=pose.rotation
                             alpha=1f
-                        }.then(if(portrait || kind==SettingPreviewKind.MINI_BACKGROUND) Modifier else Modifier.clip(shape).background(scheme.surfaceContainerHighest).border(1.dp,scheme.onSurface.copy(alpha=.46f),shape)),
+                        }.then(if(portrait || kind==SettingPreviewKind.MINI_BACKGROUND) Modifier else Modifier.clip(shape).background(scheme.surfaceContainerHighest).border(.8.dp,scheme.onSurface.copy(alpha=.23f),shape)),
                         contentAlignment=Alignment.Center) {
                         CapsuleVisualSettingPreview(kind,choice,enabled,lightBackground=lightBackground,
                             activePage=active==null && old, stacked=true)
@@ -207,13 +211,16 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
     val effect = animateFloatAsState(target, tween(if (motionEnabled) 520 else 0, easing = CubicBezierEasing(.2f, .0f, .2f, 1f)), label = "audio-preview-state")
     val phase = remember(kind) { Animatable(0f) }
     var visible by remember { mutableStateOf(false) }
-    var played by remember(kind, value) { mutableStateOf(false) }
+    var played by remember(kind) { mutableStateOf(false) }
 
     LaunchedEffect(visible, moving, kind, value, motionEnabled) {
         if (visible && moving && !played && motionEnabled) {
             phase.snapTo(0f)
             phase.animateTo(1f, tween(1100, easing = CubicBezierEasing(.25f,.1f,.25f,1f)))
             played = true
+        } else if(!moving || !motionEnabled) {
+            phase.animateTo(0f,tween(if(motionEnabled) 320 else 0))
+            played=false
         }
     }
     Canvas(
@@ -291,6 +298,6 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
 }
 
 private fun DrawScope.panel(x:Float,y:Float,w:Float,h:Float,r:Float,c:Color) =
-    markerFrame(c.copy(alpha=.60f),x,y,w,h,r,c)
+    markerSticker(c.copy(alpha=.60f),x,y,w,h,r,c)
 private fun DrawScope.bar(c:Color,x:Float,y:Float,x2:Float,y2:Float,w:Float) =
     markerLine(c,x,y,x2,y2,w.coerceAtLeast(.15f))

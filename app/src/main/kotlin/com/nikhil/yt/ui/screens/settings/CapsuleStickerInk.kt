@@ -30,21 +30,10 @@ internal fun DrawScope.markerLine(ink:Color, x:Float,y:Float,x2:Float,y2:Float,w
 }
 internal fun DrawScope.markerFrame(ink:Color,x:Float,y:Float,w:Float,h:Float,r:Float=7f,fill:Color=Color.Transparent) {
     if(w<=0f || h<=0f)return
-    val c=r.coerceIn(0f,minOf(w,h)*.48f)
-    val path=Path().apply {
-        moveTo(x+c,y+.15f)
-        cubicTo(x+w*.35f,y-.12f,x+w*.68f,y+.18f,x+w-c,y)
-        quadraticBezierTo(x+w,y,x+w,y+c)
-        lineTo(x+w-.15f,y+h-c)
-        quadraticBezierTo(x+w,y+h,x+w-c,y+h)
-        lineTo(x+c,y+h)
-        quadraticBezierTo(x,y+h,x,y+h-c)
-        lineTo(x,y+c)
-        quadraticBezierTo(x,y,x+c,y+.15f)
-        close()
-    }
-    if(fill!=Color.Transparent)drawPath(path,fill)
-    drawPath(path,ink.copy(alpha=ink.alpha*.78f),style=Stroke(if(minOf(w,h)>18f)1.12f else .9f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+    val corner=CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f))
+    if(fill!=Color.Transparent) drawRoundRect(fill,Offset(x,y),Size(w,h),corner)
+    drawRoundRect(ink.copy(alpha=ink.alpha*.72f),Offset(x,y),Size(w,h),corner,
+        style=Stroke(if(minOf(w,h)>18f)1.05f else .85f,cap=StrokeCap.Round,join=StrokeJoin.Round))
 }
 /** A single muted marker wash. No stripes, grain or repeated strokes. */
 internal fun DrawScope.markerWash(ink:Color,x:Float,y:Float,w:Float,h:Float,r:Float=3f,strength:Float=1f) {
@@ -53,15 +42,20 @@ internal fun DrawScope.markerWash(ink:Color,x:Float,y:Float,w:Float,h:Float,r:Fl
     val corner=CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f))
     drawRoundRect(
         brush=Brush.linearGradient(
-            listOf(ink.copy(alpha=opacity*.20f),ink.copy(alpha=opacity*.105f)),
+            listOf(ink.copy(alpha=opacity*.23f),ink.copy(alpha=opacity*.145f)),
             start=Offset(x,y),end=Offset(x+w,y+h)),
         topLeft=Offset(x,y),size=Size(w,h),cornerRadius=corner,
     )
 }
 /** A quiet, inset sticker edge with no separate background tile. */
 internal fun DrawScope.markerSticker(ink:Color,x:Float,y:Float,w:Float,h:Float,r:Float,fill:Color=Color.Transparent) {
-    markerFrame(ink.copy(alpha=ink.alpha*.21f),x,y,w,h,r,fill)
-    if(w>14f && h>14f) markerFrame(ink.copy(alpha=ink.alpha*.82f),x+2.3f,y+2.3f,w-4.6f,h-4.6f,(r-2f).coerceAtLeast(1f))
+    if(w<=0f || h<=0f)return
+    val corner=CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f))
+    if(fill!=Color.Transparent) {
+        drawRoundRect(ink.copy(alpha=ink.alpha*.075f),Offset(x+.65f,y+1.5f),Size(w,h),corner)
+        drawRoundRect(fill,Offset(x,y),Size(w,h),corner)
+    }
+    markerFrame(ink.copy(alpha=ink.alpha*.78f),x,y,w,h,r)
 }
 
 internal fun DrawScope.markerDash(ink:Color,x:Float,y:Float,x2:Float,y2:Float) {
@@ -106,7 +100,7 @@ internal fun StickerCanvas(modifier:Modifier, width:Float,height:Float, draw:Dra
     val paper=lerp(scheme.surfaceContainerHigh,scheme.surfaceContainerHighest,.42f)
     val accent=lerp(scheme.primary,scheme.onSurfaceVariant,.20f).copy(alpha=.83f)
     Canvas(modifier) {
-        val scale=minOf(size.width/width,size.height/height)
+        val scale=minOf(size.width/(width+8f),size.height/(height+8f))
         if(scale<=0f)return@Canvas
         withTransform({
             translate((size.width-width*scale)*.5f,(size.height-height*scale)*.5f)
