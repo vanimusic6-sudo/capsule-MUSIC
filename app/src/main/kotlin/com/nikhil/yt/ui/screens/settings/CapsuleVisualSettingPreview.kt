@@ -66,8 +66,19 @@ private val demoLyrics = listOf("The night is falling", "We follow the light", "
 /** No fake media session, no generic tap-to-replay, no network, no permanent clocks.
  * Only actual interactive settings install gesture handlers. Real player materials
  * render sample data in the same composables used during playback. */
+internal fun settingPreviewHeight(kind: SettingPreviewKind): Dp = when(kind) {
+    SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> 172.dp
+    SettingPreviewKind.MINI_BACKGROUND -> 100.dp
+    SettingPreviewKind.SWIPE -> 112.dp
+    SettingPreviewKind.VIDEO_AMBIENT, SettingPreviewKind.NAVIGATION -> 118.dp
+    SettingPreviewKind.CROP -> 110.dp
+    SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
+    SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 82.dp
+    else -> 118.dp
+}
+
 @Composable
-internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String, enabled: Boolean, playerLayout: String = "LIGHT", activePage: Boolean = true) {
+internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String, enabled: Boolean, lightBackground: String = "DEFAULT", activePage: Boolean = true, stacked: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
     var visible by remember { mutableStateOf(false) }
@@ -91,19 +102,9 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
         } else if (!temporal || !motionEnabled) time.animateTo(0f, tween(if(motionEnabled) 460 else 0))
     }
     val sharedClock = remember(time) { derivedStateOf { STATIC_BACKGROUND_TIME_MS + (time.value * 2400f).toLong() } }
-    val height = when(kind) {
-        SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> 166.dp
-        SettingPreviewKind.MINI_BACKGROUND -> 84.dp
-        SettingPreviewKind.SWIPE -> 104.dp
-        SettingPreviewKind.VIDEO_AMBIENT -> 112.dp
-        SettingPreviewKind.CROP -> 96.dp
-        SettingPreviewKind.NAVIGATION -> 94.dp
-        SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
-        SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 58.dp
-        else -> 112.dp
-    }
+    val height = settingPreviewHeight(kind)
     Box(
-        Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=12.dp)
+        Modifier.fillMaxWidth().padding(start=if(stacked) 0.dp else 12.dp,end=if(stacked) 0.dp else 12.dp,bottom=if(stacked) 0.dp else 12.dp)
             .height(height).clip(RoundedCornerShape(12.dp))
             .onGloballyPositioned {
                 val b=it.boundsInWindow()
@@ -114,13 +115,13 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
         when(kind) {
             SettingPreviewKind.PLAYER -> {
                 val immersive by animateFloatAsState(if(value=="IMMERSIVE") 1f else 0f,tween(if(motionEnabled) 320 else 0),label="layout-marker")
-                LayoutMarker(immersive, clock = sharedClock)
+                LayoutMarker(immersive, background=PlayerBackgroundStyle.entries.firstOrNull { it.name==lightBackground } ?: PlayerBackgroundStyle.DEFAULT, clock=sharedClock, stacked=stacked)
             }
             SettingPreviewKind.BACKGROUND ->
-                LayoutMarker(if(playerLayout=="IMMERSIVE") 1f else 0f,
+                LayoutMarker(0f,
                     background=PlayerBackgroundStyle.entries.firstOrNull { it.name==value } ?: PlayerBackgroundStyle.DEFAULT,
-                    clock=sharedClock)
-            SettingPreviewKind.MINI_BACKGROUND -> MaterialMarker(kind, value, sharedClock)
+                    clock=sharedClock, stacked=stacked)
+            SettingPreviewKind.MINI_BACKGROUND -> MiniMaterialMarker(value, sharedClock, stacked)
             SettingPreviewKind.SWIPE -> DemoSwipe(enabled=target>0f,motionEnabled=motionEnabled,progress=state.value)
             SettingPreviewKind.CROP -> DemoCrop(state.value)
             SettingPreviewKind.VIDEO_AMBIENT -> DemoVideo(state.value,time.value)
@@ -176,25 +177,29 @@ private fun DemoProgress(progress:Float, ink:Color, modifier:Modifier=Modifier) 
 
 /** Show a substantial fragment of the layout; fade the lower part into the parent card. */
 @Composable
-private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT, clock: State<Long>) {
+private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT, clock: State<Long>, stacked:Boolean=false) {
     val scheme=MaterialTheme.colorScheme
-    val surface=scheme.surfaceContainerLow
-    val ink=if(background==PlayerBackgroundStyle.DEFAULT) scheme.onSurface else Color.White
+    val surface=if(stacked) scheme.surfaceContainer else scheme.surfaceContainerLow
+    val ink=if(immersive>.5f || background!=PlayerBackgroundStyle.DEFAULT) Color.White else scheme.onSurface
     val line=ink.copy(alpha=.20f)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
-        val w=minOf(maxWidth*.62f,166.dp)
-        val lightCover=minOf(w*.70f,76.dp)
+        val w=minOf(maxWidth*.79f,170.dp)
+        val lightCover=minOf(w*.70f,79.dp)
         val cover=lightCover*(1f-immersive)+w*immersive
         val coverHeight=lightCover*(1f-immersive)+88.dp*immersive
         // A second, understated plane gives the composition a foreground and background.
-        Box(Modifier.align(Alignment.BottomCenter).offset(x=(-18).dp,y=16.dp)
+        if(!stacked) Box(Modifier.align(Alignment.BottomCenter).offset(x=(-18).dp,y=16.dp)
             .width(w).height(146.dp).graphicsLayer{rotationZ=-9f}
             .background(scheme.surfaceContainerHigh.copy(alpha=.64f),RoundedCornerShape(16.dp))
             .border(1.dp,scheme.onSurface.copy(alpha=.11f),RoundedCornerShape(16.dp)))
-        Box(Modifier.width(w).height(160.dp).offset(x=8.dp,y=4.dp)
+        Box(Modifier.width(w).height(166.dp).offset(x=if(stacked)0.dp else 8.dp,y=2.dp)
             .clip(RoundedCornerShape(topStart=16.dp,topEnd=16.dp))
             .background(scheme.surfaceContainerHighest).mergeIntoCard(surface)) {
-            PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
+            if(immersive>.5f) {
+                // Immersion is an artwork-to-floor continuation; never render Light material here.
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    listOf(Color(0xFF777A80),Color(0xFF4E5157),Color(0xFF282A2E)))))
+            } else PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
             Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(8.dp*(1f-immersive)))
                 if(immersive<.99f) Row(Modifier.fillMaxWidth().padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -205,7 +210,8 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                     DemoGlyph(R.drawable.capsule_setting_lyrics,ink.copy(alpha=.55f),10.dp)
                 }
                 Spacer(Modifier.height(3.dp*(1f-immersive)))
-                DemoCover(0,Modifier.width(cover).height(coverHeight),radius=9.dp*(1f-immersive))
+                if(immersive>.5f) Box(Modifier.width(cover).height(coverHeight).background(Brush.verticalGradient(listOf(Color(0xFF898C91),Color(0xFF6D7076),Color(0xFF4F5258)))))
+                else DemoCover(0,Modifier.width(cover).height(coverHeight),radius=9.dp*(1f-immersive))
                 Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),
                     verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -217,7 +223,7 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                     Box(Modifier.fillMaxWidth().height(2.dp).background(line,CircleShape)) {
                         Box(Modifier.fillMaxWidth(.39f).fillMaxHeight().background(ink.copy(alpha=.64f),CircleShape))
                     }
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,
+                    Row(Modifier.fillMaxWidth().height(24.dp).background(ink.copy(alpha=.07f),RoundedCornerShape(7.dp)),horizontalArrangement=Arrangement.SpaceEvenly,
                         verticalAlignment=Alignment.CenterVertically) {
                         DemoGlyph(R.drawable.ic_skip_previous,ink.copy(alpha=.52f),11.dp)
                         Box(Modifier.size(20.dp).background(ink.copy(alpha=.78f),CircleShape),contentAlignment=Alignment.Center) {
@@ -231,54 +237,32 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
     }
 }
 
-/** Sample the actual player material as a close-up rather than a miniature phone. */
+/** Sample the real mini material with the actual mini geometry, not a row of unrelated controls. */
 @Composable
-private fun MaterialMarker(kind:SettingPreviewKind,value:String,clock:State<Long>) {
+private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
     val scheme=MaterialTheme.colorScheme
-    val mini=kind==SettingPreviewKind.MINI_BACKGROUND
-    val card=scheme.surfaceContainerLow
-    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
-        val w=minOf(maxWidth*.94f,310.dp)
-        val shape=RoundedCornerShape(if(mini) 20.dp else 18.dp)
-        val modifier=Modifier.width(w).height(if(mini) 57.dp else 106.dp)
-            .offset(x=if(mini) 8.dp else 16.dp,y=if(mini) 2.dp else 18.dp)
-            .clip(shape).background(scheme.surfaceContainerHighest)
-        if(mini) {
-            val style=MiniPlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: MiniPlayerBackgroundStyle.THEME
-            Box(Modifier.width(w).height(56.dp).offset(x=(-8).dp,y=(-8).dp)
-                .graphicsLayer{rotationZ=-5f}
-                .background(scheme.onSurface.copy(alpha=.065f),shape))
-            MiniPlayerSurface(style=style,pureBlack=false,colors=previewPalette,animated=false,
-                sharedAnimationTime=clock,glassShape=shape,modifier=modifier) {
-                val ink=if(style==MiniPlayerBackgroundStyle.THEME) scheme.onSurface else Color.White
-                Row(Modifier.fillMaxSize().padding(horizontal=9.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    DemoCover(0,Modifier.size(39.dp),8.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        SketchBar(46.dp,5.dp,ink.copy(alpha=.80f))
-                        SketchBar(30.dp,3.dp,ink.copy(alpha=.32f))
-                    }
-                    DemoGlyph(R.drawable.favorite_border,ink.copy(alpha=.64f),17.dp)
-                    Spacer(Modifier.width(9.dp))
-                    DemoGlyph(R.drawable.pause,ink.copy(alpha=.86f),19.dp)
+    val style=MiniPlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: MiniPlayerBackgroundStyle.THEME
+    val shape=RoundedCornerShape(22.dp)
+    val ink=if(style==MiniPlayerBackgroundStyle.THEME) scheme.onSurface else Color.White
+    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+        val w=minOf(maxWidth*.90f,290.dp)
+        if(!stacked) Box(Modifier.width(w).height(62.dp).offset(x=(-6).dp,y=7.dp)
+            .graphicsLayer{rotationZ=-6f}.background(scheme.surfaceContainerHighest,shape))
+        MiniPlayerSurface(style=style,pureBlack=false,colors=previewPalette,animated=false,sharedAnimationTime=clock,
+            glassShape=shape,modifier=Modifier.width(w).height(64.dp).clip(shape)
+                .border(1.dp,ink.copy(alpha=.11f),shape)) {
+            Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(45.dp).border(1.5.dp,ink.copy(alpha=.25f),CircleShape).padding(4.dp),contentAlignment=Alignment.Center) {
+                    DemoCover(0,Modifier.fillMaxSize(),30.dp)
+                    DemoGlyph(R.drawable.pause,ink.copy(alpha=.85f),15.dp)
                 }
-            }
-        } else {
-            val background=PlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: PlayerBackgroundStyle.DEFAULT
-            val ink=if(background==PlayerBackgroundStyle.DEFAULT)scheme.onSurface else Color.White
-            Box(modifier.mergeIntoCard(card)) {
-                PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
-                Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
-                    DemoCover(0,Modifier.size(62.dp),9.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                        SketchBar(49.dp,6.dp,ink.copy(alpha=.78f))
-                        SketchBar(35.dp,4.dp,ink.copy(alpha=.28f))
-                        Box(Modifier.fillMaxWidth(.83f).height(3.dp).background(ink.copy(alpha=.15f),CircleShape)) {
-                            Box(Modifier.fillMaxWidth(.47f).fillMaxHeight().background(ink.copy(alpha=.65f),CircleShape))
-                        }
-                    }
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    SketchBar(46.dp,5.dp,ink.copy(alpha=.80f))
+                    SketchBar(30.dp,3.dp,ink.copy(alpha=.32f))
+                }
+                Box(Modifier.size(30.dp).border(1.dp,ink.copy(alpha=.23f),CircleShape),contentAlignment=Alignment.Center) {
+                    DemoGlyph(R.drawable.favorite_border,ink.copy(alpha=.72f),16.dp)
                 }
             }
         }
@@ -290,7 +274,7 @@ private fun MaterialMarker(kind:SettingPreviewKind,value:String,clock:State<Long
 private fun DemoCrop(progress:Float) {
     val scheme=MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=18.dp),contentAlignment=Alignment.Center) {
-        val h=minOf(64.dp,maxHeight*.72f,maxWidth*.65f)
+        val h=minOf(74.dp,maxHeight*.73f,maxWidth*.65f)
         val wide=minOf(maxWidth*.78f,h*1.85f)
         val width=wide+(h-wide)*progress
         val shape=RoundedCornerShape(10.dp)
@@ -407,7 +391,7 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
 private fun DemoVideo(progress:Float,time:Float) {
     val scheme=MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        val w=minOf(maxWidth*.70f,184.dp)
+        val w=minOf(maxWidth*.76f,208.dp)
         Box(Modifier.width(w+44.dp).height(94.dp).graphicsLayer{alpha=progress}.clip(RoundedCornerShape(20.dp))) {
             PlayerBackground(PlayerBackgroundStyle.SCENE_LIGHT,previewPalette,animated=false)
             Box(Modifier.matchParentSize().mergeIntoCard(scheme.surfaceContainerLow))

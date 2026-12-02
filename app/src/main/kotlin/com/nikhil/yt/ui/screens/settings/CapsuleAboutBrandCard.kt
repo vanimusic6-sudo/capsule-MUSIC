@@ -7,6 +7,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,20 +55,21 @@ internal fun CapsuleAboutBrandCard() {
     val scheme = MaterialTheme.colorScheme
     val ink = scheme.onSurface
     val material = scheme.surfaceContainerHigh
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(material)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(26.dp)).background(material)) {
+        val markSize=maxWidth*1.12f
         Canvas(Modifier.matchParentSize()) {
             val t = reveal.value.coerceIn(0f, 1f)
             drawRect(Brush.linearGradient(listOf(scheme.surfaceContainerHighest, material, scheme.surfaceContainerLow),
                 start = Offset.Zero, end = Offset(size.width, size.height)))
             // The mark and its atmosphere share the same origin and orbit angle.
-            val origin = Offset(56.dp.toPx(), 62.dp.toPx())
-            val haloRadius = 84.dp.toPx()
+            val origin = center
+            val haloRadius = size.width*.65f
             drawCircle(Brush.radialGradient(
                 listOf(ink.copy(alpha=.065f*t), Color.Transparent),
                 center=origin,radius=haloRadius),radius=haloRadius,center=origin)
             rotate(-40f,origin) {
                 for(i in 0..2) {
-                    val w=(82+20*i).dp.toPx()
+                    val w=size.width*(.72f+.12f*i)
                     val h=w*.44f
                     drawOval(ink.copy(alpha=(.07f-i*.017f)*t),
                         topLeft=Offset(origin.x-w*.5f,origin.y-h*.5f),
@@ -74,18 +77,17 @@ internal fun CapsuleAboutBrandCard() {
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp)) {
-            Image(
+        Image(
                 painter = painterResource(R.drawable.ic_capsule_monochrome),
-                colorFilter = ColorFilter.tint(ink.copy(alpha = .88f)),
+                colorFilter = ColorFilter.tint(ink.copy(alpha = .22f)),
                 contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.size(76.dp).offset(x=(-6).dp).graphicsLayer {
+                modifier = Modifier.align(Alignment.Center).requiredSize(markSize).graphicsLayer {
                     val p = reveal.value
                     scaleX = .88f + .12f * p
                     scaleY = scaleX
                 },
             )
-            Spacer(Modifier.height(18.dp))
+        Column(Modifier.fillMaxWidth().height(230.dp).padding(horizontal = 24.dp, vertical = 24.dp),verticalArrangement=Arrangement.Bottom) {
             Text("capsule", color = ink, fontSize = 36.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-1.7).sp, lineHeight = 42.sp)
             Spacer(Modifier.height(14.dp))

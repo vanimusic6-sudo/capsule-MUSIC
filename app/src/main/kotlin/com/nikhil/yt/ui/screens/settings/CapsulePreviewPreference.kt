@@ -3,23 +3,31 @@ package com.nikhil.yt.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.collect
 import com.nikhil.yt.ui.component.LocalCapsuleBackgroundMotionEnabled
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.zIndex
+import com.nikhil.yt.R
+import kotlin.math.PI
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +69,7 @@ internal fun CapsulePreviewPreference(
     enabled: Boolean = true,
     choices: List<String> = emptyList(),
     onChoice: ((String) -> Unit)? = null,
-    playerLayout: String = "LIGHT",
+    lightBackground: String = "DEFAULT",
     content: @Composable () -> Unit,
 ) {
     // The marker belongs to the same PreferenceEntry surface.
@@ -70,8 +78,8 @@ internal fun CapsulePreviewPreference(
             SettingPreviewKind.CROSSFADE, SettingPreviewKind.SILENCE, SettingPreviewKind.NORMALIZATION ->
                 AudioSettingDemonstration(kind, value, enabled)
             else -> if (choices.size > 1 && onChoice != null) {
-                PreviewChoicePager(kind, value, choices, enabled, playerLayout, onChoice)
-            } else CapsuleVisualSettingPreview(kind, value, enabled, playerLayout = playerLayout)
+                PreviewChoiceStack(kind, value, choices, enabled, lightBackground, onChoice)
+            } else CapsuleVisualSettingPreview(kind, value, enabled, lightBackground = lightBackground)
         }
     }
     CompositionLocalProvider(
@@ -81,47 +89,108 @@ internal fun CapsulePreviewPreference(
     )
 }
 
-/** One gesture settles one real preference. External dialog changes align the pager;
- * observing only settled pages prevents writes for each drag frame. */
+/** A single deck, not a horizontally scrolling carousel. Only the preference owns
+ * selection; external changes and gestures use exactly the same exchange animation. */
 @Composable
-private fun PreviewChoicePager(
+private fun PreviewChoiceStack(
     kind: SettingPreviewKind, value: String, choices: List<String>, enabled: Boolean,
-    playerLayout: String, onChoice: (String) -> Unit,
+    lightBackground: String, onChoice: (String) -> Unit,
 ) {
     val selected = choices.indexOf(value).coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = selected) { choices.size }
+    val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
     val latestValue by rememberUpdatedState(value)
     val latestCallback by rememberUpdatedState(onChoice)
     val latestChoices by rememberUpdatedState(choices)
     val latestEnabled by rememberUpdatedState(enabled)
+    var front by remember(kind) { mutableStateOf(value) }
+    var back by remember(kind) { mutableStateOf(choices[(selected+1)%choices.size]) }
+    var incoming by remember(kind) { mutableStateOf<String?>(null) }
+    var direction by remember(kind) { mutableStateOf(1f) }
+    val exchange = remember(kind) { Animatable(0f) }
     val scheme = MaterialTheme.colorScheme
-    LaunchedEffect(selected, choices) {
-        if (pager.settledPage != selected) pager.scrollToPage(selected)
-    }
-    LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
-            val next = latestChoices.getOrNull(page)
-            if (latestEnabled && next != null && next != latestValue) latestCallback(next)
+    val next = stringResource(R.string.capsule_preview_next)
+    val previous = stringResource(R.string.capsule_preview_previous)
+    LaunchedEffect(value, motionEnabled, choices) {
+        // If a second choice arrives mid-flight, start from the visually foremost card.
+        val shown = if(exchange.value>=.5f) incoming ?: front else front
+        if(shown==value || !motionEnabled) {
+            if(front!=value) back=front
+            front=value
+            incoming=null
+            exchange.snapTo(0f)
+        } else {
+            front=shown
+            val from=choices.indexOf(shown)
+            val to=choices.indexOf(value)
+            direction=if(to>=from)1f else -1f
+            incoming=value
+            exchange.snapTo(0f)
+            exchange.animateTo(1f,tween(460,easing=CubicBezierEasing(.25f,.0f,.2f,1f)))
+            back=shown
+            front=value
+            incoming=null
+            exchange.snapTo(0f)
         }
+        if(back !in choices || back==front) back=choices[(selected+1)%choices.size]
     }
+    fun choose(step:Int) {
+        if(!latestEnabled || incoming!=null) return
+        val values=latestChoices
+        val index=values.indexOf(latestValue).coerceAtLeast(0)
+        values.getOrNull(index+step)?.let(latestCallback)
+    }
+    val gestures = if(enabled) Modifier.pointerInput(kind) {
+        var drag=0f
+        detectHorizontalDragGestures(
+            onDragStart={drag=0f},
+            onHorizontalDrag={change,amount->change.consume();drag+=amount},
+            onDragEnd={if(abs(drag)>size.width*.12f) choose(if(drag<0)1 else -1)},
+            onDragCancel={drag=0f},
+        )
+    }.semantics {
+        customActions=listOf(
+            CustomAccessibilityAction(next){choose(1);true},
+            CustomAccessibilityAction(previous){choose(-1);true},
+        )
+    } else Modifier
+    val h=settingPreviewHeight(kind)
+    val shape=RoundedCornerShape(19.dp)
     Column(Modifier.fillMaxWidth()) {
-        HorizontalPager(
-            state = pager,
-            userScrollEnabled = enabled,
-            contentPadding = PaddingValues(horizontal = 19.dp),
-            pageSpacing = 6.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            CapsuleVisualSettingPreview(
-                kind, choices[page], enabled, playerLayout = playerLayout,
-                activePage = pager.currentPage == page && !pager.isScrollInProgress,
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth().height(h+46.dp).padding(horizontal=10.dp)
+            .clip(shape).then(gestures),contentAlignment=Alignment.Center) {
+            val active=incoming
+            val p=if(active==null)0f else exchange.value.coerceIn(0f,1f)
+            val arc=sin(p*PI.toFloat())
+            val behind=active ?: back
+            // The lower card travels out from under the first, then crosses in depth.
+            for ((index,choice) in listOf(behind,front).withIndex()) {
+                val old=index==1
+                val depth=if(old) p else 1f-p
+                val layer=if(old) {if(p<.5f)2f else 0f} else {if(p<.5f)0f else 2f}
+                key(choice) {
+                    Box(Modifier.fillMaxWidth(.86f).height(h+6.dp).zIndex(layer)
+                        .graphicsLayer {
+                            val scale=1f-.10f*depth
+                            scaleX=scale;scaleY=scale
+                            translationY=23.dp.toPx()*depth+(if(old) -25.dp.toPx() else 13.dp.toPx())*arc
+                            translationX=9.dp.toPx()*depth+direction*(if(old) -1f else 1f)*size.width*.20f*arc
+                            rotationZ=if(old) -5f*depth-7f*arc*direction else -5f*depth+7f*arc*direction
+                            alpha=1f-.16f*depth
+                        }.clip(shape)
+                        .background(scheme.surfaceContainer)
+                        .border(1.dp,scheme.onSurface.copy(alpha=.13f),shape),
+                        contentAlignment=Alignment.Center) {
+                        CapsuleVisualSettingPreview(kind,choice,enabled,lightBackground=lightBackground,
+                            activePage=active==null && old, stacked=true)
+                    }
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+        Row(Modifier.fillMaxWidth().padding(top=3.dp,bottom=10.dp),
+            horizontalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterHorizontally)) {
             repeat(choices.size) { i ->
-                Box(Modifier.size(width = if (pager.currentPage == i) 13.dp else 4.dp, height = 4.dp)
-                    .background(scheme.onSurface.copy(alpha = if (pager.currentPage == i) .66f else .18f), CircleShape))
+                Box(Modifier.size(width=if(selected==i)13.dp else 4.dp,height=4.dp)
+                    .background(scheme.onSurface.copy(alpha=if(selected==i).65f else .18f),CircleShape))
             }
         }
     }

@@ -693,6 +693,7 @@ fun AppearanceSettings(
         CapsulePreviewPreference(SettingPreviewKind.PLAYER, playerDesign.name, enabled = true,
             choices = CapsulePlayerDesign.entries.map { it.name },
             onChoice = { selected -> onPlayerDesignChange(CapsulePlayerDesign.valueOf(selected)) },
+            lightBackground = playerBackground.name,
         ) {
             EnumListPreference(
                 title = { Text(stringResource(R.string.capsule_player_design)) },
@@ -731,61 +732,64 @@ fun AppearanceSettings(
             }
         }
 
-        CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true,
-            choices = PlayerBackgroundStyle.entries.map { it.name },
-            onChoice = { selected -> onPlayerBackgroundChange(PlayerBackgroundStyle.valueOf(selected)) }, playerLayout = playerDesign.name,
-        ) {
-            EnumListPreference(
-                title = {
-                    Text(
-                        stringResource(
-                            R.string.player_background_style,
-                        ),
-                    )
-                },
-                icon = {
-                    Icon(
-                        painterResource(
-                            R.drawable.capsule_setting_color,
-                        ),
-                        null,
-                    )
-                },
-                selectedValue =
-                    playerBackground,
-                onValueSelected =
-                    onPlayerBackgroundChange,
-                valueText = {
-                    when (it) {
-                        PlayerBackgroundStyle.DEFAULT ->
-                            stringResource(R.string.background_theme_color)
-    
-                        PlayerBackgroundStyle.GRADIENT ->
-                            stringResource(R.string.background_artwork_gradient)
-    
-                        PlayerBackgroundStyle.COLORING ->
-                            stringResource(R.string.background_artwork_color)
-    
-                        PlayerBackgroundStyle.GLOW ->
-                            stringResource(R.string.glow)
-    
-                        PlayerBackgroundStyle.GLOW_ANIMATED ->
-                            stringResource(R.string.background_color_animation)
-    
-                        PlayerBackgroundStyle.CAPSULE_STAR ->
-                            stringResource(R.string.background_capsule_star)
-    
-                        PlayerBackgroundStyle.NEBULA ->
-                            stringResource(R.string.background_nebula)
-    
-                        PlayerBackgroundStyle.CAPSULE_GLOW ->
-                            stringResource(R.string.background_capsule_glow)
-    
-                        PlayerBackgroundStyle.SCENE_LIGHT ->
-                            stringResource(R.string.background_scene_light)
-                    }
-                },
-            )
+        // Immersion owns its artwork-derived backdrop; this preference belongs to Light only.
+        AnimatedVisibility(visible = playerDesign == CapsulePlayerDesign.LIGHT) {
+            CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true,
+                choices = PlayerBackgroundStyle.entries.map { it.name },
+                onChoice = { selected -> onPlayerBackgroundChange(PlayerBackgroundStyle.valueOf(selected)) },
+            ) {
+                EnumListPreference(
+                    title = {
+                        Text(
+                            stringResource(
+                                R.string.player_background_style,
+                            ),
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            painterResource(
+                                R.drawable.capsule_setting_color,
+                            ),
+                            null,
+                        )
+                    },
+                    selectedValue =
+                        playerBackground,
+                    onValueSelected =
+                        onPlayerBackgroundChange,
+                    valueText = {
+                        when (it) {
+                            PlayerBackgroundStyle.DEFAULT ->
+                                stringResource(R.string.background_theme_color)
+        
+                            PlayerBackgroundStyle.GRADIENT ->
+                                stringResource(R.string.background_artwork_gradient)
+        
+                            PlayerBackgroundStyle.COLORING ->
+                                stringResource(R.string.background_artwork_color)
+        
+                            PlayerBackgroundStyle.GLOW ->
+                                stringResource(R.string.glow)
+        
+                            PlayerBackgroundStyle.GLOW_ANIMATED ->
+                                stringResource(R.string.background_color_animation)
+        
+                            PlayerBackgroundStyle.CAPSULE_STAR ->
+                                stringResource(R.string.background_capsule_star)
+        
+                            PlayerBackgroundStyle.NEBULA ->
+                                stringResource(R.string.background_nebula)
+        
+                            PlayerBackgroundStyle.CAPSULE_GLOW ->
+                                stringResource(R.string.background_capsule_glow)
+        
+                            PlayerBackgroundStyle.SCENE_LIGHT ->
+                                stringResource(R.string.background_scene_light)
+                        }
+                    },
+                )
+            }
         }
 
         CapsulePreviewPreference(SettingPreviewKind.VIDEO_AMBIENT, videoAmbientEnabled.toString(), enabled = true) {
