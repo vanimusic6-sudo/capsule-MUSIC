@@ -261,6 +261,7 @@ fun MusicTogetherScreen(
             ),
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.SOCIAL)
         StatusCard(
             state = sessionState,
             onCopyText = { labelRes, value ->
@@ -381,7 +382,7 @@ private fun WelcomeDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.fire),
+                        painter = painterResource(R.drawable.capsule_setting_trend),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp),
@@ -414,19 +415,19 @@ private fun WelcomeDialog(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         InstructionRow(
-                            icon = R.drawable.fire,
+                            icon = R.drawable.capsule_setting_trend,
                             accentColor = MaterialTheme.colorScheme.primary,
                             title = stringResource(R.string.together_welcome_host_title),
                             body = stringResource(R.string.together_welcome_host_body),
                         )
                         InstructionRow(
-                            icon = R.drawable.link,
+                            icon = R.drawable.capsule_setting_link,
                             accentColor = MaterialTheme.colorScheme.tertiary,
                             title = stringResource(R.string.together_welcome_join_title),
                             body = stringResource(R.string.together_welcome_join_body),
                         )
                         InstructionRow(
-                            icon = R.drawable.lock,
+                            icon = R.drawable.capsule_setting_lock,
                             accentColor = MaterialTheme.colorScheme.secondary,
                             title = stringResource(R.string.together_welcome_permissions_title),
                             body = stringResource(R.string.together_welcome_permissions_body),
@@ -555,7 +556,7 @@ private fun HostSectionCard(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Icon(
-                painter = painterResource(R.drawable.fire),
+                painter = painterResource(R.drawable.capsule_setting_trend),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
@@ -576,35 +577,35 @@ private fun HostSectionCard(
         }
 
         SettingsItemRow(
-            icon = R.drawable.person,
+            icon = R.drawable.capsule_setting_account,
             title = stringResource(R.string.together_display_name),
             subtitle = displayName,
             onClick = onShowNameDialog,
         )
 
         SettingsItemRow(
-            icon = R.drawable.link,
+            icon = R.drawable.capsule_setting_link,
             title = stringResource(R.string.together_port),
             subtitle = port.toString(),
             onClick = onShowPortDialog,
         )
 
         ToggleRow(
-            icon = R.drawable.playlist_add,
+            icon = R.drawable.capsule_setting_queue,
             title = stringResource(R.string.together_allow_guests_add),
             checked = allowAddTracks,
             onCheckedChange = onAllowAddTracksChange,
         )
 
         ToggleRow(
-            icon = R.drawable.play,
+            icon = R.drawable.capsule_setting_player,
             title = stringResource(R.string.together_allow_guests_control),
             checked = allowControlPlayback,
             onCheckedChange = onAllowControlPlaybackChange,
         )
 
         ToggleRow(
-            icon = R.drawable.lock,
+            icon = R.drawable.capsule_setting_lock,
             title = stringResource(R.string.together_require_approval),
             checked = requireApproval,
             onCheckedChange = onRequireApprovalChange,
@@ -643,7 +644,7 @@ private fun HostSectionCard(
                 )
             } else {
                 Icon(
-                    painter = painterResource(R.drawable.fire),
+                    painter = painterResource(R.drawable.capsule_setting_trend),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -683,7 +684,7 @@ private fun JoinSectionCard(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Icon(
-                painter = painterResource(R.drawable.multi_user),
+                painter = painterResource(R.drawable.capsule_setting_people),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
@@ -704,7 +705,7 @@ private fun JoinSectionCard(
         }
 
         SettingsItemRow(
-            icon = R.drawable.input,
+            icon = R.drawable.capsule_setting_route,
             title = stringResource(R.string.join_session),
             subtitle = joinInput.trim().ifBlank { stringResource(R.string.together_join_link_hint) },
             subtitleMaxLines = 2,
@@ -759,7 +760,7 @@ private fun JoinSectionCard(
                 )
             } else {
                 Icon(
-                    painter = painterResource(R.drawable.join),
+                    painter = painterResource(R.drawable.capsule_setting_people),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -911,7 +912,7 @@ private fun StatusCard(
             ) {
                 Icon(
                     painter = painterResource(
-                        if (isError) R.drawable.error else R.drawable.fire,
+                        if (isError) R.drawable.error else R.drawable.capsule_setting_trend,
                     ),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1068,7 +1069,7 @@ private fun SessionInfoCard(
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.share),
+                        painter = painterResource(R.drawable.capsule_setting_share),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1101,7 +1102,7 @@ private fun ParticipantsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.person),
+                    painter = painterResource(R.drawable.capsule_setting_account),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),

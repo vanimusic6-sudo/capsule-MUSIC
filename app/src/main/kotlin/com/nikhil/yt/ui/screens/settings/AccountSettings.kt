@@ -217,7 +217,7 @@ fun AccountSettings(
             ) {
                 SettingsSection(title = stringResource(R.string.account)) {
                     SettingsToggleItem(
-                        icon = painterResource(R.drawable.add_circle),
+                        icon = painterResource(R.drawable.capsule_setting_spark),
                         title = stringResource(R.string.more_content),
                         subtitle = stringResource(R.string.use_login_for_browse_desc),
                         checked = useLoginForBrowse,
@@ -233,7 +233,7 @@ fun AccountSettings(
                     )
 
                     SettingsToggleItem(
-                        icon = painterResource(R.drawable.cached),
+                        icon = painterResource(R.drawable.capsule_setting_storage),
                         title = stringResource(R.string.yt_sync),
                         checked = ytmSync,
                         onCheckedChange = onYtmSyncChange
@@ -244,7 +244,7 @@ fun AccountSettings(
             // Sync & Integration Section
             SettingsSection(title = stringResource(R.string.integration)) {
                 SettingsClickableItem(
-                    icon = painterResource(R.drawable.playlist_add),
+                    icon = painterResource(R.drawable.capsule_setting_queue),
                     title = stringResource(R.string.select_playlist_to_sync),
                     onClick = { showPlaylistDialog = true }
                 )
@@ -255,7 +255,7 @@ fun AccountSettings(
                 )
 
                 SettingsClickableItem(
-                    icon = painterResource(R.drawable.integration),
+                    icon = painterResource(R.drawable.capsule_setting_route),
                     title = stringResource(R.string.integration),
                     subtitle = "Discord, Last.fm, ListenBrainz",
                     onClick = {
@@ -270,7 +270,7 @@ fun AccountSettings(
                 )
 
                 SettingsClickableItem(
-                    icon = painterResource(R.drawable.fire),
+                    icon = painterResource(R.drawable.capsule_setting_trend),
                     title = stringResource(R.string.music_together),
                     onClick = {
                         onClose()
@@ -282,7 +282,7 @@ fun AccountSettings(
             // Advanced Section
             SettingsSection(title = stringResource(R.string.misc)) {
                 SettingsClickableItem(
-                    icon = painterResource(R.drawable.token),
+                    icon = painterResource(R.drawable.capsule_setting_key),
                     title = when {
                         !isLoggedIn -> stringResource(R.string.advanced_login)
                         showToken -> stringResource(R.string.token_shown)
@@ -299,7 +299,7 @@ fun AccountSettings(
             // Settings & Updates Section
             SettingsSection {
                 SettingsClickableItem(
-                    icon = painterResource(R.drawable.settings),
+                    icon = painterResource(R.drawable.capsule_setting_tune),
                     title = stringResource(R.string.settings),
                     showBadge = hasUpdate,
                     onClick = {
@@ -354,7 +354,7 @@ private fun AccountSettingsHeader(onClose: () -> Unit) {
             ) {
                 // App Icon
                 Icon(
-                    painter = painterResource(R.drawable.about_appbar),
+                    painter = painterResource(R.drawable.capsule_setting_info),
                     contentDescription = null,
                     modifier = Modifier
                         .size(44.dp)
@@ -445,7 +445,7 @@ private fun AccountCard(
                 } else {
                     Icon(
                         painter = painterResource(
-                            if (isLoggedIn) R.drawable.account else R.drawable.login
+                            if (isLoggedIn) R.drawable.capsule_setting_account else R.drawable.capsule_setting_account
                         ),
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
@@ -720,7 +720,7 @@ private fun UpdateAvailableItem(
                 }
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.update),
+                    painter = painterResource(R.drawable.capsule_setting_sync),
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
                     tint = MaterialTheme.colorScheme.primary

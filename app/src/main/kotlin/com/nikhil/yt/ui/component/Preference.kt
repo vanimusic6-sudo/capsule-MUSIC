@@ -487,7 +487,7 @@ fun CrossfadeSliderPreference(
         modifier = modifier,
         title = { Text(stringResource(R.string.audio_crossfade_title)) },
         description = descriptionText,
-        icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
+        icon = { Icon(painterResource(R.drawable.capsule_setting_wave), null) },
         onClick = { if (isEnabled) showDialog = true },
         isEnabled = isEnabled,
     )

@@ -223,6 +223,22 @@ internal fun PlaylistHero(
     )
 }
 
+/** Collection controls use the same glyph family as the common More menu and player. */
+internal fun capsuleCollectionActionIcon(@DrawableRes icon: Int): Int = when (icon) {
+    R.drawable.play, R.drawable.play_outline -> R.drawable.capsule_soft_play
+    R.drawable.shuffle -> R.drawable.capsule_transport_shuffle
+    R.drawable.download -> R.drawable.capsule_soft_download
+    R.drawable.more_vert -> R.drawable.capsule_transport_more
+    R.drawable.edit -> R.drawable.capsule_soft_edit
+    R.drawable.delete -> R.drawable.capsule_soft_delete
+    R.drawable.sync -> R.drawable.capsule_soft_sync
+    R.drawable.select_all -> R.drawable.capsule_soft_select_all
+    R.drawable.playlist_add -> R.drawable.capsule_soft_playlist_add
+    R.drawable.library_add -> R.drawable.capsule_soft_library_add
+    R.drawable.library_add_check -> R.drawable.capsule_soft_library_add_check
+    else -> icon
+}
+
 /** Keeps all existing playlist callbacks and download interactions untouched. */
 @Composable
 internal fun RowScope.PlaylistAction(
@@ -259,7 +275,7 @@ internal fun RowScope.PlaylistAction(
             )
         } else {
             Icon(
-                painter = painterResource(icon),
+                painter = painterResource(capsuleCollectionActionIcon(icon)),
                 contentDescription = null,
                 modifier = Modifier.size(26.dp),
                 tint = if (enabled) tint else tint.copy(alpha = 0.35f),

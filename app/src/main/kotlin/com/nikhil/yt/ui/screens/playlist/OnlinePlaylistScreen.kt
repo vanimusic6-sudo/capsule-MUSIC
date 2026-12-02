@@ -325,7 +325,7 @@ fun OnlinePlaylistScreen(
                             PlaylistAction(R.drawable.play_outline, stringResource(R.string.play), {}, enabled = false)
                             PlaylistAction(R.drawable.shuffle, stringResource(R.string.shuffle), {}, enabled = false)
                             PlaylistAction(R.drawable.download, stringResource(R.string.download), {}, enabled = false)
-                            PlaylistAction(R.drawable.more_vert, stringResource(R.string.more), {}, enabled = false)
+                            PlaylistAction(R.drawable.capsule_transport_more, stringResource(R.string.more), {}, enabled = false)
                         }
                         ShimmerHost { repeat(6) { ListItemPlaceHolder() } }
                     }
@@ -415,7 +415,7 @@ fun OnlinePlaylistScreen(
                                     },
                                 )
                                 PlaylistAction(
-                                    icon = R.drawable.more_vert, label = stringResource(R.string.more),
+                                    icon = R.drawable.capsule_transport_more, label = stringResource(R.string.more),
                                     onClick = {
                                         menuState.show {
                                             YouTubePlaylistMenu(
@@ -479,7 +479,7 @@ fun OnlinePlaylistScreen(
                                     onLongClick = {}
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.more_vert),
+                                        painter = painterResource(R.drawable.capsule_transport_more),
                                         contentDescription = null,
                                     )
                                 }
@@ -677,7 +677,7 @@ fun OnlinePlaylistScreen(
                             painter =
                                 painterResource(
                                     if (count == wrappedSongs.size) R.drawable.deselect
-                                    else R.drawable.select_all
+                                    else R.drawable.capsule_soft_select_all
                                 ),
                             contentDescription = null
                         )
@@ -699,7 +699,7 @@ fun OnlinePlaylistScreen(
                         onLongClick = {}
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.more_vert),
+                            painter = painterResource(R.drawable.capsule_transport_more),
                             contentDescription = null
                         )
                     }
@@ -721,7 +721,7 @@ fun OnlinePlaylistScreen(
             visible = playlist?.id?.let { it != "LM" } == true &&
                 !isLoading && !selection && !isSearching,
             icon = if (dbPlaylist?.playlist?.bookmarkedAt != null)
-                R.drawable.library_add_check else R.drawable.library_add,
+                R.drawable.capsule_soft_library_add_check else R.drawable.capsule_soft_library_add,
             onClick = toggleLibraryBookmark,
         )
 

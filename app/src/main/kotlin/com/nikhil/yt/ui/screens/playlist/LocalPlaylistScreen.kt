@@ -408,7 +408,7 @@ fun LocalPlaylistScreen(
                             ) {
                                 if (editable) {
                                     PlaylistAction(
-                                        icon = R.drawable.delete, label = stringResource(R.string.delete),
+                                        icon = R.drawable.capsule_soft_delete, label = stringResource(R.string.delete),
                                         onClick = {
                                             showDeletePlaylistDialog = true 
                                         },
@@ -482,7 +482,7 @@ fun LocalPlaylistScreen(
                                     },
                                 )
                                 PlaylistAction(
-                                    icon = if (editable) R.drawable.edit else R.drawable.sync, label = stringResource(if (editable) R.string.edit else R.string.action_sync),
+                                    icon = if (editable) R.drawable.capsule_soft_edit else R.drawable.capsule_soft_sync, label = stringResource(if (editable) R.string.edit else R.string.action_sync),
                                     onClick = {
                                         // Show more options (edit, sync, queue)
                                         if (editable) {
@@ -642,7 +642,7 @@ fun LocalPlaylistScreen(
                                         onLongClick = {}
                                     ) {
                                         Icon(
-                                            painter = painterResource(R.drawable.more_vert),
+                                            painter = painterResource(R.drawable.capsule_transport_more),
                                             contentDescription = null,
                                         )
                                     }
@@ -768,7 +768,7 @@ fun LocalPlaylistScreen(
                                         onLongClick = {}
                                     ) {
                                         Icon(
-                                            painter = painterResource(R.drawable.more_vert),
+                                            painter = painterResource(R.drawable.capsule_transport_more),
                                             contentDescription = null,
                                         )
                                     }
@@ -928,7 +928,7 @@ fun LocalPlaylistScreen(
                     ) {
                         Icon(
                             painter = painterResource(
-                                if (count == wrappedSongs.size) R.drawable.deselect else R.drawable.select_all
+                                if (count == wrappedSongs.size) R.drawable.deselect else R.drawable.capsule_soft_select_all
                             ),
                             contentDescription = null
                         )
@@ -953,7 +953,7 @@ fun LocalPlaylistScreen(
                         onLongClick = {}
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.more_vert),
+                            painter = painterResource(R.drawable.capsule_transport_more),
                             contentDescription = null
                         )
                     }

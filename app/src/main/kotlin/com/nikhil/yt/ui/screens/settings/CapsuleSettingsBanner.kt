@@ -36,7 +36,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 internal enum class SettingsBannerKind {
-    APPEARANCE, PLAYBACK, CONTENT, PRIVACY, VIDEO, CUSTOMIZE, LAB, NETWORK, STORAGE, BACKUP, LYRICS
+    APPEARANCE, PLAYBACK, CONTENT, PRIVACY, VIDEO, CUSTOMIZE, LAB, NETWORK, STORAGE, BACKUP, LYRICS, ACCOUNT, SOCIAL
 }
 
 /** One short, cancellable entry illustration. No infinite animation, bitmap,
@@ -101,7 +101,7 @@ internal fun CapsuleSettingsBanner(
                     line(ink.copy(alpha = .17f), 121f, 85f + shift, 249f, 85f + shift, 3f)
                     line(accent, 121f, 85f + shift, 121f + 104f * p, 85f + shift, 3f)
                 }
-                SettingsBannerKind.APPEARANCE, SettingsBannerKind.CUSTOMIZE -> {
+                SettingsBannerKind.APPEARANCE -> {
                     for (i in 0..2) {
                         val x = 52f + i * 63f
                         val y = 24f + (1f - p) * (18f - i * 4f) + (i % 2) * 12f
@@ -129,7 +129,7 @@ internal fun CapsuleSettingsBanner(
                         line(if(active) accent else ink.copy(alpha=.18f+i*.025f),77f,y,77f+length,y,if(active) 6f else 4f)
                     }
                 }
-                SettingsBannerKind.STORAGE, SettingsBannerKind.BACKUP -> {
+                SettingsBannerKind.STORAGE -> {
                     card(51f,35f,218f,61f,18f,ink,accent)
                     val widths=listOf(72f,42f,31f,29f)
                     var x=67f
@@ -149,7 +149,69 @@ internal fun CapsuleSettingsBanner(
                     line(ink,144f,62f+shift,156f,74f+shift,4f)
                     line(ink,156f,74f+shift,179f,49f+shift,4f)
                 }
-                SettingsBannerKind.NETWORK, SettingsBannerKind.CONTENT, SettingsBannerKind.LAB -> {
+                SettingsBannerKind.CUSTOMIZE -> {
+                    card(87f, 13f, 146f, 98f, 17f, ink, accent)
+                    for (i in 0..2) {
+                        val x = 101f + i * 39f
+                        val y = 30f + (1f-p) * (i-1) * 12f
+                        drawRoundRect(accent.copy(alpha = .18f+i*.10f), Offset(x,y),Size(33f,30f),CornerRadius(8f))
+                    }
+                    line(ink.copy(alpha=.2f),107f,75f,211f,75f,4f)
+                    drawCircle(accent, 6f, Offset(119f+70f*p,75f))
+                    line(ink.copy(alpha=.2f),107f,90f,211f,90f,4f)
+                    drawCircle(accent, 6f, Offset(199f-56f*p,90f))
+                }
+                SettingsBannerKind.CONTENT -> {
+                    val center = Offset(160f,62f)
+                    drawCircle(accent.copy(alpha=.13f),45f,center)
+                    drawCircle(accent.copy(alpha=.75f),45f,center,style=Stroke(2f))
+                    drawOval(accent.copy(alpha=.52f), Offset(139f,17f), Size(42f,90f),style=Stroke(1.7f))
+                    line(accent.copy(alpha=.52f),115f,62f,205f,62f,1.7f)
+                    for (i in 0..2) {
+                        val y = 31f + i*31f
+                        val x = if(i%2==0) 83f-shift else 231f+shift
+                        drawCircle(ink.copy(alpha=.12f),11f,Offset(x,y))
+                        drawCircle(accent,3.5f,Offset(x,y))
+                    }
+                }
+                SettingsBannerKind.LAB -> {
+                    val flask=Path().apply {
+                        moveTo(145f,20f);lineTo(175f,20f);lineTo(175f,45f)
+                        lineTo(204f,93f);quadraticBezierTo(210f,106f,192f,106f)
+                        lineTo(128f,106f);quadraticBezierTo(110f,106f,116f,93f)
+                        lineTo(145f,45f);close()
+                    }
+                    drawPath(flask,accent.copy(alpha=.20f))
+                    drawPath(flask,accent,style=Stroke(2.4f))
+                    for(i in 0..4) {
+                        drawCircle(accent.copy(alpha=.36f+i*.10f),3f+i*.7f,
+                            Offset(139f+i*10f,91f-i*8f-shift))
+                    }
+                    line(ink.copy(alpha=.6f),140f,20f,180f,20f,3f)
+                }
+                SettingsBannerKind.BACKUP -> {
+                    card(65f,34f,190f,64f,17f,ink,accent)
+                    for(i in 0..2) {
+                        val y=43f+i*15f
+                        line(ink.copy(alpha=.27f),81f,y,157f,y,3f)
+                        drawCircle(accent.copy(alpha=.7f),2.5f,Offset(233f,y))
+                    }
+                    drawCircle(accent.copy(alpha=.22f),26f,Offset(192f,65f))
+                    line(accent,192f,83f,192f,54f-shift,3.5f)
+                    line(accent,181f,65f-shift,192f,54f-shift,3.5f)
+                    line(accent,203f,65f-shift,192f,54f-shift,3.5f)
+                }
+                SettingsBannerKind.ACCOUNT, SettingsBannerKind.SOCIAL -> {
+                    val xs = if (kind == SettingsBannerKind.ACCOUNT) listOf(160f) else listOf(106f,214f)
+                    xs.forEach { x ->
+                        drawCircle(accent.copy(alpha=.16f),43f,Offset(x,62f))
+                        drawCircle(accent,13f,Offset(x,43f+shift))
+                        drawRoundRect(ink.copy(alpha=.52f),Offset(x-21f,63f+shift),Size(42f,25f),CornerRadius(13f))
+                    }
+                    if (xs.size == 2) line(accent,149f,62f,149f+22f*p,62f,3f)
+                    else drawCircle(ink.copy(alpha=.20f),43f,Offset(160f,62f),style=Stroke(1.5f))
+                }
+                SettingsBannerKind.NETWORK -> {
                     val nodes=listOf(Offset(58f,63f),Offset(122f,29f),Offset(160f,82f),Offset(223f,35f),Offset(266f,78f))
                     val edges=listOf(0 to 1,0 to 2,1 to 2,1 to 3,2 to 3,2 to 4,3 to 4)
                     edges.forEachIndexed { i,(a,b) ->

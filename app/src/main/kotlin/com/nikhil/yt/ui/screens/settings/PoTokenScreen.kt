@@ -279,7 +279,7 @@ fun PoTokenScreen(
         SwitchPreference(
             title = { Text(stringResource(R.string.web_client_po_token)) },
             description = stringResource(R.string.web_client_po_token_desc),
-            icon = { Icon(painterResource(R.drawable.token), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_key), null) },
             checked = webClientPoTokenEnabled,
             onCheckedChange = onWebClientPoTokenEnabledChange,
         )
@@ -363,7 +363,7 @@ fun PoTokenScreen(
                 SwitchPreference(
                     title = { Text(stringResource(R.string.use_visitor_data)) },
                     description = stringResource(R.string.use_visitor_data_desc),
-                    icon = { Icon(painterResource(R.drawable.person), null) },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_account), null) },
                     checked = useVisitorData,
                     onCheckedChange = { enabled ->
                         if (enabled && hasCookie) {
@@ -392,7 +392,7 @@ fun PoTokenScreen(
                     shape = MaterialTheme.shapes.medium,
                     icon = {
                         Icon(
-                        painter = painterResource(R.drawable.sync),
+                        painter = painterResource(R.drawable.capsule_setting_sync),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         )

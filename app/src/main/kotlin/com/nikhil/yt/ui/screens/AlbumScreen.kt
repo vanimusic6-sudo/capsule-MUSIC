@@ -283,7 +283,7 @@ fun AlbumScreen(
                             },
                         )
                         PlaylistAction(
-                            icon = R.drawable.more_vert,
+                            icon = R.drawable.capsule_transport_more,
                             label = stringResource(R.string.more),
                             onClick = {
                                 menuState.show {
@@ -326,7 +326,7 @@ fun AlbumScreen(
                                 onLongClick = {}
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.more_vert),
+                                    painter = painterResource(R.drawable.capsule_transport_more),
                                     contentDescription = null,
                                 )
                             }
@@ -529,7 +529,7 @@ fun AlbumScreen(
                     ) {
                         Icon(
                             painter = painterResource(
-                                if (count == wrappedSongs.size) R.drawable.deselect else R.drawable.select_all
+                                if (count == wrappedSongs.size) R.drawable.deselect else R.drawable.capsule_soft_select_all
                             ),
                             contentDescription = null
                         )
@@ -549,7 +549,7 @@ fun AlbumScreen(
                         onLongClick = {}
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.more_vert),
+                            painter = painterResource(R.drawable.capsule_transport_more),
                             contentDescription = null
                         )
                     }

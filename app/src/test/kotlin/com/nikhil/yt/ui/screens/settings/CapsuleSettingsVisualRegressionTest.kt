@@ -1,0 +1,34 @@
+package com.nikhil.yt.ui.screens.settings
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class CapsuleSettingsVisualRegressionTest {
+    private fun root() = listOf(File("src/main"), File("app/src/main")).first { it.isDirectory }
+    @Test fun allNewSettingsGlyphReferencesResolveToOriginalVectorResources() {
+        val root = root()
+        val source = File(root, "kotlin/com/nikhil/yt/ui/screens/settings")
+        val glyphs = source.walkTopDown().filter { it.extension == "kt" }.flatMap {
+            Regex("R\\.drawable\\.(capsule_setting_[a-z_]+)").findAll(it.readText()).map { it.groupValues[1] }
+        }.toSet()
+        assertTrue(glyphs.size >= 35)
+        glyphs.forEach { name ->
+            val xml = File(root, "res/drawable/$name.xml")
+            assertTrue("Missing settings glyph $name", xml.isFile)
+            val vector = xml.readText()
+            assertTrue(vector.contains("android:viewportWidth=\"24\""))
+            assertTrue(vector.contains("android:strokeLineCap=\"round\""))
+        }
+    }
+
+    @Test fun settingsBannersHaveBoundedVisibleEntryMotionWithoutInfiniteAnimation() {
+        val text = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings/CapsuleSettingsBanner.kt").readText()
+        assertTrue(text.contains("boundsInWindow()"))
+        assertTrue(text.contains("if (visible && !played)"))
+        assertTrue(text.contains("tween(1250"))
+        assertFalse(text.contains("rememberInfiniteTransition"))
+        assertFalse(text.contains("while (true)"))
+    }
+}

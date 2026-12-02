@@ -153,7 +153,7 @@ fun DiscordSettings(
                     .padding(16.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.info),
+                    painter = painterResource(R.drawable.capsule_setting_info),
                     contentDescription = null,
                     modifier = Modifier.padding(16.dp),
                 )
@@ -239,6 +239,7 @@ fun DiscordSettings(
 
         SwitchPreference(
             title = { Text(stringResource(R.string.enable_discord_rpc)) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_route), null) },
             checked = false,
             onCheckedChange = onDiscordRPCChange,
             isEnabled = false,
@@ -248,7 +249,7 @@ fun DiscordSettings(
         // PreferenceEntry(
         //     title = { Text(stringResource(R.string.refresh)) },
         //     description = stringResource(R.string.description_refresh),
-        //     icon = { Icon(painterResource(R.drawable.refresh), null) },
+        //     icon = { Icon(painterResource(R.drawable.capsule_setting_sync), null) },
         //     trailingContent = {
         //         IconButton(onClick = {
         //             // trigger update in background
@@ -264,7 +265,7 @@ fun DiscordSettings(
         //                 }
         //             }
         //         }) {
-        //             Icon(painterResource(R.drawable.update), contentDescription = null)
+        //             Icon(painterResource(R.drawable.capsule_setting_sync), contentDescription = null)
         //         }
         //     }
         // )
@@ -300,7 +301,7 @@ fun DiscordSettings(
         PreferenceEntry(
         title = { Text(stringResource(R.string.refresh)) },
         description = stringResource(R.string.description_refresh),
-        icon = { Icon(painterResource(R.drawable.update), null) },
+        icon = { Icon(painterResource(R.drawable.capsule_setting_sync), null) },
         isEnabled = discordRPC,
         trailingContent = {
            if (isRefreshing) {
@@ -365,7 +366,7 @@ fun DiscordSettings(
                     .menuAnchor()
                     .padding(horizontal = 13.dp, vertical = 16.dp)
                     .pointerInput(Unit) { detectTapGestures { activityStatusExpanded = true } },
-                leadingIcon = { Icon(painterResource(R.drawable.status), null) }
+                leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_network), null) }
             )
             ExposedDropdownMenu(expanded = activityStatusExpanded, onDismissRequest = { activityStatusExpanded = false }) {
                 activityStatus.forEach { opt ->
@@ -404,7 +405,7 @@ fun DiscordSettings(
                     .menuAnchor()
                     .padding(horizontal = 13.dp, vertical = 16.dp)
                     .pointerInput(Unit) { detectTapGestures { platformExpanded = true } },
-                leadingIcon = { Icon(painterResource(R.drawable.desktop_windows), null) }
+                leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_device), null) }
             )
             ExposedDropdownMenu(expanded = platformExpanded, onDismissRequest = { platformExpanded = false }) {
                 platformOptions.forEach { opt ->
@@ -437,7 +438,7 @@ ExposedDropdownMenuBox(expanded = intervalExpanded, onExpandedChange = { interva
             .menuAnchor()
             .padding(horizontal = 13.dp, vertical = 16.dp)
             .pointerInput(Unit) { detectTapGestures { intervalExpanded = true } },
-        leadingIcon = { Icon(painterResource(R.drawable.timer), null) }
+        leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_clock), null) }
     )
     ExposedDropdownMenu(expanded = intervalExpanded, onDismissRequest = { intervalExpanded = false }) {
         intervalOptions.forEach { opt ->
@@ -536,19 +537,19 @@ if (intervalSelection == "Custom") {
 
         ActivitySourceDropdown(
             title = stringResource(R.string.discord_activity_name),
-            iconRes = R.drawable.text_fields,
+            iconRes = R.drawable.capsule_setting_text,
             selected = nameSource,
             onChange = onNameSourceChange
         )
         ActivitySourceDropdown(
             title = stringResource(R.string.discord_activity_details),
-            iconRes = R.drawable.text_fields,
+            iconRes = R.drawable.capsule_setting_text,
             selected = detailsSource,
             onChange = onDetailsSourceChange
         )
         ActivitySourceDropdown(
             title = stringResource(R.string.discord_activity_state),
-            iconRes = R.drawable.text_fields,
+            iconRes = R.drawable.capsule_setting_text,
             selected = stateSource,
             onChange = onStateSourceChange
         )
@@ -586,7 +587,7 @@ if (intervalSelection == "Custom") {
         SwitchPreference(
             title = { Text(stringResource(R.string.discord_show_when_paused)) },
             description = stringResource(R.string.discord_show_when_paused_desc),
-            icon = { Icon(painterResource(R.drawable.ic_pause_white), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_player), null) },
             checked = showWhenPaused,
             onCheckedChange = { showWhenPaused = it }
         )
@@ -650,7 +651,7 @@ ExposedDropdownMenuBox(expanded = largeImageExpanded, onExpandedChange = { large
             .menuAnchor()
             .pointerInput(Unit) { detectTapGestures { largeImageExpanded = true } }
             .padding(horizontal = 13.dp, vertical = 16.dp),
-        leadingIcon = { Icon(painterResource(R.drawable.image), null) }
+        leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_image), null) }
     )
     ExposedDropdownMenu(expanded = largeImageExpanded, onDismissRequest = { largeImageExpanded = false }) {
         imageOptions.forEach { opt ->
@@ -668,7 +669,7 @@ ExposedDropdownMenuBox(expanded = largeImageExpanded, onExpandedChange = { large
 if (largeImageType == "custom") {
     EditablePreference(
         title = stringResource(R.string.large_image_custom_url),
-        iconRes = R.drawable.link,
+        iconRes = R.drawable.capsule_setting_link,
         value = largeImageCustomUrl,
         defaultValue = "",
         onValueChange = onLargeImageCustomUrlChange,
@@ -688,7 +689,7 @@ ExposedDropdownMenuBox(expanded = largeTextExpanded, onExpandedChange = { largeT
             .menuAnchor()
             .pointerInput(Unit) { detectTapGestures { largeTextExpanded = true } }
             .padding(horizontal = 13.dp, vertical = 16.dp),
-        leadingIcon = { Icon(painterResource(R.drawable.text_fields), null) }
+        leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_text), null) }
     )
     ExposedDropdownMenu(expanded = largeTextExpanded, onDismissRequest = { largeTextExpanded = false }) {
         largeTextOptions.forEach { opt ->
@@ -715,7 +716,7 @@ ExposedDropdownMenuBox(expanded = largeTextExpanded, onExpandedChange = { largeT
 if (largeTextSource == "custom") {
     EditablePreference(
         title = stringResource(R.string.custom_large_text),
-        iconRes = R.drawable.text_fields,
+        iconRes = R.drawable.capsule_setting_text,
         value = largeTextCustom,
         defaultValue = "",
         onValueChange = onLargeTextCustomChange
@@ -735,7 +736,7 @@ ExposedDropdownMenuBox(expanded = smallImageExpanded, onExpandedChange = { small
             .menuAnchor()
             .pointerInput(Unit) { detectTapGestures { smallImageExpanded = true } }
             .padding(horizontal = 10.dp, vertical = 10.dp),
-        leadingIcon = { Icon(painterResource(R.drawable.image), null) }
+        leadingIcon = { Icon(painterResource(R.drawable.capsule_setting_image), null) }
     )
     ExposedDropdownMenu(expanded = smallImageExpanded, onDismissRequest = { smallImageExpanded = false }) {
         smallImageOptions.forEach { opt ->
@@ -754,7 +755,7 @@ ExposedDropdownMenuBox(expanded = smallImageExpanded, onExpandedChange = { small
 if (smallImageType == "custom") {
     EditablePreference(
         title = stringResource(R.string.small_image_custom_url),
-        iconRes = R.drawable.link,
+        iconRes = R.drawable.capsule_setting_link,
         value = smallImageCustomUrl,
         defaultValue = "",
         onValueChange = onSmallImageCustomUrlChange,
@@ -817,7 +818,7 @@ if (smallImageType == "custom") {
                     },
                     leadingIcon = {
                         Icon(
-                            painter = painterResource(R.drawable.experiment),
+                            painter = painterResource(R.drawable.capsule_setting_lab),
                             contentDescription = null
                         )
                     }

@@ -307,7 +307,7 @@ fun AboutScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.info),
+                            painter = painterResource(R.drawable.capsule_setting_info),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -352,7 +352,7 @@ fun AboutScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.update),
+                                painter = painterResource(R.drawable.capsule_setting_sync),
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
                                 tint = MaterialTheme.colorScheme.primary,
@@ -396,7 +396,7 @@ fun AboutScreen(
                             Text(stringResource(R.string.capsule_about_checking))
                         } else {
                             Icon(
-                                painter = painterResource(R.drawable.update),
+                                painter = painterResource(R.drawable.capsule_setting_sync),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -417,7 +417,7 @@ fun AboutScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.capsule_setting_download),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -456,7 +456,7 @@ fun AboutScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.integration),
+                                painter = painterResource(R.drawable.capsule_setting_route),
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
                                 tint = MaterialTheme.colorScheme.primary,
@@ -514,7 +514,7 @@ fun AboutScreen(
                             Text(stringResource(R.string.capsule_about_checking))
                         } else {
                             Icon(
-                                painter = painterResource(R.drawable.update),
+                                painter = painterResource(R.drawable.capsule_setting_sync),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -552,7 +552,7 @@ fun AboutScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.capsule_setting_download),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -688,7 +688,7 @@ fun AboutScreen(
                     }
 
                 AboutItemCard(
-                    iconRes = R.drawable.storage,
+                    iconRes = R.drawable.capsule_setting_storage,
                     title = stringResource(R.string.capsule_about_installed_date),
                     subtitle = installDate,
                     onClick = null,
@@ -696,7 +696,7 @@ fun AboutScreen(
                 Spacer(Modifier.height(8.dp))
 
                 AboutItemCard(
-                    iconRes = R.drawable.info,
+                    iconRes = R.drawable.capsule_setting_info,
                     title = stringResource(R.string.capsule_about_version_code),
                     subtitle = "${BuildConfig.VERSION_CODE}",
                     onClick = null,
@@ -704,7 +704,7 @@ fun AboutScreen(
                 Spacer(Modifier.height(8.dp))
 
                 AboutItemCard(
-                    iconRes = R.drawable.security,
+                    iconRes = R.drawable.capsule_setting_shield,
                     title = "GNU General Public License v3.0",
                     subtitle = stringResource(R.string.capsule_about_license_caption),
                     onClick = {

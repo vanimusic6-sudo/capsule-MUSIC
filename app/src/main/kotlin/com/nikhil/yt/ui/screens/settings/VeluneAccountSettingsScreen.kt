@@ -115,6 +115,9 @@ fun VeluneAccountSettingsScreen(
             contentPadding = PaddingValues(bottom = settingsBottomContentPadding() + 32.dp),
         ) {
 
+            item(key = "capsule-account-visual") {
+                CapsuleSettingsBanner(SettingsBannerKind.ACCOUNT, horizontalInset = 0.dp)
+            }
             // Settings Section
             item {
                 AccountSectionHeader("Settings")
@@ -132,14 +135,14 @@ fun VeluneAccountSettingsScreen(
                         }
                         true -> {
                             AccountSettingsItem(
-                                icon = painterResource(R.drawable.logout),
+                                icon = painterResource(R.drawable.capsule_setting_account),
                                 title = "Logout",
                                 onClick = { showLogoutDialog = true }
                             )
                         }
                         false -> {
                             AccountSettingsItem(
-                                icon = painterResource(R.drawable.login),
+                                icon = painterResource(R.drawable.capsule_setting_account),
                                 title = "Login",
                                 onClick = { navController.navigate("login") }
                             )
@@ -156,14 +159,14 @@ fun VeluneAccountSettingsScreen(
             }
             item {
                 AccountSettingsItem(
-                    icon = painterResource(R.drawable.token),
+                    icon = painterResource(R.drawable.capsule_setting_key),
                     title = "Login with token",
                     onClick = { showTokenEditor = true }
                 )
             }
             item {
                 AccountSettingsItem(
-                    icon = painterResource(R.drawable.security),
+                    icon = painterResource(R.drawable.capsule_setting_shield),
                     title = "PO Token Generation",
                     onClick = { navController.navigate("settings/po_token") }
                 )
@@ -175,14 +178,14 @@ fun VeluneAccountSettingsScreen(
             }
             item {
                 AccountSettingsItem(
-                    icon = painterResource(R.drawable.integration),
+                    icon = painterResource(R.drawable.capsule_setting_route),
                     title = "Integrations",
                     onClick = { navController.navigate("settings/integration") }
                 )
             }
             item {
                 AccountSettingsItem(
-                    icon = painterResource(R.drawable.sync),
+                    icon = painterResource(R.drawable.capsule_setting_sync),
                     title = "Select playlist to sync",
                     onClick = { showPlaylistDialog = true }
                 )

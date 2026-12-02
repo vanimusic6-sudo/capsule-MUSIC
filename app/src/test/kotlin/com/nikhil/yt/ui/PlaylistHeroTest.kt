@@ -44,6 +44,14 @@ import org.robolectric.annotation.GraphicsMode
 class PlaylistHeroTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val labels = listOf("Delete", "Play", "Shuffle", "Download", "Edit")
+    @Test fun collectionActionsUseCapsuleGlyphFamily() {
+        assertEquals(R.drawable.capsule_soft_play, com.nikhil.yt.ui.component.capsuleCollectionActionIcon(R.drawable.play))
+        assertEquals(R.drawable.capsule_soft_play, com.nikhil.yt.ui.component.capsuleCollectionActionIcon(R.drawable.play_outline))
+        assertEquals(R.drawable.capsule_transport_shuffle, com.nikhil.yt.ui.component.capsuleCollectionActionIcon(R.drawable.shuffle))
+        assertEquals(R.drawable.capsule_soft_download, com.nikhil.yt.ui.component.capsuleCollectionActionIcon(R.drawable.download))
+        assertEquals(R.drawable.capsule_transport_more, com.nikhil.yt.ui.component.capsuleCollectionActionIcon(R.drawable.more_vert))
+    }
+
     private val icons = listOf(R.drawable.delete, R.drawable.play, R.drawable.shuffle, R.drawable.download, R.drawable.edit)
 
     @Test fun allFiveActionsRemainDistinctAndClickableBelowTheCounters() {
