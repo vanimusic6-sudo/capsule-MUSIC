@@ -489,8 +489,9 @@ internal fun transitionDimension(cover: Int, video: Int, progress: Float): Int =
     (cover + (video - cover) * progress.coerceIn(-0.015f, 1.015f)).roundToInt().coerceAtLeast(1)
 
 internal fun smoothVideoStep(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return p * p * p * (p * (p * 6f - 15f) + 10f)
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f).toDouble() else 0.0
+    // Double precision avoids tiny endpoint overshoots when this drives layer alpha.
+    return (p * p * p * (10.0 + p * (-15.0 + 6.0 * p))).toFloat().coerceIn(0f, 1f)
 }
 
 /**
