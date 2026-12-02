@@ -62,7 +62,7 @@ internal fun CapsulePreviewPreference(
 }
 
 /** The audio illustrations deliberately retain the approved waveforms and reversible geometry.
- * They have no playback connection, replay button or click handler. */
+ * They have no playback connection or replay handler; their enclosing preference owns taps. */
 @Composable
 private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, enabled: Boolean) {
     val scheme = MaterialTheme.colorScheme

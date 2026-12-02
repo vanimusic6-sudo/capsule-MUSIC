@@ -697,11 +697,8 @@ private fun SettingsItemScreenshotStyle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .settingsRowPress(onClick)
-            .padding(vertical = 16.dp, horizontal = 14.dp),
+            .padding(vertical = 24.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -737,11 +734,8 @@ private fun SettingsItemAccountStyle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .settingsRowPress(onClick)
-            .padding(vertical = 16.dp, horizontal = 14.dp),
+            .padding(vertical = 24.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (model != null) {

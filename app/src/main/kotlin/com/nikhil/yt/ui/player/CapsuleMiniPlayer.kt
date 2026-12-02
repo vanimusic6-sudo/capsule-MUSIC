@@ -736,16 +736,13 @@ fun CapsuleMiniPlayer(
                 )
 
                 CapsuleFavoriteButton(
-                    mediaId = currentSong?.song?.id,
-                    liked =
-                        currentSong
-                            ?.song
-                            ?.liked ==
-                            true,
+                    // Use playback identity immediately; database emissions can lag a track change.
+                    mediaId = trackId,
+                    liked = currentSong?.takeIf { it.id == trackId }?.song?.liked == true,
                     onClick =
                         playerConnection::toggleLike,
                     standardStyle = standardStyle,
-                    interactionEnabled = foregroundInteractive,
+                    interactionEnabled = foregroundInteractive && trackId != null,
                 )
             }
         }
@@ -1242,7 +1239,7 @@ private fun CapsuleFavoriteButton(
 ) {
     val favoriteTint = CapsuleFavoriteColors.selected(LocalContentColor.current)
     val favoriteInteraction = remember { MutableInteractionSource() }
-    var userActionToken by remember { mutableIntStateOf(0) }
+    var userActionToken by remember(mediaId) { mutableIntStateOf(0) }
     Box(
         contentAlignment =
             Alignment.Center,

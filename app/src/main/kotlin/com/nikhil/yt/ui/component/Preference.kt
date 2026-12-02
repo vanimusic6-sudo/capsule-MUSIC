@@ -155,7 +155,16 @@ fun PreferenceEntry(
         }
     }
     if (card && marker != null) {
-        CompositionLocalProvider(LocalSettingsMarker provides null) { marker() }
+        val markerInteraction = remember { MutableInteractionSource() }
+        // Child gesture handlers consume real swipes and lyric taps; other taps use the same preference action.
+        Box(Modifier.fillMaxWidth().clickable(
+            enabled = isEnabled && onClick != null,
+            interactionSource = markerInteraction,
+            indication = null,
+            onClick = onClick ?: {},
+        ).alpha(if (isEnabled) 1f else .5f)) {
+            CompositionLocalProvider(LocalSettingsMarker provides null) { marker() }
+        }
     }
     }
 }

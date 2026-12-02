@@ -63,7 +63,16 @@ class CapsuleSettingsVisualRegressionTest {
             assertFalse(source.contains("rememberInfiniteTransition"))
             assertFalse(source.contains("LocalPlayerConnection"))
         }
-        assertTrue(File(settings, "CapsuleAboutBrandCard.kt").readText().contains("getApplicationIcon(context.applicationInfo)"))
+        val brand = File(settings, "CapsuleAboutBrandCard.kt").readText()
+        assertTrue(brand.contains("R.drawable.ic_capsule_monochrome"))
+        assertFalse(brand.contains("getApplicationIcon"))
+        assertFalse(visual.contains("R.drawable.capsule_demo_"))
+        assertTrue(visual.contains("rotationZ"))
+        val categories = File(settings, "VeluneSettingsScreen.kt").readText().substringAfter("private fun SettingsItemScreenshotStyle(")
+        assertFalse(categories.contains("background(MaterialTheme.colorScheme.surfaceContainerLow)"))
+        val preference = File(root(), "kotlin/com/nikhil/yt/ui/component/Preference.kt").readText()
+        assertTrue(preference.contains("interactionSource = markerInteraction"))
+        assertTrue(preference.contains("onClick = onClick ?: {}"))
         assertTrue(File(settings, "VeluneSettingsScreen.kt").readText().contains("Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)"))
     }
     @Test fun contextualPreviewsAndSharedHeadersAreWiredToRealScreens() {

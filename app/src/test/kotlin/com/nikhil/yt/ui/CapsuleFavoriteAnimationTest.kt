@@ -152,6 +152,35 @@ class CapsuleFavoriteAnimationTest {
         compose.mainClock.autoAdvance = true
     }
 
+    @Test fun firstFavoriteOnNewPlaybackIdentityDoesNotSnapWhenDatabaseCatchesUp() {
+        var mediaId by mutableStateOf("first")
+        var databaseId by mutableStateOf("first")
+        var databaseLiked by mutableStateOf(false)
+        var actionToken by mutableStateOf(0)
+        compose.setContent {
+            Box(Modifier.background(Color.Black)) {
+                CapsuleFavoriteIcon(
+                    liked = databaseId == mediaId && databaseLiked,
+                    tint = Color.White, stateKey = mediaId, userActionToken = actionToken,
+                    modifier = Modifier.size(48.dp).testTag("heart"),
+                )
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { mediaId = "second"; actionToken = 0 }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { actionToken++ }
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnIdle { databaseId = "second"; databaseLiked = true }
+        compose.mainClock.advanceTimeBy(64)
+        val midway = capture()
+        compose.mainClock.advanceTimeBy(400)
+        val settled = capture()
+        compose.mainClock.autoAdvance = true
+        assertTrue(AndroidColor.red(midway.getPixel(midway.width / 2, midway.height / 2)) <
+            AndroidColor.red(settled.getPixel(settled.width / 2, settled.height / 2)))
+    }
+
     @Test fun playlistFavoriteUsesTheSharedAnimatedHeart() {
         var liked by mutableStateOf(false)
         var clicks = 0
