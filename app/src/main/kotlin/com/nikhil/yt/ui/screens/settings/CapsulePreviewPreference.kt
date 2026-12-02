@@ -87,7 +87,8 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
     var drag by remember(kind) { mutableFloatStateOf(0f) }
     var lineIndex by remember(kind) { mutableIntStateOf(1) }
     var replay by remember(kind) { mutableIntStateOf(0) }
-    val dragOffset = animateFloatAsState(drag, spring(dampingRatio = 0.87f, stiffness = 320f), label = "preview-drag")
+    var dragging by remember(kind) { mutableStateOf(false) }
+    val dragOffset = animateFloatAsState(if (dragging) 0f else drag, spring(dampingRatio = 0.87f, stiffness = 320f), label = "preview-drag")
     val sample = animateFloatAsState(track.toFloat(), spring(dampingRatio = 0.91f, stiffness = 260f), label = "preview-track")
     val line = animateFloatAsState(lineIndex.toFloat(), spring(dampingRatio = 0.90f, stiffness = 300f), label = "preview-line")
     var visible by remember { mutableStateOf(false) }
@@ -100,7 +101,8 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
         SettingPreviewKind.SWIPE -> value == "true"
         SettingPreviewKind.LYRICS -> value != "NONE"
         SettingPreviewKind.CROSSFADE -> (value.toIntOrNull() ?: 0) > 0
-        SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND, SettingPreviewKind.MINI_BACKGROUND, SettingPreviewKind.LYRIC_ALIGNMENT -> true
+        SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND, SettingPreviewKind.MINI_BACKGROUND -> true
+        SettingPreviewKind.LYRIC_ALIGNMENT -> false
         else -> value == "true"
     }
     LaunchedEffect(visible, moving, kind, value, replay) {
@@ -114,15 +116,16 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
     val tapHint = stringResource(R.string.capsule_preview_tap)
     val nextHint = stringResource(R.string.capsule_preview_next)
     val previousHint = stringResource(R.string.capsule_preview_previous)
+    val replayHint = stringResource(R.string.capsule_preview_replay)
     val interactive = moving && (kind == SettingPreviewKind.SWIPE || kind == SettingPreviewKind.LYRIC_SEEK)
     val gestures = when {
         kind == SettingPreviewKind.SWIPE && moving -> Modifier.pointerInput(value) {
             var delta = 0f
             detectHorizontalDragGestures(
-                onDragStart = { delta = 0f; drag = 0f },
+                onDragStart = { delta = 0f; drag = 0f; dragging = true },
                 onHorizontalDrag = { change, amount -> change.consume(); delta += amount; drag = (delta / size.width.coerceAtLeast(1)).coerceIn(-.42f,.42f) },
-                onDragEnd = { if (abs(delta) > size.width * .10f) track = (track + if (delta < 0f) 1 else -1).coerceIn(-1000,1000); drag = 0f },
-                onDragCancel = { drag = 0f },
+                onDragEnd = { if (abs(delta) > size.width * .10f) track = (track + if (delta < 0f) 1 else -1).coerceIn(-1000,1000); drag = 0f; dragging = false },
+                onDragCancel = { drag = 0f; dragging = false },
             )
         }.semantics {
             contentDescription = swipeHint
@@ -133,6 +136,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
             detectTapGestures { offset -> lineIndex = (offset.y / (size.height.coerceAtLeast(1) / 3f)).toInt().coerceIn(0,2) }
         }.semantics { contentDescription = tapHint; customActions = listOf(CustomAccessibilityAction(nextHint) { lineIndex = (lineIndex+1)%3; true }) }
         moving -> Modifier.pointerInput(value, kind) { detectTapGestures { replay++ } }
+            .semantics { customActions = listOf(CustomAccessibilityAction(replayHint) { replay++; true }) }
         else -> Modifier
     }
     Canvas(
@@ -176,7 +180,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
                     val index = kotlin.math.floor(current).toInt()
                     val colors = listOf(Color(0xFF536B82),Color(0xFF8A626B),Color(0xFF557C70),Color(0xFF8B7755))
                     for (i in index-2..index+2) {
-                        val x = 105f + (i-current)*78f + dragOffset.value*280f
+                        val x = 105f + (i-current)*78f + (if (dragging) drag else dragOffset.value)*280f
                         if (x < -76f || x > 280f) continue
                         val shade = colors[Math.floorMod(i, colors.size)]
                         val selected = (1f-abs(i-current)).coerceIn(0f,1f)
@@ -222,7 +226,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
                     val h = if(mini) 46f else 78f
                     panel(x,y,w,h,14f,tint)
                     if (!themed) drawRoundRect(Brush.linearGradient(listOf(tint, tint.copy(alpha=.48f), scheme.surface),
-                        start=Offset(x,y),end=Offset(x+w,y+h)),Offset(x,y),Size(w,h),CornerRadius(14f))
+                        start=Offset(x,y),end=Offset(x+w*(.65f+.35f*p),y+h)),Offset(x,y),Size(w,h),CornerRadius(14f))
                     if (mini) {
                         artwork(x+6f,y+6f,34f,34f,Color(0xFF8A626B),1)
                         bar(ink,x+50f,y+17f,x+111f,y+17f,3f)
@@ -236,7 +240,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
                 }
                 SettingPreviewKind.CROP -> {
                     val cropped = value == "true"
-                    val w = if(cropped) 70f else 112f
+                    val w = if(cropped) 112f - 42f*p else 112f
                     artwork(140f-w/2f,11f,w,70f,Color(0xFF557C70),2)
                     if(cropped) {
                         drawRoundRect(ink.copy(alpha=.6f),Offset(105f,11f),Size(70f,70f),CornerRadius(8f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.6f))
@@ -255,7 +259,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
                     if(kind==SettingPreviewKind.LYRIC_SEEK)drawCircle(accent,3f,Offset(38f,24f+22f*line.value))
                 }
                 SettingPreviewKind.NAVIGATION -> {
-                    val h = if (value=="true") 30f else 50f
+                    val h = if (value=="true") 50f - 20f*p else 50f
                     panel(53f,7f,174f,78f,12f,scheme.surface)
                     panel(59f,79f-h,162f,h,12f,scheme.surfaceContainerHighest)
                     for(i in 0..2) {
@@ -269,9 +273,9 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
                     for (i in 0..32) {
                         val x=27f+i*7f
                         val low=i in 12..20
-                        val level=if(normal) { if(moving) .65f else if(i<16) .95f else .30f } else if(low) .06f else .68f
+                        val level=if(normal) { if(moving) (if(i<16) .95f-.30f*p else .30f+.35f*p) else if(i<16) .95f else .30f } else if(low) .06f else .68f
                         val h=(5f+18f*abs(sin(i*1.67f)))*level
-                        if(!normal&&moving&&low)continue
+                        if(!normal&&moving&&low&&p>.85f)continue
                         val shifted=if(!normal&&moving&&i>20)x-42f*p else x
                         bar(if(i<16) muted.copy(alpha=.75f) else accent,shifted,46f-h,shifted,46f+h,3f)
                     }
@@ -300,7 +304,7 @@ private fun SettingDemonstration(kind: SettingPreviewKind, value: String, enable
     }
     if (interactive || moving) {
         Text(
-            text = if (kind == SettingPreviewKind.SWIPE) swipeHint else if (kind == SettingPreviewKind.LYRIC_SEEK) tapHint else stringResource(R.string.capsule_preview_replay),
+            text = if (kind == SettingPreviewKind.SWIPE) swipeHint else if (kind == SettingPreviewKind.LYRIC_SEEK) tapHint else replayHint,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 0.dp).padding(bottom = 10.dp),
             color = scheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,

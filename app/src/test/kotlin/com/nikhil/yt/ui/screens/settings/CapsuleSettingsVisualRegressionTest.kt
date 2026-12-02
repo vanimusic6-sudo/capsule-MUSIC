@@ -41,4 +41,20 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(File(settings, "PlayerSettings.kt").readText().contains("CapsulePreviewPreference(SettingPreviewKind.CROSSFADE"))
         assertFalse(settings.walkTopDown().filter { it.extension == "kt" }.any { it.readText().contains("CapsuleSettingsBanner(") })
     }
+    @Test fun contextualPreviewsAndSharedHeadersAreWiredToRealScreens() {
+        val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")
+        val appearance = File(settings, "AppearanceSettings.kt").readText()
+        val playback = File(settings, "PlayerSettings.kt").readText()
+        val preview = File(settings, "CapsulePreviewPreference.kt").readText()
+        assertTrue(Regex("CapsulePreviewPreference\\(").findAll(appearance + playback).count() == 14)
+        assertTrue(preview.contains("detectHorizontalDragGestures("))
+        assertTrue(preview.contains("detectTapGestures"))
+        assertFalse(preview.contains("LocalPlayerConnection"))
+        assertTrue(File(settings, "AboutScreen.kt").readText().contains("CapsuleAboutBrandCard()"))
+        for (page in listOf("AppearanceSettings", "PlayerSettings", "ContentSettings", "PrivacySettings",
+            "VideoPlaybackSettings", "StorageSettings", "AboutScreen", "VeluneSettingsScreen")) {
+            assertTrue(page, File(settings, "$page.kt").readText().contains("CapsuleSettingsTopBar("))
+        }
+    }
+
 }

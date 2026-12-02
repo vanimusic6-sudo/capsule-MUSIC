@@ -228,82 +228,8 @@ fun AboutScreen(
             contentPadding = PaddingValues(bottom = settingsBottomContentPadding()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                                    alpha = 0.3f,
-                                ),
-                            )
-                            .padding(vertical = 30.dp, horizontal = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(78.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            Color(0xFF2A2A2A),
-                                            Color(0xFF151515),
-                                        ),
-                                    ),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_capsule_monochrome),
-                            contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.size(70.dp),
-                            tint = Color.White,
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Text(
-                        text = "capsule",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Row(
-                        modifier =
-                            Modifier
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    shape = CircleShape,
-                                )
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.capsule_setting_info),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text =
-                                stringResource(R.string.capsule_about_version_badge, BuildConfig.VERSION_NAME.trim(), stringResource(if (BuildConfig.DEBUG) R.string.capsule_about_debug else R.string.capsule_about_stable)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-
+            item(key = "capsule-brand") {
+                CapsuleAboutBrandCard()
                 Spacer(Modifier.height(24.dp))
             }
 
