@@ -19,6 +19,25 @@ class VideoVisibilityLifecycleTest {
     }
 
     @Test
+    fun foregroundReturnRebuildsOnlyNativeOutputAndRecoversMissingTextureFrameOnce() {
+        val service = source("playback/MusicService.kt")
+        val visibility = service.substringAfter("private fun updateVideoScreenVisibility()")
+            .substringBefore("private var videoOriginalMediaItem")
+        assertTrue(visibility.contains("visibilityChanged && visible && videoPlaybackState.value.needsSurface"))
+        assertTrue(visibility.contains("videoSurfaceRevision.value += 1L"))
+        val recovery = service.substringAfter("internal fun requestVideoUiSurfaceRecovery(")
+            .substringBefore("private fun cancelVideoRecovery()")
+        assertTrue(recovery.contains("videoSurfaceOwner !== owner"))
+        assertTrue(recovery.contains("videoUiSurfaceRecoveryMediaId == mediaId"))
+        assertTrue(recovery.contains("videoSurfaceRevision.value += 1L"))
+        val surface = source("ui/player/CapsuleVideoSurface.kt")
+        assertTrue(surface.contains("decoderFrameSignal, firstFrameReady, audioMediaId"))
+        assertTrue(surface.contains("if (timestamp != 0L)"))
+        assertTrue(surface.contains("service.requestVideoUiSurfaceRecovery(owner, mediaId)"))
+        assertTrue(!surface.contains("attempt >= 12"))
+    }
+
+    @Test
     fun screenOffDoesNotForgetActivityAndUnlockRecomputesVisibility() {
         val service = source("playback/MusicService.kt")
         assertTrue(service.contains("val visible = videoActivityForeground && canUseCapsuleVideoForScreen()"))

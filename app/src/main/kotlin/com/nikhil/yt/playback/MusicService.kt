@@ -1115,6 +1115,7 @@ class MusicService :
     private var videoScreenVisible = false
     private var videoSurfaceOwner: Any? = null
     internal val videoSurfaceRevision = MutableStateFlow(0L)
+    private var videoUiSurfaceRecoveryMediaId: String? = null
     private var activeResolvedVideo: YouTubeVideoResolver.ResolvedVideo? = null
     private data class VideoTransportContext(val networkHandle: Long?, val proxy: java.net.Proxy?) {
         override fun toString(): String = "VideoTransportContext(redacted)"
@@ -1309,6 +1310,18 @@ class MusicService :
         if (videoSurfaceOwner !== owner) return
         videoSurfaceOwner = null
         videoCompanion?.setSurfaceAttached(false)
+    }
+
+    /** Local UI repair only. Never resolve a URL or restart the audio/video item.
+     * At most one extra attempt per foreground visibility epoch and media ID. */
+    internal fun requestVideoUiSurfaceRecovery(owner: Any, mediaId: String) {
+        val state = videoPlaybackState.value
+        if (!videoScreenVisible || videoSurfaceOwner !== owner || !state.needsSurface ||
+            state.mediaId != mediaId || player.currentMediaItem?.mediaId != mediaId ||
+            videoUiSurfaceRecoveryMediaId == mediaId) return
+        videoUiSurfaceRecoveryMediaId = mediaId
+        Timber.tag("CapsuleVideo").w("VIDEO native frame missing; rebuilding current UI output")
+        videoSurfaceRevision.value += 1L
     }
 
     private fun cancelVideoRecovery() {
@@ -1515,12 +1528,20 @@ class MusicService :
 
     private fun updateVideoScreenVisibility() {
         val visible = videoActivityForeground && canUseCapsuleVideoForScreen()
-        if (videoScreenVisible != visible) {
+        val visibilityChanged = videoScreenVisible != visible
+        if (visibilityChanged) {
+            videoUiSurfaceRecoveryMediaId = null
             Timber.tag("CapsuleVideo").i("VIDEO visibility activity=%s interactive=%s visible=%s",
                 videoActivityForeground, screenInteractive, visible)
         }
         videoScreenVisible = visible
         videoCompanion?.setForeground(visible)
+        // A stopped Activity can retain a TextureView composition while Android
+        // destroys/reuses its native surface. Recreate only the UI lease on a
+        // real return, even if the decoder reports that VIDEO is already ready.
+        if (visibilityChanged && visible && videoPlaybackState.value.needsSurface) {
+            videoSurfaceRevision.value += 1L
+        }
     }
 
     private var videoOriginalMediaItem: MediaItem? = null

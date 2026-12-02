@@ -263,6 +263,9 @@ private fun CapsuleVideoTextureOutput(
     var texture by remember { mutableStateOf<CapsuleFrameTextureView?>(null) }
     // Readiness belongs to this particular output lease, not the shared decoder.
     var nativeFrameReady by remember { mutableStateOf(false) }
+    var bindingActive by remember { mutableStateOf(false) }
+    var bindingEpoch by remember { mutableStateOf(0L) }
+    var decoderFrameSignal by remember { mutableStateOf(0L) }
     val host = LocalView.current
     // Media3 listener pauses the capture coroutine outright, instead of
     // waking on a timer every four seconds while the video is paused/buffering.
@@ -285,7 +288,12 @@ private fun CapsuleVideoTextureOutput(
         onDispose { player.removeListener(listener); if (keepScreenAwake) host.keepScreenOn = wasKeepingScreenOn }
     }
     AndroidView(
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (nativeFrameReady) 1f else 0f },
+        // Allow the receiving texture to consume its buffer once the decoder
+        // signals readiness. The retained still remains above it until a real
+        // timestamp is observed; alpha=0 can suppress native texture traversal.
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            alpha = if (nativeFrameReady || firstFrameReady || decoderFrameSignal > 0L) 1f else 0f
+        },
         factory = { CapsuleFrameTextureView(it, retention).also { view -> texture = view } },
         // Do not pool a TextureView across output leases: its native surface
         // and capture registration must belong to this composition only.
@@ -315,19 +323,7 @@ private fun CapsuleVideoTextureOutput(
             val listener = object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     if (!retention.isCaptureOwner(view)) return
-                    // The codec callback precedes the TextureView's actual update.
-                    // Check the receiving texture's timestamp before revealing it.
-                    fun awaitPresentedFrame(attempt: Int) {
-                        if (!retention.isCaptureOwner(view) || !view.isAvailable || !view.isAttachedToWindow) return
-                        val timestamp = view.surfaceTexture?.timestamp ?: 0L
-                        if (timestamp != 0L || attempt >= 12) {
-                            view.hasVideoFrame = true
-                            nativeFrameReady = true
-                            retention.onHandoffFramePresented(view)
-                            retention.retainPausedFrame()
-                        } else view.postOnAnimation { awaitPresentedFrame(attempt + 1) }
-                    }
-                    view.postOnAnimation { view.postOnAnimation { awaitPresentedFrame(0) } }
+                    decoderFrameSignal += 1L
                 }
                 override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                     view.hasVideoFrame = false
@@ -339,6 +335,33 @@ private fun CapsuleVideoTextureOutput(
                 retention.retainPausedFrame()
                 // Native binding owns capture registration until it clears the texture.
                 player.removeListener(listener)
+            }
+        }
+        // The codec's first-frame event can be lost when the Activity stops
+        // or the native lease changes. Verify the real receiving texture too.
+        // This is a bounded startup check, never a steady playback timer.
+        LaunchedEffect(view, bindingActive, bindingEpoch, decoderFrameSignal, firstFrameReady, audioMediaId) {
+            val mediaId = audioMediaId ?: return@LaunchedEffect
+            if (!bindingActive || (!firstFrameReady && decoderFrameSignal == 0L)) return@LaunchedEffect
+            if (nativeFrameReady && view.hasVideoFrame) return@LaunchedEffect
+            repeat(30) {
+                if (!retention.isCaptureOwner(view) || !view.isAttachedToWindow ||
+                    player.currentMediaItem?.mediaId != mediaId) return@LaunchedEffect
+                val timestamp = if (view.isAvailable && view.isShown)
+                    runCatching { view.surfaceTexture?.timestamp ?: 0L }.getOrDefault(0L) else 0L
+                if (timestamp != 0L) {
+                    view.hasVideoFrame = true
+                    nativeFrameReady = true
+                    retention.onHandoffFramePresented(view)
+                    retention.retainPausedFrame()
+                    Timber.tag("CapsuleVideo").d("VIDEO native output frame confirmed")
+                    return@LaunchedEffect
+                }
+                delay(50L)
+            }
+            if (retention.isCaptureOwner(view) && view.isAttachedToWindow && view.isShown &&
+                player.currentMediaItem?.mediaId == mediaId) {
+                service.requestVideoUiSurfaceRecovery(owner, mediaId)
             }
         }
         // Decoder frame callbacks drive capture; there is no wallpaper timer
@@ -453,12 +476,18 @@ private fun CapsuleVideoTextureOutput(
                     // knows that this real TextureView is available.
                     view.hasVideoFrame = false
                     nativeFrameReady = false
+                    decoderFrameSignal = 0L
+                    bindingEpoch += 1L
+                    bindingActive = true
                     retention.registerCapture(view) { view.captureFrame?.invoke() }
                     service.attachVideoSurface(owner)
                     player.setVideoTextureView(view)
                     Timber.tag("CapsuleVideo").i("VIDEO surface-bound available=true width=%d height=%d", view.width, view.height)
                 },
                 onDetached = {
+                    bindingActive = false
+                    nativeFrameReady = false
+                    decoderFrameSignal = 0L
                     retention.retainHandoffFrame(view)
                     retention.retainPausedFrame()
                     retention.unregisterCapture(view)

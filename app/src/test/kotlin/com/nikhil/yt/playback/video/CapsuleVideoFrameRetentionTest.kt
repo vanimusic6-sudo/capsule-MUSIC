@@ -136,6 +136,24 @@ class CapsuleVideoFrameRetentionTest {
         assertTrue(retained.handoff.value!!.presented)
         retained.release()
     }
+    @Test fun backgroundResumeOnSameNativeOwnerCanRetireTheFrozenFrame() = runTest {
+        val clip = Clip().apply { play = true }
+        val retained = CapsuleVideoFrameRetention(clip.player, this)
+        val surface = Any()
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        retained.registerCapture(surface) { bitmap }
+        retained.retainHandoffFrame(surface)
+        // A late callback before an actual rebinding cannot release the still.
+        retained.onHandoffFramePresented(surface)
+        assertFalse(retained.handoff.value!!.presented)
+        retained.registerCapture(surface) { null }
+        retained.onHandoffFramePresented(surface)
+        assertTrue(retained.handoff.value!!.presented)
+        advanceTimeBy(1_201); runCurrent()
+        assertNull(retained.handoff.value)
+        retained.release()
+    }
+
     @Test fun incomingRegistrationCapturesOutgoingAndTrackChangeInvalidatesIt() = runTest {
         val clip = Clip().apply { play = true }
         val retained = CapsuleVideoFrameRetention(clip.player, this)

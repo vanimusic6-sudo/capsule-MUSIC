@@ -53,7 +53,9 @@ internal class CapsuleVideoFrameRetention(private val player: Player, private va
         // Capture the old, still-bound TextureView before changing ownership.
         val previous = this.owner
         previous?.takeIf { it !== owner }?.let(::retainHandoffFrame)
-        if (previous !== owner && mutableHandoff.value?.presented == false) handoffReceiver = owner
+        // registerCapture is called only for a real native binding. A resumed
+        // TextureView can legitimately be both the old source and new receiver.
+        if (mutableHandoff.value?.presented == false) handoffReceiver = owner
         this.owner = owner
         this.capture = capture
     }
