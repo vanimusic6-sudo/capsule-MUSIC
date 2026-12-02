@@ -2,13 +2,13 @@
 package com.nikhil.yt.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.drawscope.translate
 import com.nikhil.yt.ui.component.LocalCapsuleBackgroundMotionEnabled
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,31 +51,44 @@ internal fun CapsuleAboutBrandCard() {
     val reveal = remember { Animatable(0f) }
     val motion=LocalCapsuleBackgroundMotionEnabled.current
     LaunchedEffect(motion) {
-        if(motion) reveal.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 105f, visibilityThreshold = 0.001f))
-        else reveal.snapTo(1f)
+        if(motion) reveal.animateTo(1f,PreviewStyle.tween(620)) else reveal.snapTo(1f)
     }
     val scheme = MaterialTheme.colorScheme
     val ink = scheme.onSurface
     val material = scheme.surfaceContainerHigh
-    val comet=painterResource(R.drawable.ic_capsule_monochrome)
     BoxWithConstraints(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(26.dp)).background(material)) {
+        val markSize=minOf(maxWidth*1.48f,maxHeight*2.25f)
         Canvas(Modifier.matchParentSize()) {
             val t = reveal.value.coerceIn(0f, 1f)
             drawRect(Brush.linearGradient(listOf(scheme.surfaceContainerHighest, material, scheme.surfaceContainerLow),
                 start = Offset.Zero, end = Offset(size.width, size.height)))
             // The mark and its atmosphere share the same origin and orbit angle.
             val origin = center
-            val haloRadius = size.width*.65f
+            val haloRadius = maxOf(size.width,size.height)*.65f
             drawCircle(Brush.radialGradient(
                 listOf(ink.copy(alpha=.065f*t), Color.Transparent),
                 center=origin,radius=haloRadius),radius=haloRadius,center=origin)
-            // The vector is a 108-unit square, its painted orbit is approximately 70 by 60.
-            // Fit those painted bounds to the whole panel rather than scaling an icon tile.
-            val markSize=minOf(size.width/.70f,size.height/.61f)*.96f*(.92f+.08f*t)
-            translate(origin.x-markSize*.5f,origin.y-markSize*.5f) {
-                with(comet) { draw(Size(markSize,markSize),colorFilter=ColorFilter.tint(ink.copy(alpha=.29f))) }
+            rotate(-40f,origin) {
+                for(i in 0..2) {
+                    val w=minOf(size.width,size.height*1.65f)*(.82f+.12f*i)
+                    val h=w*.44f
+                    drawOval(ink.copy(alpha=(.064f-i*.014f)*t),
+                        topLeft=Offset(origin.x-w*.5f,origin.y-h*.5f),
+                        size=Size(w,h),style=Stroke(.8.dp.toPx()))
+                }
             }
         }
+        Image(
+                painter = painterResource(R.drawable.ic_capsule_monochrome),
+                colorFilter = ColorFilter.tint(ink.copy(alpha = .34f)),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.align(Alignment.Center).requiredSize(markSize).graphicsLayer {
+                    val p = reveal.value
+                    scaleX = .93f + .07f * p
+                    scaleY = scaleX
+                    alpha = .76f+.24f*p
+                },
+            )
         Column(Modifier.fillMaxWidth().height(230.dp).padding(horizontal = 24.dp, vertical = 24.dp),verticalArrangement=Arrangement.Bottom) {
             Text("capsule", color = ink, fontSize = 36.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-1.7).sp, lineHeight = 42.sp)

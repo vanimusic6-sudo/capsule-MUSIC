@@ -3,8 +3,6 @@ package com.nikhil.yt.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +33,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,7 +89,7 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     var visible by remember { mutableStateOf(false) }
     val target = if (enabled && value == "true") 1f else 0f
     // Keep a single reversible progress; layout visibility must not snap it on a toggle.
-    val state = animateFloatAsState(target, tween(if(motionEnabled) 460 else 0), label="visual-preview-state")
+    val state = animateFloatAsState(target, PreviewStyle.tween(enabled=motionEnabled), label="visual-preview-state")
     val time = remember(kind) { Animatable(0f) }
     var demonstrated by remember(kind, value) { mutableStateOf(false) }
     val temporal = when (kind) {
@@ -103,10 +102,10 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     LaunchedEffect(visible, value, temporal, motionEnabled, activePage) {
         if (visible && activePage && temporal && motionEnabled && !demonstrated) {
             time.snapTo(0f)
-            time.animateTo(1f, tween(1500))
+            time.animateTo(1f, PreviewStyle.tween(1500))
             demonstrated = true
         } else if (!temporal || !motionEnabled) {
-            time.animateTo(0f, tween(if(motionEnabled) 460 else 0))
+            time.animateTo(0f, PreviewStyle.tween(enabled=motionEnabled))
             demonstrated=false
         }
     }
@@ -123,7 +122,6 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     ) {
         when(kind) {
             SettingPreviewKind.PLAYER -> LayoutMarker(if(value=="IMMERSIVE") 1f else 0f,
-                background=PlayerBackgroundStyle.entries.firstOrNull { it.name==lightBackground } ?: PlayerBackgroundStyle.DEFAULT,
                 clock=sharedClock, stacked=stacked)
             SettingPreviewKind.BACKGROUND ->
                 LayoutMarker(0f,
@@ -145,14 +143,12 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     }
 }
 
-/** Quiet neutral sample surfaces: light and depth, no illustrative content. */
+/** Locally drawn album art; same palette and corner geometry everywhere. */
 @Composable
 private fun DemoCover(index: Int, modifier: Modifier, radius: Dp = 9.dp) {
-    val scheme=MaterialTheme.colorScheme
-    Box(modifier.clip(RoundedCornerShape(radius)).background(scheme.surfaceContainerHighest)) {
-        StickerCanvas(Modifier.fillMaxSize(),70f,70f) { ink,_,_ ->
-            markerPanel(ink.copy(alpha=.67f),StickerBounds(0f,0f,70f,70f,11f),Color.Transparent,if(Math.floorMod(index,2)==0).72f else .46f)
-        }
+    val paper=MaterialTheme.colorScheme.surfaceContainerHigh
+    Canvas(modifier.clip(RoundedCornerShape(radius))) {
+        softCoverArt(StickerBounds(0f,0f,size.width,size.height,radius.toPx()),index,paper)
     }
 }
 @Composable
@@ -175,7 +171,7 @@ private fun DrawScope.previewGlyph(painter:Painter, ink:Color, x:Float,y:Float,e
 private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT, clock: State<Long>, stacked:Boolean=false) {
     val scheme=MaterialTheme.colorScheme
     val immersion=immersive>.5f
-    val shape=RoundedCornerShape(9.dp)
+    val shape=RoundedCornerShape(PreviewStyle.CardRadius.dp)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         val w=minOf(maxWidth,maxHeight*.59f)
         val h=w/.59f
@@ -186,8 +182,8 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
             StickerCanvas(Modifier.fillMaxSize().padding(2.dp),112f,190f) { normalInk,paper,accent ->
                 val custom=!immersion && background!=PlayerBackgroundStyle.DEFAULT
                 val ink=if(custom) Color.White.copy(alpha=.9f) else normalInk
-                val artTone=lerp(scheme.surfaceContainerHighest,scheme.onSurface,.23f)
-                val artLight=lerp(artTone,scheme.onSurface,.08f)
+                val artTone=lerp(material,Color(0xFF9CAEB4),.30f)
+                val artLight=lerp(artTone,Color(0xFFC6BECE),.27f)
                 if(immersion) {
                     // Match the actual 60% artwork / 55% controls overlap.
                     // No horizontal seam: a quiet empty cover dissolves into the page.
@@ -195,17 +191,14 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                         brush=Brush.verticalGradient(
                             0f to artLight,.44f to artTone,1f to material,
                             startY=2f,endY=114f),
-                        topLeft=Offset(2f,2f),size=Size(108f,112f),cornerRadius=CornerRadius(7f))
+                        topLeft=Offset(2f,2f),size=Size(108f,112f),cornerRadius=CornerRadius(PreviewStyle.CardRadius-1f))
                 } else {
-                    markerLine(ink.copy(alpha=.60f),10f,8f,14f,12f)
-                    markerLine(ink.copy(alpha=.60f),14f,12f,18f,8f)
-                    markerText(ink.copy(alpha=.38f),46f,10f,20f,2f)
-                    // The artwork and transport share the same outer edges in Light.
-                    markerPanel(ink.copy(alpha=.57f),StickerBounds(12f,20f,88f,88f,8f),
-                        if(custom) Color.Black.copy(alpha=.12f) else artTone,.30f)
+                    // A single artwork block and a quiet heading, rather than a tiny screenshot.
+                    markerText(ink.copy(alpha=.30f),46f,10f,20f,2f)
+                    softCoverArt(StickerBounds(12f,20f,88f,88f,PreviewStyle.CoverRadius),0,material,.40f)
                 }
                 // Keep one clean contour on the sticker; no double frame around the phone.
-                markerFrame(ink.copy(alpha=.67f),1f,1f,110f,188f,10f)
+                // The outer Compose surface is already the card; no inset phone border.
                 val layout=playerPreviewLayout(immersion)
                 val metaY=layout.metadata
                 val progressY=layout.progress
@@ -215,18 +208,19 @@ private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = P
                 markerText(ink.copy(alpha=.49f),12f,metaY+6f,34f,2.1f)
                 markerHeart(ink,88f,metaY-4f,13f)
                 // A drawn seek bar rather than a miniature reproduction of the controls.
-                markerFrame(ink.copy(alpha=.48f),12f,progressY-2f,88f,4f,2f)
-                markerText(ink.copy(alpha=.80f),14f,progressY,46f,2.3f)
+                markerText(ink.copy(alpha=.19f),13f,progressY,86f,3.5f)
+                markerText(ink.copy(alpha=.75f),13f,progressY,46f,3.5f)
                 // Keep the audio/video silhouette, omit tiny icons and timer labels.
-                markerFrame(ink.copy(alpha=.42f),35f,modeY,42f,9f,4.5f)
-                drawRoundRect(ink.copy(alpha=.17f),Offset(36.5f,modeY+1.5f),Size(19f,6f),CornerRadius(3f))
+                drawRoundRect(ink.copy(alpha=.085f),Offset(35f,modeY),Size(42f,9f),CornerRadius(4.5f))
+                drawRoundRect(ink.copy(alpha=.22f),Offset(36.5f,modeY+1.5f),Size(19f,6f),CornerRadius(3f))
                 // Three illustrative transport marks with a generous, rounded panel.
-                markerFrame(ink.copy(alpha=.43f),12f,transportY,88f,layout.transportHeight,8f,ink.copy(alpha=.055f))
+                // A light filled transport surface, no enclosing outline.
+                drawRoundRect(ink.copy(alpha=.065f),Offset(12f,transportY),Size(88f,layout.transportHeight),CornerRadius(8f))
                 val cy=transportY+layout.transportHeight*.5f
-                markerSkip(ink.copy(alpha=.75f),31f,cy,12f,false)
+                markerSkip(ink.copy(alpha=.65f),31f,cy,11f,false)
                 drawCircle(ink.copy(alpha=.12f),9f,Offset(56f,cy))
                 markerCenteredPlay(ink,56f,cy,12f)
-                markerSkip(ink.copy(alpha=.75f),81f,cy,12f,true)
+                markerSkip(ink.copy(alpha=.65f),81f,cy,11f,true)
                 markerText(ink.copy(alpha=.49f),40f,layout.rail,32f,1.9f)
             }
         }
@@ -243,13 +237,14 @@ private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
         val w=minOf(maxWidth*.96f,240.dp)
         MiniPlayerSurface(style=style,pureBlack=false,colors=previewPalette,animated=false,sharedAnimationTime=clock,
             glassShape=shape,modifier=Modifier.width(w).height(w*.27f).clip(shape)) {
-            StickerCanvas(Modifier.fillMaxSize(),220f,60f) { defaultInk,_,_ ->
+            StickerCanvas(Modifier.fillMaxSize(),220f,60f) { defaultInk,paper,_ ->
                 val ink=if(style==MiniPlayerBackgroundStyle.THEME) defaultInk else Color.White.copy(alpha=.86f)
-                markerFrame(ink.copy(alpha=.45f),1f,1f,218f,58f,18f)
+                // The real mini material supplies the single outer surface.
                 drawCircle(ink.copy(alpha=.22f),21f,Offset(31f,30f),style=Stroke(1.5f))
                 drawArc(ink,startAngle=-90f,sweepAngle=212f,useCenter=false,topLeft=Offset(10f,9f),size=Size(42f,42f),style=Stroke(2f,cap=StrokeCap.Round))
-                drawCircle(ink.copy(alpha=.13f),17.5f,Offset(31f,30f))
-                markerCenteredPlay(ink,31f,30f,15f)
+                softCoverArt(StickerBounds(13.5f,12.5f,35f,35f,17.5f),1,paper,.86f)
+                drawCircle(Color.Black.copy(alpha=.18f),17.5f,Offset(31f,30f))
+                markerCenteredPlay(Color.White.copy(alpha=.95f),31f,30f,15f)
                 markerText(ink,63f,24f,77f,3.7f)
                 markerText(ink.copy(alpha=.52f),63f,36f,52f,2.4f)
                 markerHeart(ink,181f,21f,18f)
@@ -262,11 +257,15 @@ private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
 @Composable
 private fun DemoCrop(progress:Float) {
     StickerCanvas(Modifier.fillMaxSize(),240f,100f) { ink,paper,accent ->
-        rotate(-8f,Offset(120f,50f)) {
-            markerPanel(ink.copy(alpha=.35f),StickerBounds(51f,14f,138f,72f,9f),Color.Transparent,.28f)
+        rotate(-4f,Offset(120f,50f)) {
+            softCoverArt(StickerBounds(51f,14f,138f,72f,PreviewStyle.CoverRadius),2,paper,.68f)
             val w=138f-66f*progress
             val x=120f-w*.5f
-            markerPanel(ink,StickerBounds(x,14f,w,72f,9f),paper,.78f)
+            clipPath(stickerMask(StickerBounds(51f,14f,138f,72f,PreviewStyle.CoverRadius))) {
+                if(x>51f) drawRect(paper.copy(alpha=.52f*progress),Offset(51f,14f),Size(x-51f,72f))
+                if(x+w<189f) drawRect(paper.copy(alpha=.52f*progress),Offset(x+w,14f),Size(189f-x-w,72f))
+            }
+            markerFrame(ink.copy(alpha=.65f),x,14f,w,72f,PreviewStyle.CoverRadius)
             if(progress>.12f) {
                 markerDash(ink.copy(alpha=.45f*progress),51f,9f,x,9f)
                 markerDash(ink.copy(alpha=.45f*progress),x+w,91f,189f,91f)
@@ -293,12 +292,12 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
             val start=if(dragging) dragPosition else position.value
             position.snapTo(start)
             dragging=false
-            if(motionEnabled) position.animateTo(start.roundToInt().toFloat(),spring(dampingRatio=.93f,stiffness=260f))
+            if(motionEnabled) position.animateTo(start.roundToInt().toFloat(),PreviewStyle.settle())
             else position.snapTo(start.roundToInt().toFloat())
         }
     }
     suspend fun settle(target:Float) {
-        if(motionEnabled) position.animateTo(target.coerceIn(-999f,999f),spring(dampingRatio=.9f,stiffness=300f))
+        if(motionEnabled) position.animateTo(target.coerceIn(-999f,999f),PreviewStyle.settle())
         else position.snapTo(target.coerceIn(-999f,999f))
     }
     val gesture=if(enabled) Modifier.pointerInput(motionEnabled) {
@@ -334,17 +333,17 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
     val ink=MaterialTheme.colorScheme.onSurface
     Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(84.dp).clipToBounds().then(gesture),contentAlignment=Alignment.Center) {
-            val cover=minOf(62.dp,maxWidth*.29f)
+            val cover=minOf(66.dp,maxWidth*.29f)
             val step=cover+5.dp
             val base=floor(index).toInt()
             for(i in (base-2..base+2).sortedByDescending { kotlin.math.abs(it-index) }) {
                 val distance=i-index
                 val focus=(1f-kotlin.math.abs(distance)).coerceIn(0f,1f)
                 DemoCover(i,Modifier.offset(x=step*distance).size(cover).graphicsLayer {
-                    val scale=.81f+.19f*focus
+                    val scale=.88f+.12f*focus
                     scaleX=scale;scaleY=scale
-                    rotationZ=(distance*11f*progress).coerceIn(-15f,15f)
-                    alpha=(.25f*progress+.75f*focus+.25f*(1f-progress)*focus)
+                    rotationZ=(distance*5f*progress).coerceIn(-8f,8f)
+                    alpha=(.38f*progress+.62f*focus+.38f*(1f-progress)*focus)
                     alpha=alpha.coerceIn(0f,1f)
                 },12.dp)
             }
@@ -364,8 +363,8 @@ private fun DemoVideo(progress:Float,time:Float) {
         drawRoundRect(brush=Brush.radialGradient(
             listOf(accent.copy(alpha=.22f*glow*drift),accent.copy(alpha=.07f*glow),Color.Transparent),
             center=Offset(120f,53f),radius=104f),topLeft=Offset(8f,2f),size=Size(224f,100f),cornerRadius=CornerRadius(15f))
-        markerPanel(ink,StickerBounds(52f,14f,136f,76.5f,10f),paper,.60f)
-        drawCircle(paper,13f,Offset(120f,49f))
+        softCoverArt(StickerBounds(52f,14f,136f,76.5f,PreviewStyle.CardRadius),1,paper,.70f)
+        drawCircle(paper.copy(alpha=.88f),13f,Offset(120f,49f))
         markerCenteredPlay(ink,120f,49f,16f)
         markerText(ink.copy(alpha=.21f),65f,80f,110f,2.5f)
         markerText(ink,65f,80f,40f+25f*time*glow,2.5f)
@@ -378,15 +377,13 @@ private fun DemoNavigation(progress:Float) {
     val search=painterResource(R.drawable.search)
     val library=painterResource(R.drawable.library_outlined)
     StickerCanvas(Modifier.fillMaxSize(),240f,108f) { ink,paper,accent ->
-        rotate(-5f,Offset(120f,54f)) {
-            markerSticker(ink,37f,7f,166f,94f,11f,paper)
-            markerText(ink,48f,17f,35f,2.6f)
-            for(i in 0..2) {
-                markerPanel(ink.copy(alpha=.38f),StickerBounds(48f+49f*i,27f,42f,30f,6f),Color.Transparent,.42f)
-            }
+        rotate(-2f,Offset(120f,54f)) {
+            // Only a small suggestion of the page above the navigation.
+            for(i in 0..1) markerText(ink.copy(alpha=.16f),57f,40f+i*9f,92f-i*25f,3f)
             val h=30f-10f*progress
             val top=94f-h
-            markerFrame(ink,46f,top,148f,h,9f,paper)
+            drawRoundRect(paper,Offset(46f,top),Size(148f,h),CornerRadius(h*.36f))
+            drawRoundRect(ink.copy(alpha=.09f),Offset(50f,top+3f),Size(40f,h-6f),CornerRadius((h-6f)*.33f))
             // Home, search, library: actual order, labels disappear in compact mode.
             val layout=navigationPreviewLayout(progress)
             val y=top+layout.iconCenter
@@ -410,7 +407,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
         SettingPreviewKind.LYRICS -> if(value!="NONE" && phase>.66f)2 else 1
         else -> 1
     }
-    val position by animateFloatAsState(active.toFloat(),tween(if(motionEnabled) 360 else 0),label="lyric-preview-line")
+    val position by animateFloatAsState(active.toFloat(),PreviewStyle.tween(420,motionEnabled),label="lyric-preview-line")
     val hint=stringResource(R.string.capsule_preview_tap)
     val next=stringResource(R.string.capsule_preview_next)
     val alignment=if(kind==SettingPreviewKind.LYRIC_ALIGNMENT) when(value) {
@@ -419,8 +416,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
         else->TextAlign.Start
     } else TextAlign.Start
     Column(Modifier.fillMaxSize().padding(horizontal=if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_ALIGNMENT) 6.dp else 22.dp,vertical=6.dp)
-        .clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerHighest.copy(alpha=.64f))
-        .border(1.dp,scheme.onSurfaceVariant.copy(alpha=.25f),RoundedCornerShape(10.dp))
+        // The text itself is the illustration; no extra nested poster.
         .padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.Center) {
         for(i in demoLyrics.indices) {
             val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
@@ -433,8 +429,8 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                 customActions=listOf(CustomAccessibilityAction(next){selected=i;true})
             } else Modifier
             Box(Modifier.fillMaxWidth().height(23.dp).then(lineGesture).graphicsLayer {
-                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -4.dp.toPx()*phase*progress else if(slide) -4.dp.toPx()*phase else 0f
-            }.background(if(glow) scheme.primary.copy(alpha=.12f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
+                translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -4.dp.toPx()*phase*progress else if(slide) -3.dp.toPx()*phase else 0f
+            }.background(if(glow) scheme.primary.copy(alpha=.08f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
                 val line=demoLyrics[i]
                 val fraction=if(i<active)1f else if(i>active)0f else phase.coerceIn(0f,1f)
                 val words=if(karaoke) androidx.compose.ui.text.buildAnnotatedString {
@@ -443,7 +439,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                     append(line.substring(0,cut));pop()
                     pushStyle(androidx.compose.ui.text.SpanStyle(color=fg));append(line.substring(cut));pop()
                 } else androidx.compose.ui.text.AnnotatedString(line)
-                Text(words,fontSize=11.sp,lineHeight=15.sp,fontWeight=if(focus>.5f) FontWeight.Bold else FontWeight.Medium,
+                Text(words,fontSize=11.sp,lineHeight=15.sp,fontWeight=FontWeight((500+200*focus).roundToInt()),
                     textAlign=alignment,color=fg,maxLines=1,overflow=TextOverflow.Ellipsis,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp).graphicsLayer {
                         alpha=if(kind==SettingPreviewKind.LYRICS && value=="FADE") .55f+.45f*focus else 1f
@@ -462,11 +458,12 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
     StickerCanvas(Modifier.fillMaxSize(),240f,92f) { ink,paper,accent ->
         when(kind) {
             SettingPreviewKind.BLUR -> {
-                markerSticker(ink,49f,9f,142f,74f,10f,paper)
                 markerWash(ink,57f,22f,126f,19f,5f,.65f)
                 for(i in 0..2) markerText(ink.copy(alpha=.62f),60f,48f+i*9f,55f+i*14f,2.4f)
                 val blur=1f-state
-                markerPanel(ink.copy(alpha=.55f),StickerBounds(57f,15f,126f,16f,6f),paper.copy(alpha=.75f+.25f*blur),.65f*blur)
+                drawRoundRect(paper.copy(alpha=.86f),Offset(52f,12f),Size(136f,25f),CornerRadius(8f))
+                markerWash(ink,55f,15f,130f,19f,5f,.55f*blur)
+                markerText(ink.copy(alpha=.28f+.36f*state),64f,24f,53f,2.8f)
             }
             SettingPreviewKind.LYRIC_EXPAND -> {
                 // The real inline Lyrics card is BELOW the player, not a resized cover.
@@ -474,7 +471,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 markerSticker(ink,80f,3f,80f,86f,8f,paper)
                 clipRect(82f,5f,158f,87f) {
                     translate(top=-pose.scroll) {
-                        markerWash(ink,93f,10f,54f,44f,5f,.80f)
+                        softCoverArt(StickerBounds(93f,10f,54f,44f,6f),0,paper,.60f)
                         markerText(ink,90f,60f,42f,2.3f)
                         markerText(ink.copy(alpha=.52f),90f,66f,28f,1.5f)
                         markerFrame(ink.copy(alpha=.48f),89f,71f,62f,13f,4f)
@@ -489,8 +486,7 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
             SettingPreviewKind.LYRIC_LINE -> {
                 rotate(-4f,Offset(120f,46f)) {
                     markerSticker(ink,84f,3f,72f,86f,7f,paper)
-                    markerFrame(ink.copy(alpha=.32f),94f,9f,52f,30f,5f)
-                    markerWash(ink,95f,10f,50f,28f,4f,.72f)
+                    softCoverArt(StickerBounds(94f,9f,52f,30f,6f),0,paper,.60f)
                     markerText(accent.copy(alpha=.86f*state),94f,44f,50f,1.8f)
                     val metadata=50f+5f*state
                     markerText(ink,93f,metadata,42f,2f)
@@ -501,8 +497,8 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 }
             }
             SettingPreviewKind.MUTE_PAUSE -> {
-                rotate(-6f,Offset(70f,46f)) {
-                    markerSticker(ink,41f,21f,58f,50f,9f,paper)
+                rotate(-3f,Offset(70f,46f)) {
+                    drawRoundRect(paper,Offset(41f,21f),Size(58f,50f),CornerRadius(12f))
                     val speaker=Path().apply{moveTo(52f,40f);lineTo(60f,40f);lineTo(72f,31f);lineTo(72f,60f);lineTo(60f,51f);lineTo(52f,51f);close()}
                     drawPath(speaker,ink,style=Stroke(1.4f))
                     markerLine(accent.copy(alpha=.32f+.68f*state),79f,39f,88f,53f,2f)
@@ -514,16 +510,15 @@ private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
                 markerLine(ink.copy(alpha=state),178f,36f,178f,56f,3f)
             }
             SettingPreviewKind.QUEUE_SAVE -> {
-                rotate(-6f,Offset(83f,46f)) {
-                    markerSticker(ink,42f,11f,82f,70f,8f,paper)
+                rotate(-3f,Offset(83f,46f)) {
                     for(i in 0..2) {
-                        markerWash(ink,49f,19f+i*19f,13f,13f,3f,.60f)
+                        softCoverArt(StickerBounds(49f,19f+i*19f,13f,13f,3f),i,paper,.68f)
                         markerText(ink,68f,24f+i*19f,44f,2f)
                         markerText(ink.copy(alpha=.44f),68f,29f+i*19f,30f,1.3f)
                     }
                 }
                 markerArrow(accent.copy(alpha=.75f*state),132f,46f,155f,46f)
-                markerFrame(ink,163f,29f,36f,36f,7f,paper)
+                drawRoundRect(paper,Offset(163f,29f),Size(36f,36f),CornerRadius(10f))
                 markerLine(accent.copy(alpha=state),170f,46f,179f,54f,2f)
                 markerLine(accent.copy(alpha=state),179f,54f,192f,37f,2f)
             }
@@ -561,16 +556,22 @@ private fun DemoQueueSwipe(enabled:Boolean,state:Float,motionEnabled:Boolean) {
                 settling=scope.launch {
                     offset.snapTo(start)
                     settlingNow=true
-                    if(motionEnabled) offset.animateTo(1f,tween(160)) else offset.snapTo(1f)
+                    if(motionEnabled) offset.animateTo(1f,PreviewStyle.tween(320)) else offset.snapTo(1f)
                     interacting=false
                     settlingNow=false
                     offset.snapTo(0f)
                 }
             },
             onDragCancel={
-                interacting=false
-                settlingNow=false
+                val start=drag
                 settling?.cancel()
+                settling=scope.launch {
+                    offset.snapTo(start)
+                    settlingNow=true
+                    if(motionEnabled) offset.animateTo(1f,PreviewStyle.tween(320)) else offset.snapTo(1f)
+                    interacting=false
+                    settlingNow=false
+                }
             },
         )
     } else Modifier
@@ -586,7 +587,7 @@ private fun DemoQueueSwipe(enabled:Boolean,state:Float,motionEnabled:Boolean) {
             markerLine(plus,pose.plusX-7f,50f,pose.plusX+7f,50f,2f)
         }
         markerSticker(ink,pose.rowLeft,28f,164f,44f,9f,paper)
-        markerPanel(ink.copy(alpha=.48f),StickerBounds(pose.rowLeft+9f,35f,30f,30f,6f),Color.Transparent,.74f)
+        softCoverArt(StickerBounds(pose.rowLeft+9f,35f,30f,30f,6f),2,paper,.82f)
         markerText(ink,pose.rowLeft+51f,43f,91f,3f)
         markerText(ink.copy(alpha=.52f),pose.rowLeft+51f,54f,70f,1.8f)
         markerArrow(accent.copy(alpha=.80f*pose.progress),pose.arrowStartX,pose.arrowY,pose.arrowEndX,pose.arrowY)

@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import com.nikhil.yt.ui.component.LocalCapsuleBackgroundMotionEnabled
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -112,7 +110,7 @@ private fun PreviewChoiceStack(
                 direction=if(nextIndex>=choices.indexOf(shown))1f else -1f
                 incoming=chosen
                 exchange.snapTo(0f)
-                exchange.animateTo(1f,tween(380,easing=CubicBezierEasing(.2f,.0f,.25f,1f)))
+                exchange.animateTo(1f,PreviewStyle.tween(380))
                 // Keep the outgoing card behind the new one; no abrupt rear-card replacement.
                 front=chosen
                 back=shown
@@ -124,7 +122,7 @@ private fun PreviewChoiceStack(
     val h=settingPreviewHeight(kind)
     val stageHeight=h+48.dp
     val portrait=kind==SettingPreviewKind.PLAYER || kind==SettingPreviewKind.BACKGROUND
-    val shape=RoundedCornerShape(11.dp)
+    val shape=RoundedCornerShape(PreviewStyle.CardRadius.dp)
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(stageHeight).padding(horizontal=6.dp),contentAlignment=Alignment.Center) {
             val active=incoming
@@ -208,7 +206,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
     }
     val moving = target > 0f
     val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
-    val effect = animateFloatAsState(target, tween(if (motionEnabled) 520 else 0, easing = CubicBezierEasing(.2f, .0f, .2f, 1f)), label = "audio-preview-state")
+    val effect = animateFloatAsState(target, PreviewStyle.tween(520,motionEnabled), label = "audio-preview-state")
     val phase = remember(kind) { Animatable(0f) }
     var visible by remember { mutableStateOf(false) }
     var played by remember(kind) { mutableStateOf(false) }
@@ -216,10 +214,10 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
     LaunchedEffect(visible, moving, kind, value, motionEnabled) {
         if (visible && moving && !played && motionEnabled) {
             phase.snapTo(0f)
-            phase.animateTo(1f, tween(1100, easing = CubicBezierEasing(.25f,.1f,.25f,1f)))
+            phase.animateTo(1f, PreviewStyle.tween(1100))
             played = true
         } else if(!moving || !motionEnabled) {
-            phase.animateTo(0f,tween(if(motionEnabled) 320 else 0))
+            phase.animateTo(0f,PreviewStyle.tween(320,motionEnabled))
             played=false
         }
     }
@@ -277,7 +275,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                     val left=21f; val right=259f
                     val a=muted.copy(alpha=.72f); val b=accent.copy(alpha=.78f)
                     val start=mid-span; val end=mid+span
-                    if(span>.1f) panel(start,8f,span*2f,69f,7f,accent.copy(alpha=.09f))
+                    if(span>.1f) panel(start,8f,span*2f,69f,7f,accent.copy(alpha=.065f))
                     for(i in 0..38) {
                         val x=left+i*(right-left)/38f
                         val out=if(span<.1f) {if(x<mid)1f else 0f} else ((end-x)/(2f*span)).coerceIn(0f,1f)
@@ -298,6 +296,6 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
 }
 
 private fun DrawScope.panel(x:Float,y:Float,w:Float,h:Float,r:Float,c:Color) =
-    markerSticker(c.copy(alpha=.60f),x,y,w,h,r,c)
+    drawRoundRect(c,Offset(x,y),Size(w,h),CornerRadius(r.coerceAtMost(minOf(w,h)*.5f)))
 private fun DrawScope.bar(c:Color,x:Float,y:Float,x2:Float,y2:Float,w:Float) =
     markerLine(c,x,y,x2,y2,w.coerceAtLeast(.15f))

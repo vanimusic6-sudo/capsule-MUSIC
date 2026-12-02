@@ -2,6 +2,10 @@
 package com.nikhil.yt.ui.screens.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -137,4 +141,44 @@ internal fun DrawScope.markerSkip(ink:Color,x:Float,y:Float,s:Float,next:Boolean
 }
 internal fun DrawScope.markerDots(ink:Color,x:Float,y:Float) {
     for(i in -1..1) drawCircle(ink,1.05f,Offset(x+i*3.4f,y))
+}
+
+/** Original local artwork and motion vocabulary; no image downloads or bitmap cache. */
+internal object PreviewStyle {
+    const val CardRadius=12f
+    const val CoverRadius=9f
+    const val MotionMs=460
+    val Ease=CubicBezierEasing(.2f,.0f,.25f,1f)
+    fun tween(duration:Int=MotionMs,enabled:Boolean=true)=
+        androidx.compose.animation.core.tween<Float>(if(enabled)duration else 0,easing=Ease)
+    fun settle()=spring<Float>(dampingRatio=.94f,stiffness=245f)
+}
+private val softCoverColors=listOf(
+    listOf(Color(0xFFAC9EBF),Color(0xFF7D91A6),Color(0xFFDDD0C4)),
+    listOf(Color(0xFF98B3AD),Color(0xFF7893A5),Color(0xFFC6D3BE)),
+    listOf(Color(0xFFD0B29F),Color(0xFFB38E9F),Color(0xFFE5D3B6)),
+)
+/** Three quiet abstract covers in one art direction: broad, softly lit fields.
+ * The same normalized composition is cropped to the requested shape. */
+internal fun DrawScope.softCoverArt(bounds:StickerBounds,index:Int,paper:Color,strength:Float=1f) {
+    if(bounds.width<=0f || bounds.height<=0f)return
+    val (x,y,w,h,r)=bounds
+    val colors=softCoverColors[Math.floorMod(index,softCoverColors.size)]
+    val mix=strength.coerceIn(0f,1f)*.76f
+    val a=lerp(paper,colors[0],mix)
+    val b=lerp(paper,colors[1],mix)
+    val c=lerp(paper,colors[2],mix)
+    val corner=CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f))
+    clipPath(stickerMask(bounds)) {
+        drawRoundRect(Brush.linearGradient(listOf(a,b),Offset(x,y),Offset(x+w,y+h)),Offset(x,y),Size(w,h),corner)
+        drawRect(Brush.radialGradient(listOf(c.copy(alpha=.78f),Color.Transparent),
+            center=Offset(x+w*.18f,y+h*.13f),radius=maxOf(w,h)*.83f),Offset(x,y),Size(w,h))
+        drawRect(Brush.radialGradient(listOf(a.copy(alpha=.80f),Color.Transparent),
+            center=Offset(x+w*.88f,y+h*.85f),radius=maxOf(w,h)*.72f),Offset(x,y),Size(w,h))
+    }
+}
+
+internal fun stickerMask(bounds:StickerBounds):Path {
+    val (x,y,w,h,r)=bounds
+    return Path().apply { addRoundRect(RoundRect(x,y,x+w,y+h,CornerRadius(r.coerceIn(0f,minOf(w,h)*.5f)))) }
 }
