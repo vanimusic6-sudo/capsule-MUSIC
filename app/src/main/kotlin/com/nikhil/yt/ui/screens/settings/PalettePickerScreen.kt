@@ -933,24 +933,7 @@ fun PalettePickerScreen(
     
     Scaffold(
         topBar = {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text(stringResource(R.string.color_palette)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
-                )
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.color_palette))
         },
         floatingActionButton = {
             Column(

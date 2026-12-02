@@ -49,15 +49,7 @@ fun DiscordExperimental(
                 .only(WindowInsetsSides.Horizontal),
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner)) {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text(stringResource(R.string.experiment_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = navController::navigateUp) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
-                    }
-                }
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.experiment_settings))
 
             LazyColumn(
             overscrollEffect = null,

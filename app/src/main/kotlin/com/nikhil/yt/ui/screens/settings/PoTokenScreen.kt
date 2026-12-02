@@ -263,6 +263,7 @@ fun PoTokenScreen(
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
             )
+            .settingsPinnedHeaderPadding()
             .verticalScroll(rememberScrollState(), flingBehavior = rememberSettingsFlingBehavior(),
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding())
@@ -270,11 +271,6 @@ fun PoTokenScreen(
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
             )
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
-        )
 
         SwitchPreference(
             title = { Text(stringResource(R.string.web_client_po_token)) },
@@ -410,21 +406,7 @@ fun PoTokenScreen(
         }
     }
 
-    TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.po_token_generation)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null
-                )
-            }
-        }
-    )
+    CapsuleSettingsTopBar(navController, stringResource(R.string.po_token_generation))
 }
 
 @Composable

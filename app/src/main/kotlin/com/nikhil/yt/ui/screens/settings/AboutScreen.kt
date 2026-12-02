@@ -210,26 +210,7 @@ fun AboutScreen(
         // Inset and backdrop for the dock are owned by the host activity.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text(stringResource(R.string.about)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                    ),
-            )
+            CapsuleSettingsTopBar(navController, stringResource(R.string.about))
         },
         containerColor = Color.Transparent,
     ) { innerPadding ->

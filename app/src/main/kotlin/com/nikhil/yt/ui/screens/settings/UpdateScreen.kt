@@ -187,22 +187,7 @@ fun UpdateScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = { Text("capsule updates") },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            CapsuleSettingsTopBar(navController, "capsule updates")
         },
     ) { paddingValues ->
         LazyColumn(

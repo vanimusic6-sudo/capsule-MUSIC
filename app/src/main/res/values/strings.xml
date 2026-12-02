@@ -962,7 +962,7 @@ Capsule will only extract your token, and everything else is stored locally.</st
     <string name="home_greeting_evening">Good evening</string>
     <string name="home_greeting_night">Good night</string>
     <string name="capsule_settings_mode_toggle">Switch settings mode</string>
-    <string name="capsule_settings_mode_user">Basic</string>
+    <string name="capsule_settings_mode_user">User</string>
     <string name="capsule_settings_mode_advanced_compact">Developer</string>
     <string name="capsule_settings_mode_advanced">For developers</string>
     <string name="capsule_advanced_mode_warning_title">Developer settings</string>

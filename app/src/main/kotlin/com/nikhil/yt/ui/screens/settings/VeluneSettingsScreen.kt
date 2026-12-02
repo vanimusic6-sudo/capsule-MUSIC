@@ -130,25 +130,7 @@ fun VeluneSettingsScreen(
             playerAwareInsets
                 .only(WindowInsetsSides.Horizontal),
         topBar = {
-            TopAppBar(
-        modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-                title = {
-                    Text(
-                        text = stringResource(R.string.capsule_settings_title),
-                        fontSize = 20.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = stringResource(R.string.capsule_settings_back),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                },
+            CapsuleSettingsTopBar(navController, stringResource(R.string.capsule_settings_title),
                 actions = {
                     // Give the longer label its natural space without shifting
                     // the Settings title. On narrow screens use a short label.
@@ -167,14 +149,10 @@ fun VeluneSettingsScreen(
                             }
                             onAdvancedSettingsChange(requestedAdvanced)
                         },
-                        compactLabels = compactHeader,
                         modifier = Modifier.padding(end = if (compactHeader) 8.dp else 10.dp),
                         width = if (compactHeader) 154.dp else 174.dp,
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
             )
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -548,7 +526,6 @@ private fun SettingsModeSegmentedToggle(
     advancedSettings: Boolean,
     onModeChange: (Boolean) -> Unit,
     width: Dp,
-    compactLabels: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -571,13 +548,13 @@ private fun SettingsModeSegmentedToggle(
     Box(
         modifier = modifier
             .width(width)
-            .height(44.dp),
+            .height(48.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(44.dp)
                 .clip(trackShape)
                 .background(scheme.onSurface.copy(alpha = 0.085f))
                 .border(0.8.dp, scheme.onSurface.copy(alpha = 0.13f), trackShape)
@@ -588,9 +565,8 @@ private fun SettingsModeSegmentedToggle(
             Canvas(Modifier.fillMaxSize()) {
                 val springPosition = position.value
                 val progress = springPosition.coerceIn(0f, 1f)
-                val baseWidth = size.width * 0.32f
-                val expandedWidth = size.width - baseWidth
-                val thumbWidth = baseWidth + (expandedWidth - baseWidth) * progress
+                val baseWidth = size.width * 0.5f
+                val thumbWidth = baseWidth
                 val travelPx = baseWidth * springPosition.coerceIn(-0.02f, 1.02f)
                 // The centre flexes slightly during travel, but the final
                 // rectangle is stable; no rotation or deformed corner radius.
@@ -624,19 +600,17 @@ private fun SettingsModeSegmentedToggle(
                 onClick = { onModeChange(false) },
                 selectedTextColor = scheme.onSurface,
                 unselectedTextColor = scheme.onSurface.copy(alpha = 0.78f),
-                modifier = Modifier.weight(0.32f),
+                icon = R.drawable.capsule_setting_account,
+                modifier = Modifier.weight(0.5f),
             )
             SettingsModeSegment(
-                title = if (compactLabels) {
-                    stringResource(R.string.capsule_settings_mode_advanced_compact)
-                } else {
-                    stringResource(R.string.capsule_settings_mode_advanced)
-                },
+                title = stringResource(R.string.capsule_settings_mode_advanced_compact),
                 selected = advancedSettings,
                 onClick = { onModeChange(true) },
                 selectedTextColor = scheme.onSurface,
                 unselectedTextColor = scheme.onSurface.copy(alpha = 0.78f),
-                modifier = Modifier.weight(0.68f),
+                icon = R.drawable.capsule_setting_lab,
+                modifier = Modifier.weight(0.5f),
             )
         }
     }
@@ -646,6 +620,7 @@ private fun SettingsModeSegmentedToggle(
 private fun SettingsModeSegment(
     title: String,
     selected: Boolean,
+    icon: Int,
     onClick: () -> Unit,
     selectedTextColor: Color,
     unselectedTextColor: Color,
@@ -669,16 +644,20 @@ private fun SettingsModeSegment(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = title,
-            fontSize = 10.sp,
-            letterSpacing = (-0.15).sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) selectedTextColor else unselectedTextColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val ink = if (selected) selectedTextColor else unselectedTextColor
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(17.dp), tint = ink)
+            Text(
+                text = title,
+                fontSize = 9.sp,
+                letterSpacing = (-0.15).sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = ink,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

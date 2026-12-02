@@ -122,6 +122,37 @@ fun DiscordSettings(
     val isLoggedIn = false // OAuth2-based presence has not been implemented.
 
     Scaffold(
+        topBar = { CapsuleSettingsTopBar(navController, stringResource(R.string.discord_integration),
+                actions = {
+            var threeDotMenuExpanded by remember { mutableStateOf(false) }
+
+            IconButton(onClick = { threeDotMenuExpanded = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.more_vert),
+                    contentDescription = null
+                )
+            }
+
+            DropdownMenu(
+                expanded = threeDotMenuExpanded,
+                onDismissRequest = { threeDotMenuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.experiment_settings)) },
+                    onClick = {
+                        threeDotMenuExpanded = false
+                        navController.navigate("settings/discord/experimental")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.capsule_setting_lab),
+                            contentDescription = null
+                        )
+                    }
+                )
+            }
+        },
+            ) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = LocalPlayerAwareWindowInsets.current.only(
             WindowInsetsSides.Horizontal
@@ -135,11 +166,6 @@ fun DiscordSettings(
             overscrollEffect = null)
                 .padding(bottom = settingsBottomContentPadding())
         ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
-        )
 
     // Developer debug moved to DebugSettings (Settings -> Misc)
 
@@ -782,50 +808,7 @@ if (smallImageType == "custom") {
     )
 }
 
-    TopAppBar(
-            modifier = Modifier.capsuleTopBarHairline(StandardChrome.muted),
-        title = { Text(stringResource(R.string.discord_integration)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.arrow_back),
-                    contentDescription = null
-                )
-            }
-        },
-        actions = {
-            var threeDotMenuExpanded by remember { mutableStateOf(false) }
-
-            IconButton(onClick = { threeDotMenuExpanded = true }) {
-                Icon(
-                    painter = painterResource(R.drawable.more_vert),
-                    contentDescription = null
-                )
-            }
-
-            DropdownMenu(
-                expanded = threeDotMenuExpanded,
-                onDismissRequest = { threeDotMenuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.experiment_settings)) },
-                    onClick = {
-                        threeDotMenuExpanded = false
-                        navController.navigate("settings/discord/experimental")
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.capsule_setting_lab),
-                            contentDescription = null
-                        )
-                    }
-                )
-            }
-        }
-      )
+    
     }
 }
 
