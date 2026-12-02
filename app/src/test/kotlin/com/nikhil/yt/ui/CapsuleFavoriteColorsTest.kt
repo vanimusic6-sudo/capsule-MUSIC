@@ -15,6 +15,6 @@ class CapsuleFavoriteColorsTest {
 
     @Test
     fun activeHeartUsesSharedRedAccent() {
-        assertEquals(Color(0xFFFF3040), CapsuleFavoriteColors.active)
+        assertEquals(Color(0xFFD32F2F), CapsuleFavoriteColors.active)
     }
 }
