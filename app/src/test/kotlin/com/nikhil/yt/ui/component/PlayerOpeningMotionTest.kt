@@ -92,10 +92,16 @@ class PlayerOpeningMotionTest {
         assertEquals(1f, fullPrevious, 0f)
     }
 
-    @Test fun crossoverIsTheMidpointOfTheWholePageReveal() {
+    @Test fun crossoverKeepsTheEarlyHandoffAndSoftensTheBrightPageReveal() {
         assertEquals(0.32f, PLAYER_INTERFACE_HANDOFF, 0f)
-        assertEquals(0.5f, playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0.00001f)
+        for (i in 0..230) {
+            val p = i / 1000f
+            assertEquals(playerSilkPhase(p, 0.055f, 0.585f), playerFullInterfaceAlpha(p), 0.00001f)
+        }
+        assertTrue(playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF) in 0.43f..0.45f)
         assertTrue(playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF) < 0.05f)
+        assertTrue(playerFullInterfaceAlpha(0.60f) in 0.92f..0.94f)
+        assertEquals(1f, playerFullInterfaceAlpha(0.74f), 0f)
     }
 
     @Test fun foregroundFadeIsSoftAtRealDisplayFrameIntervals() {
@@ -116,7 +122,8 @@ class PlayerOpeningMotionTest {
                     val mini = playerMiniInterfaceAlpha(p)
                     val full = playerFullInterfaceAlpha(p)
                     assertTrue("No abrupt mini fade at $hz Hz", abs(mini - priorMini) <= 0.30f)
-                    assertTrue("No abrupt full fade at $hz Hz", abs(full - priorFull) <= 0.30f)
+                    assertTrue("No abrupt full fade at $hz Hz", abs(full - priorFull) <=
+                        when (hz) { 60 -> 0.19f; 90 -> 0.13f; else -> 0.10f })
                     assertTrue(mini * full <= 0.07f)
                     if (mini == 0f && full == 0f) blankFrames++
                     priorMini = mini

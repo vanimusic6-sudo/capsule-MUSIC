@@ -128,17 +128,34 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
         nav * playerNavigationTuck(progress)
 }
 // Crossfade the complete surfaces, never a naked background followed by its ink.
-// The chosen .32 position is the optical midpoint of the full player, not
-// the start of a second animation. The outgoing compact surface is almost
-// gone there; only a short, low-opacity overlap is needed for continuity.
+// Preserve the initial handoff of the complete player surface. The compact
+// surface is almost gone at .32; the destination continues brightening
+// without a second independently animated foreground.
 internal const val PLAYER_INTERFACE_HANDOFF = 0.32f
 internal fun playerMiniInterfaceAlpha(progress: Float): Float = playerMiniDrawAlpha(progress)
 internal fun playerFullInterfaceAlpha(progress: Float): Float = playerPresentationOpacity(progress)
 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
     1f - playerSoftPhase(progress, 0.02f, PLAYER_MINI_FADE_END)
-internal fun playerPresentationOpacity(progress: Float): Float =
-    playerSilkPhase(progress, 0.055f, 2f * PLAYER_INTERFACE_HANDOFF - 0.055f)
+internal fun playerPresentationOpacity(progress: Float): Float {
+    val p = boundedProgress(progress)
+    val start = 0.055f
+    val join = 0.23f
+    val end = 0.74f
+    val originalEnd = 2f * PLAYER_INTERFACE_HANDOFF - start
+    // Keep the existing first visible pixels and compact-to-page timing.
+    if (p <= join) return playerSilkPhase(p, start, originalEnd)
+    if (p >= end) return 1f
+    // Hermite continuation matches the original slope at the join and
+    // gently brakes to full opacity. No separate button fade or clock.
+    val u = (join - start) / (originalEnd - start)
+    val initial = playerSilkPhase(join, start, originalEnd)
+    val slope = 30f * u * u * (1f - u) * (1f - u) / (originalEnd - start)
+    val t = (p - join) / (end - join)
+    val remaining = 1f - t
+    return (initial + (1f - initial) * t * t * (3f - 2f * t) +
+        slope * (end - join) * t * remaining * remaining).coerceIn(0f, 1f)
+}
 
 /** Direction changes retain the same optical envelope, without a velocity-driven second fade. */
 internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: Float): Float =
