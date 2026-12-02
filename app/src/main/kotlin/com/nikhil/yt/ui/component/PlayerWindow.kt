@@ -54,19 +54,8 @@ internal fun PlayerWindow(
 ) {
     val mediaTravel = remember(state) { { state.visualProgress } }
     val miniInterfaceAlpha = remember(state) { { playerMiniInterfaceAlpha(state.visualProgress) } }
-    // Video must not inherit the decorative page stretch. Inverse scaling
-    // a child around its own centre cannot undo a parent's top-pivot stretch.
-    val stableVideoWindow = rememberUpdatedState(LocalPlayerStableVideoWindow.current)
-    val pageVerticalScale = remember(state) { {
-        val p = state.visualProgress
-        val velocity = state.frameVelocityFraction
-        val impulse = if (state.isExpandedOrExpanding && velocity.isFinite() && velocity > 0f)
-            playerSilkPhase(velocity, 0f, 2.5f) *
-                playerSilkPhase(p, 0.025f, 0.18f) *
-                (1f - playerSilkPhase(p, 0.55f, 0.95f))
-        else 0f
-        playerPageMediaScale(stableVideoWindow.value, impulse)
-    } }
+    // Keep the existing aspect-correction contract, but use rigid geometry for all media.
+    val pageVerticalScale = remember { { 1f } }
     val arbiter = remember(state) { MiniPlayerGestureArbiter() }
     val insets = WindowInsets.systemBars
     val direction = LocalLayoutDirection.current
@@ -224,12 +213,7 @@ internal fun PlayerWindow(
                     ) {
                         // Isolate native content in a stable render node. The outer layer owns
                         // the animated aperture and whole-page alpha, not each child draw.
-                        Box(Modifier.fillMaxSize().graphicsLayer {
-                            // Preserve the established physical page trajectory.
-                            // Only foreground opacity is adjusted during handoff.
-                            scaleY = pageVerticalScale()
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-                        }.background(backgroundColor)) {
+                        Box(Modifier.fillMaxSize().graphicsLayer().background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
                             // One early reveal for the entire foreground;
                             // lower controls have no additional local fade.
@@ -237,9 +221,6 @@ internal fun PlayerWindow(
                                 alpha = playerSceneForegroundLayerAlpha(
                                     state.visualProgress, state.frameVelocityFraction,
                                 )
-                                // Never translate a video frame independently of its surface.
-                                translationY = if (stableVideoWindow.value) 0f else
-                                    playerForegroundSettlePx(state.visualProgress, density)
                             }, content = content)
                         }
                     }

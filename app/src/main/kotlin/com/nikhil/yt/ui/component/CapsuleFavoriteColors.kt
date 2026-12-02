@@ -2,9 +2,9 @@ package com.nikhil.yt.ui.component
 
 import androidx.compose.ui.graphics.Color
 
-/** Shared Capsule heart colors. The icon itself owns the active burgundy state. */
+/** Shared Capsule heart colors. The icon itself owns the active red state. */
 object CapsuleFavoriteColors {
-    val active = Color(0xFF822133)
+    val active = Color(0xFFFF3040)
 
     /**
      * Neutral contour used before a like is applied.

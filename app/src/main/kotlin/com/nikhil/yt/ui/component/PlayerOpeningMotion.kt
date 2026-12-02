@@ -34,8 +34,8 @@ import com.nikhil.yt.ui.motion.CapsuleMotion
 
 // Critically damped physical travel. Compose carries initial velocity through
 // drag release and direction changes. Threshold is expressed in sheet pixels.
-internal const val PLAYER_OPEN_STIFFNESS = 140f
-internal const val PLAYER_CLOSE_STIFFNESS = 180f
+internal const val PLAYER_OPEN_STIFFNESS = 112f
+internal const val PLAYER_CLOSE_STIFFNESS = 125f
 internal val PlayerOpenAnimation = spring<Float>(
     dampingRatio = 1f, stiffness = PLAYER_OPEN_STIFFNESS, visibilityThreshold = 1.5f,
 )
@@ -113,10 +113,10 @@ internal fun playerSceneShouldInterceptTouch(
 internal const val PLAYER_MINI_FADE_END = 0.74f
 // Begin contact while the page is still optically hidden, then apply pressure
 // over a wider interval. The main frame, alpha and spring are unchanged.
-internal const val PLAYER_NAV_CONTACT = 0.012f
-internal const val PLAYER_NAV_HIDDEN = 0.38f
+internal const val PLAYER_NAV_CONTACT = 0.04f
+internal const val PLAYER_NAV_HIDDEN = 0.40f
 internal fun playerNavigationTuck(progress: Float): Float =
-    playerSilkPhase(progress, PLAYER_NAV_CONTACT, PLAYER_NAV_HIDDEN)
+    playerSoftPhase(progress, PLAYER_NAV_CONTACT, PLAYER_NAV_HIDDEN)
 
 /** Lower edge follows the physical nav boundary, not a second independent slide. */
 internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigationHeight: Float): Float {
@@ -132,15 +132,9 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
 // The material stays visible and the same position curve reverses on close.
 internal const val PLAYER_INTERFACE_HANDOFF = 0.32f
 internal fun playerMiniInterfaceAlpha(progress: Float): Float =
-    1f - playerSoftPhase(kotlin.math.sqrt(boundedProgress(progress) / PLAYER_INTERFACE_HANDOFF), 0f, 1f)
+    1f - playerSoftPhase(progress, 0f, PLAYER_INTERFACE_HANDOFF)
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
-    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.70f)
-
-/** Small settling motion belongs to the ink, not the physical window or its clock. */
-internal fun playerForegroundSettlePx(progress: Float, density: Float): Float {
-    if (!density.isFinite() || density <= 0f) return 0f
-    return 7f * density * (1f - playerSilkPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.70f))
-}
+    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.74f)
 
 /** The page already has an optical envelope: do not square the foreground fade. */
 internal fun playerSceneForegroundLayerAlpha(progress: Float, velocityFraction: Float): Float =
@@ -149,24 +143,16 @@ internal fun playerSceneForegroundLayerAlpha(progress: Float, velocityFraction: 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
     1f - playerSilkPhase(progress, 0.39f, PLAYER_MINI_FADE_END)
 internal fun playerPresentationOpacity(progress: Float): Float =
-    playerSilkPhase(progress, 0.07f, 0.59f)
+    playerSilkPhase(progress, 0.055f, 0.64f)
 
-/** Opening only: broaden the optical reveal without altering the closing
- * envelope or physical spring. Velocity fades this adjustment to zero at a
- * reversal, so a quick back gesture cannot jump between two opacity curves. */
-internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: Float): Float {
-    val base = playerPresentationOpacity(progress)
-    if (!velocityFraction.isFinite() || velocityFraction <= 0f) return base
-    val opening = playerSilkPhase(progress, 0.07f, 0.72f)
-    val t = (velocityFraction / 1.5f).coerceIn(0f, 1f)
-    val weight = t * t * (3f - 2f * t)
-    return (base + (opening - base) * weight).coerceIn(0f, 1f)
-}
+/** Direction changes retain the same optical envelope, without a velocity-driven second fade. */
+internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: Float): Float =
+    playerPresentationOpacity(progress)
 
 /**
  * A small landing accent driven by actual closing velocity. It is zero at
  * both ends, continuous through a reversal, and never changes the sheet anchor.
- * Mini goes DOWN by at most 1.75 dp; navigation stretches upward by at most 1.25 dp with its bottom fixed.
+ * Mini settles down by at most 0.60 dp; the navigation remains rigid.
  */
 internal fun playerDockLanding(progress: Float, velocityFraction: Float): Float {
     if (!velocityFraction.isFinite() || velocityFraction >= 0f) return 0f
@@ -185,14 +171,9 @@ internal fun playerDockLanding(progress: Float, velocityFraction: Float): Float 
 internal fun playerMiniTravelPx(progress: Float, dockTop: Float, density: Float, velocityFraction: Float): Float {
     if (!dockTop.isFinite() || !density.isFinite() || density <= 0f) return 0f
     val geometry = playerFrameGeometryProgress(progress)
-    // A small elastic lead lets Mini move as its own surface instead of being
-    // welded to the upper edge of the expanding page. Zero at the dock and
-    // after the optical handoff; the same curve reverses without a jump.
-    val t = playerPhase(progress, 0.025f, PLAYER_MINI_FADE_END)
-    val bell = 4f * t * (1f - t)
-    return -dockTop.coerceAtLeast(0f) * geometry -
-        minOf(5f * density, dockTop.coerceAtLeast(0f) * 0.025f) * bell * bell * bell +
-        1.75f * density * playerDockLanding(progress, velocityFraction)
+    // The compact material and the expanding frame now share their top edge.
+    return -dockTop.coerceAtLeast(0f) * geometry +
+        0.60f * density * playerDockLanding(progress, velocityFraction)
 }
 
 internal fun playerNavigationTravelPx(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float {
@@ -202,12 +183,8 @@ internal fun playerNavigationTravelPx(progress: Float, distance: Float, density:
     return distance.coerceAtLeast(0f) * playerNavigationTuck(progress)
 }
 
-/** The bottom edge remains fixed to the screen even during the elastic return. */
-internal fun playerNavigationStretch(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float {
-    if (!distance.isFinite() || distance <= 0f || !density.isFinite() || density <= 0f) return 1f
-    val extension = minOf(1.25f * density, distance * 0.035f)
-    return 1f + extension / distance * playerDockLanding(progress, velocityFraction)
-}
+/** The navigation is displaced by contact, not a separate elastic deformation. */
+internal fun playerNavigationStretch(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float = 1f
 
 internal fun playerArtworkBackdropAlpha(progress: Float): Float = 1f
 // One shared progress drives the spatial and optical handoff.

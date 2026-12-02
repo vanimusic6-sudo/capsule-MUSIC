@@ -100,7 +100,7 @@ object StandardChrome {
     val muted: Color @Composable get() =
         if (LocalCapsuleLightTheme.current) MaterialTheme.colorScheme.onSurfaceVariant
         else if (isDark) Color(0xFF969696) else Color(0xFF626262)
-    val favorite: Color @Composable get() = CapsuleFavoriteColors.selected(text)
+    val favorite: Color @Composable get() = CapsuleFavoriteColors.active
 }
 
 @Composable
