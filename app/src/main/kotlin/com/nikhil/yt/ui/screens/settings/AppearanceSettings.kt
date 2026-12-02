@@ -722,97 +722,103 @@ fun AppearanceSettings(
             )
         }
 
-        EnumListPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.player_background_style,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_color,
-                    ),
-                    null,
-                )
-            },
-            selectedValue =
-                playerBackground,
-            onValueSelected =
-                onPlayerBackgroundChange,
-            valueText = {
-                when (it) {
-                    PlayerBackgroundStyle.DEFAULT ->
-                        stringResource(R.string.background_theme_color)
+        CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true) {
+            EnumListPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.player_background_style,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_color,
+                        ),
+                        null,
+                    )
+                },
+                selectedValue =
+                    playerBackground,
+                onValueSelected =
+                    onPlayerBackgroundChange,
+                valueText = {
+                    when (it) {
+                        PlayerBackgroundStyle.DEFAULT ->
+                            stringResource(R.string.background_theme_color)
+    
+                        PlayerBackgroundStyle.GRADIENT ->
+                            stringResource(R.string.background_artwork_gradient)
+    
+                        PlayerBackgroundStyle.COLORING ->
+                            stringResource(R.string.background_artwork_color)
+    
+                        PlayerBackgroundStyle.GLOW ->
+                            stringResource(R.string.glow)
+    
+                        PlayerBackgroundStyle.GLOW_ANIMATED ->
+                            stringResource(R.string.background_color_animation)
+    
+                        PlayerBackgroundStyle.CAPSULE_STAR ->
+                            stringResource(R.string.background_capsule_star)
+    
+                        PlayerBackgroundStyle.NEBULA ->
+                            stringResource(R.string.background_nebula)
+    
+                        PlayerBackgroundStyle.CAPSULE_GLOW ->
+                            stringResource(R.string.background_capsule_glow)
+    
+                        PlayerBackgroundStyle.SCENE_LIGHT ->
+                            stringResource(R.string.background_scene_light)
+                    }
+                },
+            )
+        }
 
-                    PlayerBackgroundStyle.GRADIENT ->
-                        stringResource(R.string.background_artwork_gradient)
+        CapsulePreviewPreference(SettingPreviewKind.VIDEO_AMBIENT, videoAmbientEnabled.toString(), enabled = true) {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.capsule_video_ambient_title)) },
+                description = stringResource(R.string.capsule_video_ambient_description),
+                icon = { Icon(painterResource(R.drawable.capsule_setting_color), contentDescription = null) },
+                checked = videoAmbientEnabled,
+                onCheckedChange = onVideoAmbientEnabledChange,
+            )
+        }
 
-                    PlayerBackgroundStyle.COLORING ->
-                        stringResource(R.string.background_artwork_color)
-
-                    PlayerBackgroundStyle.GLOW ->
-                        stringResource(R.string.glow)
-
-                    PlayerBackgroundStyle.GLOW_ANIMATED ->
-                        stringResource(R.string.background_color_animation)
-
-                    PlayerBackgroundStyle.CAPSULE_STAR ->
-                        stringResource(R.string.background_capsule_star)
-
-                    PlayerBackgroundStyle.NEBULA ->
-                        stringResource(R.string.background_nebula)
-
-                    PlayerBackgroundStyle.CAPSULE_GLOW ->
-                        stringResource(R.string.background_capsule_glow)
-
-                    PlayerBackgroundStyle.SCENE_LIGHT ->
-                        stringResource(R.string.background_scene_light)
-                }
-            },
-        )
-
-        SwitchPreference(
-            title = { Text(stringResource(R.string.capsule_video_ambient_title)) },
-            description = stringResource(R.string.capsule_video_ambient_description),
-            icon = { Icon(painterResource(R.drawable.capsule_setting_color), contentDescription = null) },
-            checked = videoAmbientEnabled,
-            onCheckedChange = onVideoAmbientEnabledChange,
-        )
-
-        EnumListPreference(
-            title = {
-                Text(stringResource(R.string.mini_player_background_style))
-            },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.capsule_setting_color),
-                    contentDescription = null,
-                )
-            },
-            selectedValue = miniPlayerBackground,
-            onValueSelected = onMiniPlayerBackgroundChange,
-            valueText = { style ->
-                when (style) {
-                    MiniPlayerBackgroundStyle.THEME ->
-                        stringResource(R.string.background_theme_color)
-                    MiniPlayerBackgroundStyle.GRADIENT ->
-                        stringResource(R.string.background_artwork_gradient)
-                    MiniPlayerBackgroundStyle.COLOR_FLOW ->
-                        stringResource(R.string.background_color_animation)
-                    MiniPlayerBackgroundStyle.CAPSULE_STAR ->
-                        stringResource(R.string.background_capsule_star)
-                    MiniPlayerBackgroundStyle.NEBULA ->
-                        stringResource(R.string.background_nebula)
-                    MiniPlayerBackgroundStyle.GLASS ->
-                        stringResource(R.string.background_glass)
-                    MiniPlayerBackgroundStyle.CAPSULE_GLOW ->
-                        stringResource(R.string.background_capsule_glow)
-                }
-            },
-        )
+        CapsulePreviewPreference(SettingPreviewKind.MINI_BACKGROUND, miniPlayerBackground.name, enabled = true) {
+            EnumListPreference(
+                title = {
+                    Text(stringResource(R.string.mini_player_background_style))
+                },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.capsule_setting_color),
+                        contentDescription = null,
+                    )
+                },
+                selectedValue = miniPlayerBackground,
+                onValueSelected = onMiniPlayerBackgroundChange,
+                valueText = { style ->
+                    when (style) {
+                        MiniPlayerBackgroundStyle.THEME ->
+                            stringResource(R.string.background_theme_color)
+                        MiniPlayerBackgroundStyle.GRADIENT ->
+                            stringResource(R.string.background_artwork_gradient)
+                        MiniPlayerBackgroundStyle.COLOR_FLOW ->
+                            stringResource(R.string.background_color_animation)
+                        MiniPlayerBackgroundStyle.CAPSULE_STAR ->
+                            stringResource(R.string.background_capsule_star)
+                        MiniPlayerBackgroundStyle.NEBULA ->
+                            stringResource(R.string.background_nebula)
+                        MiniPlayerBackgroundStyle.GLASS ->
+                            stringResource(R.string.background_glass)
+                        MiniPlayerBackgroundStyle.CAPSULE_GLOW ->
+                            stringResource(R.string.background_capsule_glow)
+                    }
+                },
+            )
+        }
 
         if (advancedSettings) {
         SwitchPreference(
@@ -843,31 +849,33 @@ fun AppearanceSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
+        CapsulePreviewPreference(SettingPreviewKind.CROP, cropThumbnailToSquare.toString(), enabled = true) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.crop_thumbnail_to_square,
+                        ),
+                    )
+                },
+                description =
                     stringResource(
-                        R.string.crop_thumbnail_to_square,
+                        R.string.crop_thumbnail_to_square_desc,
                     ),
-                )
-            },
-            description =
-                stringResource(
-                    R.string.crop_thumbnail_to_square_desc,
-                ),
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_crop,
-                    ),
-                    null,
-                )
-            },
-            checked =
-                cropThumbnailToSquare,
-            onCheckedChange =
-                onCropThumbnailToSquareChange,
-        )
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_crop,
+                        ),
+                        null,
+                    )
+                },
+                checked =
+                    cropThumbnailToSquare,
+                onCheckedChange =
+                    onCropThumbnailToSquareChange,
+            )
+        }
         }
 
         if (advancedSettings) {
@@ -1065,45 +1073,47 @@ fun AppearanceSettings(
                 ),
         )
 
-        EnumListPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.lyrics_text_position,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_text,
-                    ),
-                    null,
-                )
-            },
-            selectedValue =
-                lyricsPosition,
-            onValueSelected =
-                onLyricsPositionChange,
-            valueText = {
-                when (it) {
-                    LyricsPosition.LEFT ->
+        CapsulePreviewPreference(SettingPreviewKind.LYRIC_ALIGNMENT, lyricsPosition.name, enabled = true) {
+            EnumListPreference(
+                title = {
+                    Text(
                         stringResource(
-                            R.string.left,
-                        ).replaceFirstChar { it.lowercase() }
-
-                    LyricsPosition.CENTER ->
-                        stringResource(
-                            R.string.center,
-                        ).replaceFirstChar { it.lowercase() }
-
-                    LyricsPosition.RIGHT ->
-                        stringResource(
-                            R.string.right,
-                        ).replaceFirstChar { it.lowercase() }
-                }
-            },
-        )
+                            R.string.lyrics_text_position,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_align,
+                        ),
+                        null,
+                    )
+                },
+                selectedValue =
+                    lyricsPosition,
+                onValueSelected =
+                    onLyricsPositionChange,
+                valueText = {
+                    when (it) {
+                        LyricsPosition.LEFT ->
+                            stringResource(
+                                R.string.left,
+                            ).replaceFirstChar { it.lowercase() }
+    
+                        LyricsPosition.CENTER ->
+                            stringResource(
+                                R.string.center,
+                            ).replaceFirstChar { it.lowercase() }
+    
+                        LyricsPosition.RIGHT ->
+                            stringResource(
+                                R.string.right,
+                            ).replaceFirstChar { it.lowercase() }
+                    }
+                },
+            )
+        }
 
         SwitchPreference(
             title = {
@@ -1183,49 +1193,53 @@ fun AppearanceSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.lyrics_click_change,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_lyrics,
-                    ),
-                    null,
-                )
-            },
-            checked = lyricsClick,
-            onCheckedChange =
-                onLyricsClickChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.LYRIC_SEEK, lyricsClick.toString(), enabled = true) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.lyrics_click_change,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_lyrics,
+                        ),
+                        null,
+                    )
+                },
+                checked = lyricsClick,
+                onCheckedChange =
+                    onLyricsClickChange,
+            )
+        }
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.lyrics_auto_scroll,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_lyrics,
-                    ),
-                    null,
-                )
-            },
-            checked = lyricsScroll,
-            onCheckedChange =
-                onLyricsScrollChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.LYRIC_SCROLL, lyricsScroll.toString(), enabled = true) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.lyrics_auto_scroll,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_lyrics,
+                        ),
+                        null,
+                    )
+                },
+                checked = lyricsScroll,
+                onCheckedChange =
+                    onLyricsScrollChange,
+            )
+        }
         }
 
         var showLyricsTextSizeDialog by
@@ -1696,26 +1710,28 @@ fun AppearanceSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.slim_navbar,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_navigation,
-                    ),
-                    null,
-                )
-            },
-            checked = slimNav,
-            onCheckedChange =
-                onSlimNavChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.NAVIGATION, slimNav.toString(), enabled = true) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.slim_navbar,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_navigation,
+                        ),
+                        null,
+                    )
+                },
+                checked = slimNav,
+                onCheckedChange =
+                    onSlimNavChange,
+            )
+        }
         }
 
         if (advancedSettings) {

@@ -516,36 +516,40 @@ fun PlayerSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(stringResource(R.string.skip_silence))
-            },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.capsule_setting_wave),
-                    null,
-                )
-            },
-            checked = skipSilence,
-            onCheckedChange = onSkipSilenceChange,
-            isEnabled = !audioOffload,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.SILENCE, skipSilence.toString(), enabled = !audioOffload) {
+            SwitchPreference(
+                title = {
+                    Text(stringResource(R.string.skip_silence))
+                },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.capsule_setting_wave),
+                        null,
+                    )
+                },
+                checked = skipSilence,
+                onCheckedChange = onSkipSilenceChange,
+                isEnabled = !audioOffload,
+            )
+        }
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(stringResource(R.string.audio_normalization))
-            },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.capsule_setting_wave),
-                    null,
-                )
-            },
-            checked = audioNormalization,
-            onCheckedChange = onAudioNormalizationChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.NORMALIZATION, audioNormalization.toString(), enabled = true) {
+            SwitchPreference(
+                title = {
+                    Text(stringResource(R.string.audio_normalization))
+                },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.capsule_setting_wave),
+                        null,
+                    )
+                },
+                checked = audioNormalization,
+                onCheckedChange = onAudioNormalizationChange,
+            )
+        }
         }
 
         if (advancedSettings) {

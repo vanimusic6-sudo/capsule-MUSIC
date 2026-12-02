@@ -1103,4 +1103,9 @@ Capsule will only extract your token, and everything else is stored locally.</st
     <string name="eq_dj_brake">Brake</string>
     <string name="eq_dj_release">Release</string>
     <string name="eq_dj_rewind">Back 5 s</string>
+    <string name="capsule_preview_swipe">Swipe the cover to change the sample track</string>
+    <string name="capsule_preview_tap">Tap a line to jump to it</string>
+    <string name="capsule_preview_next">Next</string>
+    <string name="capsule_preview_previous">Previous</string>
+    <string name="capsule_preview_replay">Tap the preview to replay</string>
 </resources>

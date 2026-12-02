@@ -1023,4 +1023,9 @@
     <string name="eq_dj_brake">Тормоз</string>
     <string name="eq_dj_release">Отпустить</string>
     <string name="eq_dj_rewind">Назад 5 с</string>
+    <string name="capsule_preview_swipe">Листайте обложки, чтобы сменить трек</string>
+    <string name="capsule_preview_tap">Нажмите на строку, чтобы перейти к ней</string>
+    <string name="capsule_preview_next">Следующий</string>
+    <string name="capsule_preview_previous">Предыдущий</string>
+    <string name="capsule_preview_replay">Нажмите на превью для повтора</string>
 </resources>
