@@ -20,6 +20,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nikhil.yt.ui.component.LocalSettingsCards
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -293,71 +295,115 @@ fun NavGraphBuilder.navigationBuilder(
         YouTubeBrowseScreen(navController)
     }
     routeComposable("settings") {
-        VeluneSettingsScreen(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            VeluneSettingsScreen(navController)
+        }
     }
     routeComposable("settings/account") {
-        VeluneAccountSettingsScreen(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            VeluneAccountSettingsScreen(navController)
+        }
     }
     routeComposable("settings/appearance") {
-        AppearanceSettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            AppearanceSettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/capsule_customize") {
-        CapsuleCustomizeSettings(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            CapsuleCustomizeSettings(navController)
+        }
     }
     routeComposable("settings/appearance/palette_picker") {
-        PalettePickerScreen(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            PalettePickerScreen(navController)
+        }
     }
     routeComposable("settings/appearance/theme_creator") {
-        ThemeCreatorScreen(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            ThemeCreatorScreen(navController)
+        }
     }
     routeComposable("settings/content") {
-        ContentSettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            ContentSettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/player") {
-        PlayerSettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            PlayerSettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/video_playback") {
-        VideoPlaybackSettings(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            VideoPlaybackSettings(navController)
+        }
     }
     routeComposable("settings/storage") {
-        StorageSettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            StorageSettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/privacy") {
-        PrivacySettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            PrivacySettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/backup_restore") {
-        BackupAndRestore(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            BackupAndRestore(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/discord") {
-        DiscordSettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            DiscordSettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/integration") {
-        IntegrationScreen(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            IntegrationScreen(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/music_together") {
-        MusicTogetherScreen(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            MusicTogetherScreen(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/lastfm") {
-        LastFMSettings(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            LastFMSettings(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/discord/experimental") {
-        com.nikhil.yt.ui.screens.settings.DiscordExperimental(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            com.nikhil.yt.ui.screens.settings.DiscordExperimental(navController)
+        }
     }
     routeComposable("settings/misc") {
-        DebugSettings(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            DebugSettings(navController)
+        }
     }
 
     routeComposable("settings/changelog") {
-        ChangelogScreen(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            ChangelogScreen(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/discord/login") {
-        DiscordLoginScreen(navController)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            DiscordLoginScreen(navController)
+        }
     }
     routeComposable("settings/about") {
-        AboutScreen(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            AboutScreen(navController, scrollBehavior)
+        }
     }
     routeComposable("settings/po_token") {
-        PoTokenScreen(navController, scrollBehavior)
+        CompositionLocalProvider(LocalSettingsCards provides true) {
+            PoTokenScreen(navController, scrollBehavior)
+        }
     }
     routeComposable("login") {
         LoginScreen(navController)

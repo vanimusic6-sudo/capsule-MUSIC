@@ -7,6 +7,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -51,7 +57,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val previewPalette = listOf(Color(0xFF5D637F), Color(0xFFAD777E), Color(0xFFDAAD83))
+private val previewPalette = listOf(Color(0xFF626979), Color(0xFF81818A), Color(0xFF9C9188))
 private val previewInk = Color(0xFFF8F4F2)
 private val demoTitles = listOf("Afterglow", "Blue hour", "Daybreak")
 private val demoArtists = listOf("Capsule sessions", "North coast", "Quiet skies")
@@ -90,19 +96,19 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     }
     val sharedClock = remember(time) { derivedStateOf { STATIC_BACKGROUND_TIME_MS + (time.value * 2400f).toLong() } }
     val height = when(kind) {
-        SettingPreviewKind.PLAYER -> 224.dp
-        SettingPreviewKind.BACKGROUND -> 178.dp
-        SettingPreviewKind.SWIPE -> 158.dp
-        SettingPreviewKind.MINI_BACKGROUND -> 112.dp
-        SettingPreviewKind.VIDEO_AMBIENT -> 154.dp
-        SettingPreviewKind.CROP -> 136.dp
-        SettingPreviewKind.NAVIGATION -> 142.dp
-        else -> 138.dp
+        SettingPreviewKind.PLAYER -> 100.dp
+        SettingPreviewKind.BACKGROUND, SettingPreviewKind.MINI_BACKGROUND -> 66.dp
+        SettingPreviewKind.SWIPE -> 104.dp
+        SettingPreviewKind.VIDEO_AMBIENT -> 92.dp
+        SettingPreviewKind.CROP -> 88.dp
+        SettingPreviewKind.NAVIGATION -> 82.dp
+        SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
+        SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 58.dp
+        else -> 112.dp
     }
     Box(
         Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=12.dp)
-            .height(height).clip(RoundedCornerShape(17.dp))
-            .background(scheme.surfaceContainer)
+            .height(height).clip(RoundedCornerShape(12.dp))
             .onGloballyPositioned {
                 val b=it.boundsInWindow()
                 visible=b.width>0f && b.height >= it.size.height*.5f
@@ -110,31 +116,23 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
         contentAlignment = Alignment.Center,
     ) {
         when(kind) {
-            SettingPreviewKind.PLAYER, SettingPreviewKind.BACKGROUND -> {
-                Crossfade(targetState=value, animationSpec=tween(if(motionEnabled) 280 else 0), label="preview-player") { selected ->
-                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                        DemoPlayer(
-                            immersive=kind==SettingPreviewKind.PLAYER && selected=="IMMERSIVE",
-                            background=if(kind==SettingPreviewKind.BACKGROUND)
-                                PlayerBackgroundStyle.entries.firstOrNull { it.name==selected } ?: PlayerBackgroundStyle.DEFAULT
-                            else PlayerBackgroundStyle.DEFAULT,
-                            compact=kind==SettingPreviewKind.BACKGROUND,
-                            clock=sharedClock,
-                        )
-                    }
-                }
+            SettingPreviewKind.PLAYER -> {
+                val immersive by animateFloatAsState(if(value=="IMMERSIVE") 1f else 0f,tween(if(motionEnabled) 320 else 0),label="layout-marker")
+                LayoutMarker(immersive)
             }
-            SettingPreviewKind.MINI_BACKGROUND -> Crossfade(targetState=value, animationSpec=tween(if(motionEnabled) 280 else 0),label="preview-mini") { selected ->
-                Box(Modifier.fillMaxSize().padding(12.dp),contentAlignment=Alignment.Center) {
-                    DemoMiniPlayer(MiniPlayerBackgroundStyle.entries.firstOrNull { it.name==selected } ?: MiniPlayerBackgroundStyle.THEME, sharedClock)
+            SettingPreviewKind.BACKGROUND, SettingPreviewKind.MINI_BACKGROUND ->
+                Crossfade(targetState=value, animationSpec=tween(if(motionEnabled) 240 else 0), label="material-marker") { selected ->
+                    MaterialMarker(kind, selected, sharedClock)
                 }
-            }
             SettingPreviewKind.SWIPE -> DemoSwipe(enabled=target>0f,motionEnabled=motionEnabled,progress=state.value)
             SettingPreviewKind.CROP -> DemoCrop(state.value)
             SettingPreviewKind.VIDEO_AMBIENT -> DemoVideo(state.value,time.value)
             SettingPreviewKind.NAVIGATION -> DemoNavigation(state.value)
             SettingPreviewKind.LYRICS, SettingPreviewKind.LYRIC_ALIGNMENT, SettingPreviewKind.LYRIC_SEEK, SettingPreviewKind.LYRIC_SCROLL ->
                 DemoLyrics(kind,value,target>0f,state.value,time.value,motionEnabled)
+            SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
+            SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE ->
+                CompactBehaviorMarker(kind, state.value)
             else -> Unit
         }
     }
@@ -145,7 +143,8 @@ private fun DemoCover(index: Int, modifier: Modifier, radius: Dp = 9.dp) {
     Image(
         painterResource(demoCovers[Math.floorMod(index,demoCovers.size)]),
         contentDescription=null, contentScale=ContentScale.Crop,
-        modifier=modifier.clip(RoundedCornerShape(radius)),
+        modifier=modifier.clip(RoundedCornerShape(radius)).graphicsLayer { alpha=.78f },
+        colorFilter=androidx.compose.ui.graphics.ColorFilter.colorMatrix(remember { androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(.12f) } }),
     )
 }
 
@@ -172,83 +171,75 @@ private fun DemoTransport(ink:Color, surface:Color, compact:Boolean) {
     }
 }
 
-/** A cropped, readable now-playing scene with the real background renderer. */
+/** A focused diagram of cover geometry, not a fake playback screen. */
 @Composable
-private fun DemoPlayer(immersive:Boolean,background:PlayerBackgroundStyle,compact:Boolean,clock:State<Long>) {
+private fun LayoutMarker(immersive: Float) {
+    val scheme = MaterialTheme.colorScheme
+    val line = scheme.onSurfaceVariant
+    val tint = scheme.primary
+    Canvas(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=5.dp)) {
+        val h=size.height
+        val w=minOf(h*.72f,size.width*.6f)
+        if(w<=0f || h<=0f) return@Canvas
+        val x=(size.width-w)/2f
+        val r=9.dp.toPx()
+        val stroke=1.dp.toPx()
+        drawRoundRect(line.copy(alpha=.48f),Offset(x,0f),Size(w,h),CornerRadius(r),style=Stroke(stroke))
+        val inset=w*(.16f*(1f-immersive)+.04f)
+        val top=h*(.12f*(1f-immersive)+.025f)
+        val coverW=w-2*inset
+        val coverH=coverW.coerceAtMost(h*.52f)*(1f-immersive)+h*.56f*immersive
+        drawRoundRect(tint.copy(alpha=.12f),Offset(x+inset,top),Size(coverW,coverH),CornerRadius(5.dp.toPx()))
+        drawRoundRect(tint.copy(alpha=.56f),Offset(x+inset,top),Size(coverW,coverH),CornerRadius(5.dp.toPx()),style=Stroke(stroke))
+        val textY=h*.68f
+        drawLine(line.copy(alpha=.65f),Offset(x+w*.17f,textY),Offset(x+w*.66f,textY),stroke,StrokeCap.Round)
+        drawLine(line.copy(alpha=.35f),Offset(x+w*.17f,textY+h*.08f),Offset(x+w*.49f,textY+h*.08f),stroke,StrokeCap.Round)
+        drawLine(line.copy(alpha=.48f),Offset(x+w*.17f,h*.84f),Offset(x+w*.83f,h*.84f),stroke,StrokeCap.Round)
+        drawCircle(tint.copy(alpha=.65f),h*.045f,Offset(x+w*.5f,h*.93f),style=Stroke(stroke))
+        val guideY=top+coverH*.5f
+        drawLine(line.copy(alpha=.32f),Offset(x-18.dp.toPx(),guideY),Offset(x-5.dp.toPx(),guideY),stroke,StrokeCap.Round)
+        drawLine(line.copy(alpha=.32f),Offset(x+w+5.dp.toPx(),guideY),Offset(x+w+18.dp.toPx(),guideY),stroke,StrokeCap.Round)
+    }
+}
+
+/** Sample the real material without invented metadata or tiny controls. */
+@Composable
+private fun MaterialMarker(kind:SettingPreviewKind,value:String,clock:State<Long>) {
     val scheme=MaterialTheme.colorScheme
-    val colored=immersive || background!=PlayerBackgroundStyle.DEFAULT
-    val ink=if(colored) previewInk else scheme.onSurface
-    val base=if(colored) Color(0xFF24263A) else scheme.surface
-    val shape=RoundedCornerShape(17.dp)
-    BoxWithConstraints(
-        Modifier.widthIn(max=if(compact) 200.dp else 192.dp).fillMaxWidth(.66f)
-            .fillMaxHeight(.93f).clip(shape).background(base).border(1.dp,ink.copy(alpha=.10f),shape)
-    ) {
-        val cover=if(compact) 65.dp else 91.dp
-        if(!immersive) PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
-        Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally) {
-            if(immersive) {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    DemoCover(0,Modifier.fillMaxSize(),0.dp)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.55f to Color.Transparent,1f to base)))
-                    DemoGlyph(R.drawable.expand_more,previewInk,16.dp,Modifier.align(Alignment.TopStart).padding(8.dp))
-                }
-            } else {
-                Row(Modifier.fillMaxWidth().padding(horizontal=9.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    DemoGlyph(R.drawable.expand_more,ink,14.dp)
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.width(28.dp).height(3.dp).background(ink.copy(alpha=.20f),CircleShape))
-                    Spacer(Modifier.weight(1f))
-                    DemoGlyph(R.drawable.capsule_setting_lyrics,ink,12.dp)
-                }
-                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    DemoCover(0,Modifier.size(cover),10.dp)
-                }
-            }
-            Column(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=7.dp),verticalArrangement=Arrangement.spacedBy(if(compact) 4.dp else 6.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(demoTitles[0],fontSize=if(compact) 12.sp else 14.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(demoArtists[0],fontSize=9.sp,lineHeight=11.sp,color=ink.copy(alpha=.65f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
-                    DemoGlyph(R.drawable.favorite_border,ink,15.dp)
-                }
-                DemoProgress(.42f,ink)
-                DemoTransport(ink,base,compact)
-            }
+    val shape=RoundedCornerShape(12.dp)
+    val mini=kind==SettingPreviewKind.MINI_BACKGROUND
+    val modifier=Modifier.fillMaxWidth(.82f).height(if(mini) 42.dp else 52.dp).clip(shape)
+        .background(scheme.surfaceContainer).border(1.dp,scheme.onSurfaceVariant.copy(alpha=.18f),shape)
+    if(mini) {
+        val style=MiniPlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: MiniPlayerBackgroundStyle.THEME
+        MiniPlayerSurface(style=style,pureBlack=false,colors=previewPalette,animated=false,sharedAnimationTime=clock,glassShape=shape,modifier=modifier) {
+            MaterialGuide(if(style==MiniPlayerBackgroundStyle.THEME) scheme.onSurfaceVariant else Color.White)
+        }
+    } else {
+        val background=PlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: PlayerBackgroundStyle.DEFAULT
+        Box(modifier) {
+            PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
+            MaterialGuide(if(background==PlayerBackgroundStyle.DEFAULT) scheme.onSurfaceVariant else Color.White)
         }
     }
 }
 
 @Composable
-private fun DemoMiniPlayer(style:MiniPlayerBackgroundStyle,clock:State<Long>) {
-    val ink=if(style==MiniPlayerBackgroundStyle.THEME) MaterialTheme.colorScheme.onSurface else previewInk
-    val shape=RoundedCornerShape(23.dp)
-    MiniPlayerSurface(
-        style=style,pureBlack=false,colors=previewPalette,animated=false,
-        sharedAnimationTime=clock,glassShape=shape,
-        modifier=Modifier.fillMaxWidth().height(70.dp).clip(shape).border(1.dp,ink.copy(alpha=.13f),shape),
-    ) {
-        Row(Modifier.fillMaxSize().padding(9.dp),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(50.dp).border(1.5.dp,ink.copy(alpha=.65f),RoundedCornerShape(13.dp)).padding(3.dp)) {
-                DemoCover(0,Modifier.fillMaxSize(),10.dp)
-            }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(demoTitles[0],fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(demoArtists[0],fontSize=11.sp,lineHeight=14.sp,color=ink.copy(alpha=.65f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-            DemoGlyph(R.drawable.favorite_border,ink,19.dp)
-            Spacer(Modifier.width(9.dp))
-            DemoGlyph(R.drawable.pause,ink,24.dp)
-        }
+private fun MaterialGuide(ink: Color) {
+    Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+        val stroke=1.dp.toPx()
+        val h=size.height
+        if (h<=0f || size.width<h*3f) return@Canvas
+        drawRoundRect(ink.copy(alpha=.45f),Offset.Zero,Size(h,h),CornerRadius(5.dp.toPx()),style=Stroke(stroke))
+        drawLine(ink.copy(alpha=.40f),Offset(h+9.dp.toPx(),h*.36f),Offset(size.width*.64f,h*.36f),stroke,StrokeCap.Round)
+        drawLine(ink.copy(alpha=.24f),Offset(h+9.dp.toPx(),h*.68f),Offset(size.width*.48f,h*.68f),stroke,StrokeCap.Round)
     }
 }
 
 @Composable
 private fun DemoCrop(progress:Float) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp),contentAlignment=Alignment.Center) {
-        val h=minOf(maxHeight,100.dp,maxWidth)
+        val h=minOf(maxHeight,66.dp,maxWidth)
         val wide=minOf(maxWidth,h*1.78f)
         val width=wide+(h-wide)*progress
         // Crop the identical source with fixed height, rather than stretching a picture.
@@ -309,8 +300,8 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
     val selected=index.roundToInt()
     val ink=MaterialTheme.colorScheme.onSurface
     Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(105.dp).clip(RoundedCornerShape(12.dp)).then(gesture),contentAlignment=Alignment.Center) {
-            val cover=minOf(94.dp,maxWidth*.40f)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).then(gesture),contentAlignment=Alignment.Center) {
+            val cover=minOf(62.dp,maxWidth*.32f)
             val step=cover+12.dp
             val base=floor(index).toInt()
             for(i in base-2..base+2) {
@@ -324,8 +315,8 @@ private fun DemoSwipe(enabled:Boolean,motionEnabled:Boolean,progress:Float) {
                 },12.dp)
             }
         }
-        Text(demoTitles[Math.floorMod(selected,3)],fontWeight=FontWeight.SemiBold,fontSize=14.sp,lineHeight=17.sp,color=ink)
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.padding(top=6.dp)) {
+        Text(demoTitles[Math.floorMod(selected,3)],fontWeight=FontWeight.Medium,fontSize=11.sp,lineHeight=13.sp,color=ink.copy(alpha=.72f))
+        Row(horizontalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.padding(top=3.dp)) {
             repeat(3){ i -> Box(Modifier.width(if(i==Math.floorMod(selected,3)) 14.dp else 4.dp).height(4.dp).background(ink.copy(alpha=if(i==Math.floorMod(selected,3)) .8f else .22f*progress),CircleShape)) }
         }
     }
@@ -337,8 +328,8 @@ private fun DemoVideo(progress:Float,time:Float) {
         Box(Modifier.matchParentSize().graphicsLayer { alpha=progress }) {
             PlayerBackground(PlayerBackgroundStyle.SCENE_LIGHT,previewPalette,animated=false)
         }
-        Box(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=13.dp),contentAlignment=Alignment.Center) {
-            Box(Modifier.widthIn(max=210.dp).fillMaxWidth().aspectRatio(16f/9f).clip(RoundedCornerShape(11.dp)).background(Color.Black)) {
+        Box(Modifier.fillMaxSize().padding(horizontal=22.dp,vertical=5.dp),contentAlignment=Alignment.Center) {
+            Box(Modifier.heightIn(max=66.dp).aspectRatio(16f/9f).clip(RoundedCornerShape(11.dp)).background(Color.Black)) {
                 DemoCover(2,Modifier.fillMaxSize(),0.dp)
                 Box(Modifier.align(Alignment.Center).size(30.dp).background(Color.Black.copy(alpha=.40f),CircleShape),contentAlignment=Alignment.Center) {
                     DemoGlyph(R.drawable.ic_play_white,Color.White,15.dp)
@@ -352,23 +343,20 @@ private fun DemoVideo(progress:Float,time:Float) {
 @Composable
 private fun DemoNavigation(progress:Float) {
     val scheme=MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth(.91f).fillMaxHeight(.88f).clip(RoundedCornerShape(16.dp)).background(scheme.surface).border(1.dp,scheme.outlineVariant.copy(alpha=.5f),RoundedCornerShape(16.dp))) {
-        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=9.dp)) {
+    Box(Modifier.fillMaxWidth(.88f).fillMaxHeight(.95f).clip(RoundedCornerShape(16.dp)).background(scheme.surface).border(1.dp,scheme.outlineVariant.copy(alpha=.5f),RoundedCornerShape(16.dp))) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=5.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("Capsule",fontSize=15.sp,lineHeight=18.sp,fontWeight=FontWeight.Bold,color=scheme.onSurface,modifier=Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { Box(Modifier.width(44.dp).height(3.dp).background(scheme.onSurfaceVariant.copy(alpha=.5f),CircleShape)) }
                 DemoGlyph(R.drawable.search,scheme.onSurface,15.dp)
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                repeat(3) { i -> DemoCover(i,Modifier.weight(1f).height(34.dp),7.dp) }
-            }
+            Spacer(Modifier.height(3.dp))
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(5.dp).fillMaxWidth().height(45.dp-13.dp*progress).clip(RoundedCornerShape(12.dp)).background(scheme.surfaceContainerHigh),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomCenter).padding(5.dp).fillMaxWidth().height(36.dp-10.dp*progress).clip(RoundedCornerShape(12.dp)).background(scheme.surfaceContainerHigh),verticalAlignment=Alignment.CenterVertically) {
             val icons=listOf(R.drawable.home_filled,R.drawable.search,R.drawable.library_outlined)
             for(i in 0..2) {
                 val ink=if(i==0)scheme.primary else scheme.onSurfaceVariant
                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                    Box(Modifier.width(38.dp).height(20.dp).background(if(i==0)scheme.primary.copy(alpha=.13f) else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
+                    Box(Modifier.width(38.dp).height(16.dp).background(if(i==0)scheme.primary.copy(alpha=.13f) else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
                         DemoGlyph(icons[i],ink,16.dp)
                     }
                     if(progress<.995f) Box(Modifier.height(11.dp*(1f-progress)),contentAlignment=Alignment.Center) {
@@ -398,7 +386,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
         "RIGHT"->TextAlign.End
         else->TextAlign.Start
     } else TextAlign.Start
-    Column(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=6.dp),verticalArrangement=Arrangement.Center) {
         for(i in demoLyrics.indices) {
             val focus=(1f-kotlin.math.abs(i-position)).coerceIn(0f,1f)
             val karaoke=kind==SettingPreviewKind.LYRICS && value in listOf("KARAOKE","APPLE","ARCHIVE_TUNE")
@@ -409,10 +397,10 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                 contentDescription=hint
                 customActions=listOf(CustomAccessibilityAction(next){selected=i;true})
             } else Modifier
-            Box(Modifier.fillMaxWidth().height(26.dp).then(lineGesture).graphicsLayer {
+            Box(Modifier.fillMaxWidth().height(21.dp).then(lineGesture).graphicsLayer {
                 translationY=if(kind==SettingPreviewKind.LYRIC_SCROLL) -7.dp.toPx()*progress*phase else if(slide) -4.dp.toPx()*phase else 0f
             }.background(if(glow) scheme.primary.copy(alpha=.12f*focus) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart) {
-                Text(demoLyrics[i],fontSize=14.sp,lineHeight=19.sp,fontWeight=if(focus>.5f) FontWeight.Bold else FontWeight.Medium,
+                Text(demoLyrics[i],fontSize=12.sp,lineHeight=16.sp,fontWeight=if(focus>.5f) FontWeight.Bold else FontWeight.Medium,
                     textAlign=alignment,color=if(karaoke && focus>.5f) scheme.primary else fg,maxLines=1,overflow=TextOverflow.Ellipsis,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp).graphicsLayer {
                         alpha=if(kind==SettingPreviewKind.LYRICS && value=="FADE" && focus>.5f) .45f+.55f*phase else 1f
@@ -420,5 +408,72 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
             }
         }
         if(kind==SettingPreviewKind.LYRIC_SEEK) DemoProgress((position+1f)/demoLyrics.size,scheme.primary,Modifier.padding(top=5.dp))
+    }
+}
+
+/** Small, single-purpose diagrams; all positions use normalized coordinates. */
+@Composable
+private fun CompactBehaviorMarker(kind: SettingPreviewKind, state: Float) {
+    val scheme=MaterialTheme.colorScheme
+    Canvas(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=5.dp)) {
+        val w=size.width
+        val h=size.height
+        if(w<=0f || h<=0f) return@Canvas
+        val u=minOf(w/220f,h/44f)
+        val x=(w-220f*u)/2f
+        val y=(h-44f*u)/2f
+        val ink=scheme.onSurfaceVariant
+        val accent=scheme.primary
+        fun pt(a:Float,b:Float)=Offset(x+a*u,y+b*u)
+        fun line(a:Float,b:Float,c:Float,d:Float,color:Color=ink.copy(alpha=.58f)) =
+            drawLine(color,pt(a,b),pt(c,d),1.5f*u,StrokeCap.Round)
+        fun frame(a:Float,b:Float,width:Float,height:Float,color:Color=ink.copy(alpha=.33f)) =
+            drawRoundRect(color,pt(a,b),Size(width*u,height*u),CornerRadius(5f*u),style=Stroke(u))
+        fun arrow(a:Float,b:Float,c:Float,d:Float) {
+            line(a,b,c,d,accent.copy(alpha=.75f*state))
+            if(c>a){line(c-5f,d-4f,c,d,accent.copy(alpha=.75f*state));line(c-5f,d+4f,c,d,accent.copy(alpha=.75f*state))}
+            else if(d<b){line(c-4f,d+5f,c,d,accent.copy(alpha=.75f*state));line(c+4f,d+5f,c,d,accent.copy(alpha=.75f*state))}
+        }
+        when(kind) {
+            SettingPreviewKind.BLUR -> {
+                for(i in 0..5) {
+                    val alpha=.12f+(state*.42f)
+                    drawCircle(ink.copy(alpha=alpha), (8f-3f*state)*u,pt(65f+i*18f,22f),style=Stroke((5f-4f*state)*u))
+                }
+                frame(42f,5f,136f,34f)
+            }
+            SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE -> {
+                frame(73f,3f,74f,38f)
+                val shift=if(kind==SettingPreviewKind.LYRIC_EXPAND) 12f*state else 0f
+                frame(81f,8f-shift*.35f,20f,18f)
+                line(107f,12f-shift*.2f,137f,12f-shift*.2f)
+                line(107f,18f-shift*.2f,128f,18f-shift*.2f)
+                line(81f,31f-shift,137f,31f-shift,accent.copy(alpha=.78f*state))
+                if(kind==SettingPreviewKind.LYRIC_EXPAND)arrow(160f,33f,160f,11f)
+            }
+            SettingPreviewKind.QUEUE_SWIPE -> {
+                frame(42f+30f*state,6f,136f-30f*state,32f)
+                frame(50f+30f*state,12f,20f,20f)
+                line(78f+30f*state,17f,151f,17f)
+                line(78f+30f*state,25f,132f,25f)
+                arrow(15f,22f,37f+30f*state,22f)
+            }
+            SettingPreviewKind.MUTE_PAUSE -> {
+                frame(46f,8f,36f,28f)
+                line(53f,19f,60f,19f);line(60f,19f,68f,13f);line(68f,13f,68f,29f);line(68f,29f,60f,23f);line(60f,23f,53f,23f);line(53f,23f,53f,19f)
+                line(71f,14f,77f,29f,accent.copy(alpha=.8f))
+                arrow(91f,22f,127f,22f)
+                drawCircle(ink.copy(alpha=.38f),15f*u,pt(151f,22f),style=Stroke(u))
+                line(147f,15f,147f,29f,accent.copy(alpha=.75f*state));line(155f,15f,155f,29f,accent.copy(alpha=.75f*state))
+            }
+            SettingPreviewKind.QUEUE_SAVE -> {
+                frame(48f,4f,78f,36f)
+                for(i in 0..2){frame(54f,8f+i*10f,7f,7f);line(67f,11f+i*10f,116f,11f+i*10f)}
+                arrow(134f,22f,153f,22f)
+                frame(163f,10f,25f,25f)
+                line(168f,22f,174f,28f,accent.copy(alpha=.8f*state));line(174f,28f,183f,16f,accent.copy(alpha=.8f*state))
+            }
+            else -> Unit
+        }
     }
 }

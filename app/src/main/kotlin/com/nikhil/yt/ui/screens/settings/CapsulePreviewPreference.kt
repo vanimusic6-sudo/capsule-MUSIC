@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nikhil.yt.ui.component.LocalSettingsMarker
+import com.nikhil.yt.ui.component.LocalSettingsCards
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sin
 
-internal enum class SettingPreviewKind { PLAYER, SWIPE, LYRICS, CROSSFADE, BACKGROUND, MINI_BACKGROUND, CROP, LYRIC_ALIGNMENT, LYRIC_SEEK, LYRIC_SCROLL, VIDEO_AMBIENT, NAVIGATION, SILENCE, NORMALIZATION }
+internal enum class SettingPreviewKind { PLAYER, SWIPE, LYRICS, CROSSFADE, BACKGROUND, MINI_BACKGROUND, CROP, LYRIC_ALIGNMENT, LYRIC_SEEK, LYRIC_SCROLL, VIDEO_AMBIENT, NAVIGATION, SILENCE, NORMALIZATION, BLUR, LYRIC_EXPAND, LYRIC_LINE, QUEUE_SWIPE, MUTE_PAUSE, QUEUE_SAVE }
 
 @Composable
 internal fun CapsulePreviewPreference(
@@ -43,20 +46,19 @@ internal fun CapsulePreviewPreference(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(scheme.surfaceContainerLow)
-            .testTag("capsule:setting-preview:${kind.name}"),
-    ) {
-        content()
+    // The marker belongs to the same PreferenceEntry surface.
+    val marker: @Composable () -> Unit = {
         when (kind) {
             SettingPreviewKind.CROSSFADE, SettingPreviewKind.SILENCE, SettingPreviewKind.NORMALIZATION ->
                 AudioSettingDemonstration(kind, value, enabled)
             else -> CapsuleVisualSettingPreview(kind, value, enabled)
         }
     }
+    CompositionLocalProvider(
+        LocalSettingsCards provides true,
+        LocalSettingsMarker provides marker,
+        content = content,
+    )
 }
 
 /** The audio illustrations deliberately retain the approved waveforms and reversible geometry.
@@ -89,7 +91,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
     }
     Canvas(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-            .height(112.dp).clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainer)
+            .height(82.dp).clip(RoundedCornerShape(12.dp))
             .onGloballyPositioned {
                 val b = it.boundsInWindow()
                 visible = b.width > 0f && b.height >= it.size.height * .5f
@@ -110,8 +112,9 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                     for (i in 0..35) {
                         val quiet=i in 12..19
                         val x=left+i*step-(if(i>=20)removed else if(quiet)(i-12)*step*state else 0f)
+                        if(quiet && state >= .96f) continue
                         val h=if(quiet) 2f else 6f+17f*abs(sin(i*1.73f))
-                        bar(if(quiet) muted.copy(alpha=.65f*(1f-state)) else ink.copy(alpha=.8f),x,45f-h,x,45f+h,2.5f)
+                        bar(if(quiet) muted.copy(alpha=.65f*(1f-state)) else ink.copy(alpha=.60f),x,45f-h,x,45f+h,if(quiet) 1.5f*(1f-state) else 1.8f)
                     }
                     bar(muted.copy(alpha=.28f),left,78f,left+35f*step,78f,2f)
                     bar(accent,left,78f,left+35f*step-removed,78f,2f)
@@ -124,11 +127,11 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                         val x=24f+i*122f
                         val raw=if(i==0).96f else .30f
                         val level=raw+(targetLevel-raw)*state
-                        panel(x,12f,110f,66f,9f,scheme.surface)
+                        panel(x,12f,110f,66f,9f,scheme.surfaceContainer.copy(alpha=.50f))
                         for(j in 0..11) {
                             val bx=x+11f+j*8f
-                            val h=(9f+20f*abs(sin(j*1.91f+i)))*level
-                            bar(if(i==0)ink.copy(alpha=.78f) else accent,bx,45f-h,bx,45f+h,3f)
+                            val h=(5f+16f*abs(sin(j*1.91f+i)))*level
+                            bar(if(i==0)ink.copy(alpha=.78f) else accent,bx,39f-h,bx,39f+h,2f)
                         }
                         bar(muted.copy(alpha=.25f),x+10f,70f,x+100f,70f,2f)
                         bar(accent,x+10f,70f,x+10f+90f*level,70f,2f)
@@ -138,14 +141,14 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
                     val mid=140f
                     val span=state*69f
                     val left=21f; val right=259f
-                    val a=Color(0xFF809DBB); val b=Color(0xFFD9A18A)
+                    val a=muted.copy(alpha=.72f); val b=accent.copy(alpha=.78f)
                     val start=mid-span; val end=mid+span
                     if(span>.1f) panel(start,9f,span*2f,65f,7f,accent.copy(alpha=.09f))
                     for(i in 0..38) {
                         val x=left+i*(right-left)/38f
                         val out=if(span<.1f) {if(x<mid)1f else 0f} else ((end-x)/(2f*span)).coerceIn(0f,1f)
                         val incoming=1f-out
-                        val h=5f+12f*abs(sin(i*1.71f))
+                        val h=4f+9f*abs(sin(i*1.71f))
                         if(out>.01f)bar(a,x,30f-h*out,x,30f+h*out,3f)
                         if(incoming>.01f)bar(b,x,61f-h*incoming,x,61f+h*incoming,3f)
                     }

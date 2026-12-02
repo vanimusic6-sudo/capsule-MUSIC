@@ -605,30 +605,32 @@ fun AppearanceSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
+        CapsulePreviewPreference(SettingPreviewKind.BLUR, disableBlur.toString()) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.disable_blur,
+                        ),
+                    )
+                },
+                description =
                     stringResource(
-                        R.string.disable_blur,
+                        R.string.disable_blur_desc,
                     ),
-                )
-            },
-            description =
-                stringResource(
-                    R.string.disable_blur_desc,
-                ),
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_blur,
-                    ),
-                    null,
-                )
-            },
-            checked = disableBlur,
-            onCheckedChange =
-                onDisableBlurChange,
-        )
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_blur,
+                        ),
+                        null,
+                    )
+                },
+                checked = disableBlur,
+                onCheckedChange =
+                    onDisableBlurChange,
+            )
+        }
         }
 
 
@@ -703,23 +705,27 @@ fun AppearanceSettings(
             )
         }
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.capsule_scroll_to_lyrics_title)) },
-            description = stringResource(R.string.capsule_scroll_to_lyrics_description),
-            icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
-            checked = scrollToLyrics,
-            onCheckedChange = onScrollToLyricsChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.LYRIC_EXPAND, scrollToLyrics.toString()) {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.capsule_scroll_to_lyrics_title)) },
+                description = stringResource(R.string.capsule_scroll_to_lyrics_description),
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
+                checked = scrollToLyrics,
+                onCheckedChange = onScrollToLyricsChange,
+            )
+        }
 
         // Lyrics are visual appearance. Structural editing lives in "Capsule под себя".
         AnimatedVisibility(visible = playerDesign == CapsulePlayerDesign.LIGHT) {
-            SwitchPreference(
-                title = { Text(stringResource(R.string.capsule_light_lyric_line)) },
-                description = stringResource(R.string.capsule_light_lyric_line_description),
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
-                checked = lyricLineEnabled,
-                onCheckedChange = onLyricLineEnabledChange,
-            )
+            CapsulePreviewPreference(SettingPreviewKind.LYRIC_LINE, lyricLineEnabled.toString()) {
+                SwitchPreference(
+                    title = { Text(stringResource(R.string.capsule_light_lyric_line)) },
+                    description = stringResource(R.string.capsule_light_lyric_line_description),
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
+                    checked = lyricLineEnabled,
+                    onCheckedChange = onLyricLineEnabledChange,
+                )
+            }
         }
 
         CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true) {
@@ -1687,26 +1693,28 @@ fun AppearanceSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(
-                    stringResource(
-                        R.string.swipe_song_to_add,
-                    ),
-                )
-            },
-            icon = {
-                Icon(
-                    painterResource(
-                        R.drawable.capsule_setting_gesture,
-                    ),
-                    null,
-                )
-            },
-            checked = swipeToSong,
-            onCheckedChange =
-                onSwipeToSongChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.QUEUE_SWIPE, swipeToSong.toString()) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.swipe_song_to_add,
+                        ),
+                    )
+                },
+                icon = {
+                    Icon(
+                        painterResource(
+                            R.drawable.capsule_setting_gesture,
+                        ),
+                        null,
+                    )
+                },
+                checked = swipeToSong,
+                onCheckedChange =
+                    onSwipeToSongChange,
+            )
+        }
         }
 
         if (advancedSettings) {

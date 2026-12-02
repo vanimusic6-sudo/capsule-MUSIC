@@ -621,27 +621,29 @@ fun PlayerSettings(
             )
         }
 
-        SwitchPreference(
-            title = {
-                Text(
+        CapsulePreviewPreference(SettingPreviewKind.MUTE_PAUSE, pauseOnDeviceMute.toString()) {
+            SwitchPreference(
+                title = {
+                    Text(
+                        stringResource(
+                            R.string.pause_on_device_mute,
+                        ),
+                    )
+                },
+                description =
                     stringResource(
-                        R.string.pause_on_device_mute,
+                        R.string.pause_on_device_mute_desc,
                     ),
-                )
-            },
-            description =
-                stringResource(
-                    R.string.pause_on_device_mute_desc,
-                ),
-            icon = {
-                Icon(
-                    painterResource(R.drawable.capsule_setting_mute),
-                    null,
-                )
-            },
-            checked = pauseOnDeviceMute,
-            onCheckedChange = onPauseOnDeviceMuteChange,
-        )
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.capsule_setting_mute),
+                        null,
+                    )
+                },
+                checked = pauseOnDeviceMute,
+                onCheckedChange = onPauseOnDeviceMuteChange,
+            )
+        }
 
         SwitchPreference(
             title = {
@@ -672,21 +674,23 @@ fun PlayerSettings(
         }
 
         if (advancedSettings) {
-        SwitchPreference(
-            title = {
-                Text(stringResource(R.string.persistent_queue))
-            },
-            description =
-                stringResource(R.string.persistent_queue_desc),
-            icon = {
-                Icon(
-                    painterResource(R.drawable.capsule_setting_queue),
-                    null,
-                )
-            },
-            checked = persistentQueue,
-            onCheckedChange = onPersistentQueueChange,
-        )
+        CapsulePreviewPreference(SettingPreviewKind.QUEUE_SAVE, persistentQueue.toString()) {
+            SwitchPreference(
+                title = {
+                    Text(stringResource(R.string.persistent_queue))
+                },
+                description =
+                    stringResource(R.string.persistent_queue_desc),
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.capsule_setting_queue),
+                        null,
+                    )
+                },
+                checked = persistentQueue,
+                onCheckedChange = onPersistentQueueChange,
+            )
+        }
         }
 
         if (advancedSettings) {

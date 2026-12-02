@@ -9,6 +9,11 @@
 package com.nikhil.yt.ui.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.Spring
@@ -63,6 +68,9 @@ import com.nikhil.yt.ui.motion.LocalCapsuleModalClose
 import com.nikhil.yt.ui.motion.LocalCapsuleModalClosing
 import kotlin.math.roundToInt
 
+internal val LocalSettingsCards = staticCompositionLocalOf { false }
+internal val LocalSettingsMarker = compositionLocalOf<(@Composable () -> Unit)?> { null }
+
 @Composable
 fun PreferenceEntry(
     modifier: Modifier = Modifier,
@@ -86,10 +94,18 @@ fun PreferenceEntry(
         ),
         label = "preferenceRowPress",
     )
+    val card = LocalSettingsCards.current
+    val marker = LocalSettingsMarker.current
+    val shape = RoundedCornerShape(18.dp)
+    val outer = if (card) modifier.fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 3.dp)
+        .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)
+        else modifier.fillMaxWidth()
+    Column(outer) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
-        modifier
+        Modifier
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = pressScale.value
@@ -101,7 +117,7 @@ fun PreferenceEntry(
                 indication = null,
                 onClick = onClick ?: {},
             ).alpha(if (isEnabled) 1f else 0.5f)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = if (card) 14.dp else 16.dp, vertical = if (card) 13.dp else 16.dp),
     ) {
         if (icon != null) {
             Box(
@@ -117,15 +133,15 @@ fun PreferenceEntry(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.weight(1f),
         ) {
-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+            ProvideTextStyle(if (card) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium) {
                 title()
             }
 
             if (description != null) {
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    style = if (card) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
+                    color = if (card) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary,
                 )
             }
 
@@ -137,6 +153,10 @@ fun PreferenceEntry(
 
             trailingContent()
         }
+    }
+    if (card && marker != null) {
+        CompositionLocalProvider(LocalSettingsMarker provides null) { marker() }
+    }
     }
 }
 
@@ -575,9 +595,9 @@ fun PreferenceGroupTitle(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = title.uppercase(),
+        text = if (LocalSettingsCards.current) title else title.uppercase(),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(16.dp),
+        modifier = if (LocalSettingsCards.current) modifier.padding(start = 20.dp, end = 16.dp, top = 19.dp, bottom = 8.dp) else modifier.padding(16.dp),
     )
 }
