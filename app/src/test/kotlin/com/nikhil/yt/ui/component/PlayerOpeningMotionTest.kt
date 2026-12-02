@@ -102,6 +102,18 @@ class PlayerOpeningMotionTest {
         assertEquals(0f, playerFullInterfaceAlpha(0f), 0f)
     }
 
+    @Test fun foregroundSettlesEarlyWithoutChangingWindowGeometry() {
+        assertTrue(PLAYER_INTERFACE_HANDOFF < 0.36f)
+        assertEquals(7f, playerForegroundSettlePx(0f, 1f), 0f)
+        assertEquals(0f, playerForegroundSettlePx(1f, 1f), 0f)
+        assertEquals(0f, playerForegroundSettlePx(0.5f, Float.NaN), 0f)
+        for (step in 1..1000) {
+            val p = step / 1000f
+            assertTrue(playerForegroundSettlePx(p, 2f) <=
+                playerForegroundSettlePx((step - 1) / 1000f, 2f) + 0.00001f)
+        }
+    }
+
     @Test fun foregroundLayerDoesNotMultiplyThePageFadeTwice() {
         for (step in 0..1000) for (velocity in listOf(-4f, 0f, 1f, 4f)) {
             val p = step / 1000f

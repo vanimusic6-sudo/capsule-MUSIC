@@ -130,11 +130,17 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
 // One shared crossover with no held empty phase. The outgoing interface
 // reaches zero exactly when the incoming one starts its soft reveal.
 // The material stays visible and the same position curve reverses on close.
-internal const val PLAYER_INTERFACE_HANDOFF = 0.36f
+internal const val PLAYER_INTERFACE_HANDOFF = 0.28f
 internal fun playerMiniInterfaceAlpha(progress: Float): Float =
-    1f - playerSoftPhase(progress, 0f, PLAYER_INTERFACE_HANDOFF)
+    1f - playerSoftPhase(kotlin.math.sqrt(boundedProgress(progress) / PLAYER_INTERFACE_HANDOFF), 0f, 1f)
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
-    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.76f)
+    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.70f)
+
+/** Small settling motion belongs to the ink, not the physical window or its clock. */
+internal fun playerForegroundSettlePx(progress: Float, density: Float): Float {
+    if (!density.isFinite() || density <= 0f) return 0f
+    return 7f * density * (1f - playerSilkPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.70f))
+}
 
 /** The page already has an optical envelope: do not square the foreground fade. */
 internal fun playerSceneForegroundLayerAlpha(progress: Float, velocityFraction: Float): Float =

@@ -381,12 +381,9 @@ fun BottomSheetPlayer(
         showInlineLyrics,
         state.isDismissed,
         queueSheetState.isExpanded,
-        state.playerMotion && state.isAnimationRunning,
     ) {
         if (sliderPosition != null) return@LaunchedEffect
-        // Keep the currently drawn progress during the finite window transition.
-        // Restart immediately on settling; playback itself is never paused.
-        if (state.playerMotion && state.isAnimationRunning) return@LaunchedEffect
+        // The existing visible timeline also owns the finite window transition.
         // Lyrics owns its own visible progress readout. Do not keep the hidden player clock alive
         // underneath it, and do not poll anything after the whole sheet was dismissed.
         if (!onScreen || showInlineLyrics || state.isDismissed || queueSheetState.isExpanded) return@LaunchedEffect
@@ -653,8 +650,8 @@ fun BottomSheetPlayer(
                 // Avoid propagating the full-player's 300ms progress clock into a subtree that is
                 // completely covered. As soon as the collapse animation leaves the expanded
                 // anchor, live values are restored before the mini-player is visibly exposed.
-                position = if (miniVisible) position else 0L,
-                duration = if (miniVisible) duration else 0L,
+                position = position,
+                duration = duration,
                 pureBlack = pureBlack,
                 visible = miniVisible,
                 // Retain native mini composition and decoded artwork while the full player covers it.

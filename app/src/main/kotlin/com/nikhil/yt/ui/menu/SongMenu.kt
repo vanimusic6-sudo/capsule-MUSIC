@@ -227,7 +227,6 @@ fun SongMenu(
                     }
 
                     showEditDialog = false
-                    onDismiss()
                 }
             },
             onDismiss = { showEditDialog = false }
@@ -561,7 +560,6 @@ fun SongMenu(
                     },
                     modifier =
                         Modifier.clickable {
-                            onDismiss()
                             if (independentSong) {
                                 coroutineScope.launch {
                                     database.withTransaction {

@@ -322,7 +322,6 @@ fun SelectionSongMenu(
                 },
                 modifier = Modifier.clickable {
                     val allLiked = songSelection.all { it.song.liked }
-                    onDismiss()
                     database.query {
                         songSelection.forEach { song ->
                             if ((!allLiked && !song.song.liked) || allLiked) {

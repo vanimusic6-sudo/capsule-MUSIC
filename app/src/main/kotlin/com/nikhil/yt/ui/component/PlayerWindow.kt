@@ -237,6 +237,9 @@ internal fun PlayerWindow(
                                 alpha = playerSceneForegroundLayerAlpha(
                                     state.visualProgress, state.frameVelocityFraction,
                                 )
+                                // Never translate a video frame independently of its surface.
+                                translationY = if (stableVideoWindow.value) 0f else
+                                    playerForegroundSettlePx(state.visualProgress, density)
                             }, content = content)
                         }
                     }

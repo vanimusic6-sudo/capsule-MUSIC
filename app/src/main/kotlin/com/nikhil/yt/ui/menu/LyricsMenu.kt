@@ -202,7 +202,7 @@ fun LyricsMenu(
                     Modifier
                         .fillMaxWidth()
                         .clickable {
-                            onDismiss()
+                            showSearchResultDialog = false
                             viewModel.cancelSearch()
                             viewModel.updateLyrics(searchMediaMetadata, result.lyrics)
                         }
@@ -328,7 +328,6 @@ fun LyricsMenu(
                         text = stringResource(R.string.refresh),
                         onClick = {
                             viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
-                            onDismiss()
                         }
                     ),
                     NewAction(

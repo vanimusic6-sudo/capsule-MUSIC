@@ -941,7 +941,7 @@ private fun CapsuleMiniPlayButton(
     )
     val discontinuity by playerConnection.positionDiscontinuityRevision.collectAsState()
     val progress = rememberMiniProgress(position, duration, mediaMetadata?.id, discontinuity,
-        running = visible && interactionEnabled && isPlaying && playbackState == Player.STATE_READY)
+        running = visible && isPlaying && playbackState == Player.STATE_READY)
     val videoOpacity = animateFloatAsState(
         targetValue = if (preview && visible) 1f else 0f,
         animationSpec = tween(if (visible) 220 else 0), label = "miniVideoReveal",

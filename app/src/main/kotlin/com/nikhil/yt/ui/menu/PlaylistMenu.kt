@@ -118,7 +118,7 @@ fun PlaylistMenu(
             fallbackThumbnails = playlist.songThumbnails.filterNotNull(),
             onDismiss = { showEditDialog = false },
             onSave = { name, thumbnailUrl ->
-                onDismiss()
+                showEditDialog = false
                 database.query {
                     update(
                         playlist.playlist.copy(
@@ -153,7 +153,6 @@ fun PlaylistMenu(
             playlistId = playlist.id,
             onDismiss = { 
                 showAssignTagsDialog = false
-                onDismiss()
             }
         )
     }

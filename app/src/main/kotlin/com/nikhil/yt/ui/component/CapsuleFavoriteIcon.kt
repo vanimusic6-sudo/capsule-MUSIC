@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.scale
@@ -46,7 +47,7 @@ internal fun CapsuleFavoriteIcon(
     val pressed = interactionSource?.collectIsPressedAsState()?.value == true
     val press by animateFloatAsState(
         if (pressed) 1f else 0f,
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 540f),
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f),
         label = "favoritePress",
     )
 
@@ -93,7 +94,6 @@ internal fun CapsuleFavoriteIcon(
         }
     }
 
-    val color = if (liked) CapsuleFavoriteColors.active else tint
     val label = stringResource(if (liked) R.string.action_remove_like else R.string.action_like)
     val path = remember { Path() }
 
@@ -103,11 +103,11 @@ internal fun CapsuleFavoriteIcon(
         val progress = fill.value.coerceIn(0f, 1f).let {
             when { it <= 0.003f -> 0f; it >= 0.997f -> 1f; else -> it }
         }
-        val pressIntensity = press.coerceIn(0f, 1f).let { if (it < 0.008f) 0f else it }
+        val pressIntensity = press.coerceIn(0f, 1f)
         // Crisp, optically stable rounded-heart contour at both rest endpoints.
         val morph = (
             pressIntensity +
-                0.65f * 4f * progress * (1f - progress) * (1f - pressIntensity)
+                0.52f * 4f * progress * (1f - progress) * (1f - pressIntensity)
         ).coerceIn(0f, 1f)
         val opening = 1f - progress
 
@@ -115,7 +115,7 @@ internal fun CapsuleFavoriteIcon(
         path.fillType = PathFillType.EvenOdd
         // Soft, plump contour with rounded shoulders and a gentle tip.
         // Keep full glyph size and the existing user-only fill animation.
-        path.moveTo(12f, 20.8f - morph * 0.75f)
+        path.moveTo(12f, 20.8f)
         path.cubicTo(11.48f, 20.8f, 10.81f, 20.2f, 10.07f, 19.54f)
         path.cubicTo(6.39f, 16.27f, 2.5f, 12.86f, 2.5f, 8.94f)
         path.cubicTo(2.5f, 5.77f, 4.88f, 3.55f, 7.8f, 3.55f)
@@ -123,7 +123,7 @@ internal fun CapsuleFavoriteIcon(
         path.cubicTo(13.06f, 4.33f, 14.51f, 3.55f, 16.2f, 3.55f)
         path.cubicTo(19.12f, 3.55f, 21.5f, 5.77f, 21.5f, 8.94f)
         path.cubicTo(21.5f, 12.86f, 17.61f, 16.27f, 13.93f, 19.54f)
-        path.cubicTo(13.19f, 20.2f, 12.52f, 20.8f - morph * 0.75f, 12f, 20.8f - morph * 0.75f)
+        path.cubicTo(13.19f, 20.2f, 12.52f, 20.8f, 12f, 20.8f)
         path.close()
 
         if (opening > 0f) {
@@ -144,11 +144,11 @@ internal fun CapsuleFavoriteIcon(
         translate((size.width - 24f * unit) / 2f, (size.height - 24f * unit) / 2f) {
             scale(unit, unit, pivot = androidx.compose.ui.geometry.Offset.Zero) {
                 scale(
-                    1f + 0.07f * morph,
+                    1f + 0.045f * morph,
                     1f - 0.12f * morph,
                     pivot = androidx.compose.ui.geometry.Offset(12f, 12f),
                 ) {
-                    drawPath(path, color)
+                    drawPath(path, lerp(tint, CapsuleFavoriteColors.active, progress))
                 }
             }
         }

@@ -1391,6 +1391,8 @@ class MainActivity : ComponentActivity() {
                         LocalSyncUtils provides syncUtils,
                         LocalBottomSheetPageState provides bottomSheetPageState,
                         LocalMenuState provides menuState,
+                        com.nikhil.yt.ui.component.LocalMenuStatusBarHidden provides
+                            (isYearInMusicScreen || immersiveStatusBarRequested),
                         LocalCapsuleDockVisible provides false,
                         LocalImmersiveStatusBarRequest provides onImmersiveStatusBarRequest,
                     ) {

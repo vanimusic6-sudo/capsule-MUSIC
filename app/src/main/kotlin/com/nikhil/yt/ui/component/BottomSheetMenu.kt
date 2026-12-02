@@ -9,6 +9,17 @@ package com.nikhil.yt.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.height
@@ -115,6 +126,28 @@ internal fun capsuleMenuDismissScale(close: Float): Float {
 }
 
 val LocalMenuState = compositionLocalOf { MenuState() }
+internal val LocalMenuStatusBarHidden = compositionLocalOf { false }
+
+/** The focused modal has its own Window; Activity insets do not carry over. */
+@Composable
+private fun MatchMenuStatusBar() {
+    val hidden = LocalMenuStatusBarHidden.current
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window
+        ?: (view as? DialogWindowProvider)?.window
+    LaunchedEffect(window, hidden) {
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (hidden) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
+        }
+    }
+}
 
 @Stable
 class MenuState(
@@ -306,6 +339,7 @@ fun BottomSheetMenu(
                 alpha = 1f - 0.10f * dismissPull.value
             },
         ) {
+            MatchMenuStatusBar()
             PredictiveBackHandler(enabled = !state.dismissRequested) { progress ->
                 // Ignore progress (including prolonged holds). At the first
                 // committed BACK event animate the native sheet from its
@@ -362,12 +396,24 @@ private fun CompactLyricsMoreDialog(
     // Dialog, but give it the same bottom-entry and soft retreat as other More.
     val reveal = remember(state) { Animatable(0f) }
     var measuredHeightPx by remember { mutableIntStateOf(0) }
+    var dragFraction by remember(generation) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    var dragRecovery by remember(generation) { mutableStateOf<Job?>(null) }
+    fun recoverDrag() {
+        dragRecovery?.cancel()
+        dragRecovery = scope.launch {
+            animate(dragFraction, 0f, animationSpec = tween(180)) { value, _ ->
+                dragFraction = value.coerceIn(0f, 1f)
+            }
+        }
+    }
     LaunchedEffect(state.dismissRequested, generation) {
         if (state.dismissRequested) {
-            reveal.animateTo(0f, tween(durationMillis = 230, easing = CubicBezierEasing(0.35f, 0f, 0.65f, 1f)))
+            dragRecovery?.cancel()
+            reveal.animateTo(0f, tween(durationMillis = 260, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
             state.completeAnimatedDismiss(generation)
         } else {
-            reveal.animateTo(1f, tween(durationMillis = 310, easing = CubicBezierEasing(0.25f, 0f, 0.20f, 1f)))
+            reveal.animateTo(1f, tween(durationMillis = 300, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
         }
     }
 
@@ -378,6 +424,7 @@ private fun CompactLyricsMoreDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        MatchMenuStatusBar()
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Box(
                 Modifier.fillMaxSize().clickable(
@@ -397,9 +444,9 @@ private fun CompactLyricsMoreDialog(
                     .graphicsLayer {
                         val visible = reveal.value.coerceIn(0f, 1f)
                         transformOrigin = TransformOrigin(0.5f, 0.75f)
-                        translationY = measuredHeightPx.toFloat() * (1f - visible)
+                        translationY = measuredHeightPx.toFloat() * (1f - visible * (1f - dragFraction))
                         alpha = if (measuredHeightPx > 0) 1f else 0f
-                        val scale = if (state.dismissRequested) capsuleMenuDismissScale(1f - visible) else 1f
+                        val scale = capsuleMenuDismissScale(if (state.dismissRequested) 1f - visible * (1f - dragFraction) else dragFraction)
                         scaleX = scale
                         scaleY = scale
                     },
@@ -419,6 +466,21 @@ private fun CompactLyricsMoreDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pointerInput(generation) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { dragRecovery?.cancel() },
+                                    onDragEnd = {
+                                        if (dragFraction >= 0.20f) state.dismiss() else recoverDrag()
+                                    },
+                                    onDragCancel = { recoverDrag() },
+                                ) { change, amount ->
+                                    if (!state.dismissRequested && measuredHeightPx > 0) {
+                                        change.consume()
+                                        dragFraction = (dragFraction + amount / measuredHeightPx)
+                                            .coerceIn(0f, 1f)
+                                    }
+                                }
+                            }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
