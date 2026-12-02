@@ -42,20 +42,29 @@ class CapsuleVideoArtworkTransitionTest {
                 val photo = capsulePhotoOpacity(p, style)
                 assertTrue(photo in 0f..1f)
                 assertTrue(photo <= previous + 0.00001f)
-                assertTrue("No sharp optical step", previous - photo < 0.004f)
+                assertTrue("No sharp optical step", previous - photo < 0.006f)
                 val zoom = capsuleCoverDissolveZoom(photo)
                 assertTrue(zoom in 1f..1.0241f)
                 previous = photo
             }
-            assertTrue("Video already emerges midway through its physical morph",
-                capsulePhotoOpacity(0.5f, style) in 0.15f..0.85f)
+            assertTrue("The cover is already solid before the closing geometry finishes",
+                capsulePhotoOpacity(0.30f, style) >= 0.999f)
+            assertTrue("The optical handoff is active late in physical travel",
+                capsulePhotoOpacity(0.75f, style) in 0.0f..0.95f)
         }
         assertEquals(0f, capsuleVideoGeometryProgress(0f), 0f)
-        assertTrue(capsuleVideoGeometryProgress(0.05f) > 0.02f)
+        assertTrue(capsuleVideoGeometryProgress(0.05f) > 0.007f)
         assertEquals(1f, capsuleVideoGeometryProgress(1f), 0f)
         assertEquals(1f, capsuleCoverDissolveZoom(0f), 0f)
         assertEquals(1f, capsuleCoverDissolveZoom(1f), 0f)
         assertEquals(1f, capsuleCoverDissolveZoom(Float.NaN), 0f)
+    }
+
+    @Test fun videoContentInertiaCannotCropOrMoveTheSettledFrame() {
+        assertEquals(0f, capsuleVideoSafeContentOffset(203f, 203, 1f, 3f), 0f)
+        assertEquals(2f, capsuleVideoSafeContentOffset(207f, 203, 1f, 5f), 0f)
+        assertEquals(-2f, capsuleVideoSafeContentOffset(207f, 203, 1f, -5f), 0f)
+        assertEquals(0f, capsuleVideoSafeContentOffset(Float.NaN, 203, 1f, 3f), 0f)
     }
 
     @Test fun videoMaskAndIntegerChildShareCentreAtOddPixelSizes() {

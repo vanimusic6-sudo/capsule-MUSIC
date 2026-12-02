@@ -147,7 +147,7 @@ internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: 
 /**
  * A small landing accent driven by actual closing velocity. It is zero at
  * both ends, continuous through a reversal, and never changes the sheet anchor.
- * Mini settles down by at most 0.18 dp; the navigation remains rigid.
+ * Mini settles down by at most 1.75 dp; navigation stretches by up to 1.25 dp.
  */
 internal fun playerDockLanding(progress: Float, velocityFraction: Float): Float {
     if (!velocityFraction.isFinite() || velocityFraction >= 0f) return 0f
@@ -168,7 +168,7 @@ internal fun playerMiniTravelPx(progress: Float, dockTop: Float, density: Float,
     val geometry = playerFrameGeometryProgress(progress)
     // The compact material and the expanding frame now share their top edge.
     return -dockTop.coerceAtLeast(0f) * geometry +
-        0.18f * density * playerDockLanding(progress, velocityFraction)
+        1.75f * density * playerDockLanding(progress, velocityFraction)
 }
 
 internal fun playerNavigationTravelPx(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float {
@@ -178,8 +178,12 @@ internal fun playerNavigationTravelPx(progress: Float, distance: Float, density:
     return distance.coerceAtLeast(0f) * playerNavigationTuck(progress)
 }
 
-/** The navigation is displaced by contact, not a separate elastic deformation. */
-internal fun playerNavigationStretch(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float = 1f
+/** A shared closing-only elastic landing; the navigation's bottom stays fixed. */
+internal fun playerNavigationStretch(progress: Float, distance: Float, density: Float, velocityFraction: Float): Float {
+    if (!distance.isFinite() || distance <= 0f || !density.isFinite() || density <= 0f) return 1f
+    val extension = minOf(1.25f * density, distance * 0.035f)
+    return 1f + extension / distance * playerDockLanding(progress, velocityFraction)
+}
 
 internal fun playerArtworkBackdropAlpha(progress: Float): Float = 1f
 // One shared progress drives the spatial and optical handoff.

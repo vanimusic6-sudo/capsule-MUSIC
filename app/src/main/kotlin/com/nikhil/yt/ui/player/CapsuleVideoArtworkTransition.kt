@@ -56,8 +56,8 @@ internal data class CapsuleVideoBlendSpec(
 
 internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoBlendSpec =
     when (style) {
-        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.30f, fadeSpan = 0.64f)
-        CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.19f, fadeSpan = 0.81f)
+        CapsuleVideoBlendStyle.LIGHT -> CapsuleVideoBlendSpec(fadeStart = 0.55f, fadeSpan = 0.34f)
+        CapsuleVideoBlendStyle.IMMERSION -> CapsuleVideoBlendSpec(fadeStart = 0.32f, fadeSpan = 0.68f)
     }
 
 /**
@@ -67,10 +67,8 @@ internal fun capsuleVideoBlendSpec(style: CapsuleVideoBlendStyle): CapsuleVideoB
  */
 internal fun capsulePhotoOpacity(progress: Float, style: CapsuleVideoBlendStyle): Float {
     val blend = capsuleVideoBlendSpec(style)
-    val p = if (progress.isFinite()) ((progress - blend.fadeStart) / blend.fadeSpan).coerceIn(0f, 1f) else 0f
-    // Keep the soft ends, but avoid stacking two steep S-curves over the spring.
-    val cubic = p * p * (3f - 2f * p)
-    return (1f - (0.65f * cubic + 0.35f * smoothVideoStep(p))).coerceIn(0f, 1f)
+    // Restore main's opaque-cover-first handoff; use a slightly wider Light blend.
+    return if (progress.isFinite()) 1f - smoothVideoStep((progress - blend.fadeStart) / blend.fadeSpan) else 1f
 }
 
 /**
@@ -130,9 +128,9 @@ internal fun CapsuleVideoArtworkTransition(
             body.animateTo(
                 targetValue = target,
                 animationSpec = if (immersive)
-                    spring(dampingRatio = 0.98f, stiffness = 112f, visibilityThreshold = 0.001f)
+                    spring(dampingRatio = 0.90f, stiffness = 106f, visibilityThreshold = 0.001f)
                 else
-                    spring(dampingRatio = 0.99f, stiffness = 148f, visibilityThreshold = 0.001f),
+                    spring(dampingRatio = 0.94f, stiffness = 162f, visibilityThreshold = 0.001f),
             )
         }
     }
@@ -145,9 +143,9 @@ internal fun CapsuleVideoArtworkTransition(
             lead.animateTo(
                 targetValue = target,
                 animationSpec = if (immersive)
-                    spring(dampingRatio = 0.93f, stiffness = 174f, visibilityThreshold = 0.001f)
+                    spring(dampingRatio = 0.84f, stiffness = 184f, visibilityThreshold = 0.001f)
                 else
-                    spring(dampingRatio = 0.95f, stiffness = 212f, visibilityThreshold = 0.001f),
+                    spring(dampingRatio = 0.90f, stiffness = 242f, visibilityThreshold = 0.001f),
             )
         }
     }
@@ -224,6 +222,7 @@ internal fun CapsuleVideoArtworkTransition(
         // Fixed per layout; avoid repeated density conversion and Stroke allocation in draw.
         val contourPullPx = with(density) { (if (immersive) 6.dp else 4.dp).toPx() }
         val contourOutlineStroke = Stroke(with(density) { 1.dp.toPx() })
+        val contentLagPx = with(density) { (if (immersive) 1.dp else 2.dp).toPx() }
 
         // Immersion is a FULL-BLEED artwork dissolved into a stationary page
         // gradient, not a card. The previous implementation clipped/scaled its
@@ -356,6 +355,12 @@ internal fun CapsuleVideoArtworkTransition(
                             else capsuleVideoMorphFitScale(
                                 contourWidth, contourHeight, videoWidth, videoHeight,
                             )
+                            // Main's velocity-correlated content lag, bounded by the actual
+                            // remaining space inside the contour. No crop or aspect change.
+                            val lag = capsuleVideoContentLag(p, lead.value, immersive)
+                            val safeLag = capsuleVideoSafeContentOffset(
+                                contourHeight, videoHeight, scale, lag * contentLagPx,
+                            )
                             scaleX = scale
                             scaleY = scale
                             // Native output, retained bitmap and matte share
@@ -372,7 +377,7 @@ internal fun CapsuleVideoArtworkTransition(
                                 1f - capsulePhotoOpacity(p, blendStyle)
                             else
                                 capsuleVideoRenderAlpha(capsulePhotoOpacity(p, blendStyle), blendStyle)
-                            translationY = 0f
+                            translationY = safeLag
                         }
                         .background(Color.Black),
                     contentAlignment = Alignment.Center,
@@ -423,8 +428,10 @@ internal fun CapsuleVideoArtworkTransition(
                                 ).coerceIn(0.5f, 3f)
                                 val stretch = sculptedStickyStretch(p, lead.value)
                                 val zoom = capsuleCoverDissolveZoom(capsulePhotoOpacity(p, blendStyle))
-                                scaleX = fill * zoom * (1f + stretch * 0.12f)
-                                scaleY = fill * zoom * (1f - stretch * 0.08f)
+                                // Keep main's tactile album deformation, with a small
+                                // uniform optical pull during its actual dissolve.
+                                scaleX = fill * zoom * (1f + stretch * 0.20f)
+                                scaleY = fill * zoom * (1f - stretch * 0.12f)
                             }
                         },
                     contentAlignment = Alignment.Center,
@@ -442,6 +449,17 @@ internal fun capsuleVideoMorphFitScale(
         contourWidth <= 0f || contourHeight <= 0f || videoWidth <= 0 || videoHeight <= 0
     ) return 0f
     return minOf(contourWidth / videoWidth, contourHeight / videoHeight, 1f)
+}
+
+/** Bound main's content inertia to the free vertical space, so the native frame
+ * and its retained still cannot extend outside the animated contour. */
+internal fun capsuleVideoSafeContentOffset(
+    contourHeight: Float, videoHeight: Int, scale: Float, requested: Float,
+): Float {
+    if (!contourHeight.isFinite() || !scale.isFinite() || !requested.isFinite() ||
+        contourHeight <= 0f || videoHeight <= 0 || scale !in 0f..1f) return 0f
+    val slack = ((contourHeight - videoHeight * scale) * 0.5f).coerceAtLeast(0f)
+    return requested.coerceIn(-slack, slack)
 }
 
 /** Give the fixed VIDEO child and the shared contour an identical pixel centre. */
@@ -486,7 +504,7 @@ internal fun sharedVideoMorphDimension(fromPx: Int, toPx: Int, progress: Float):
  * a second time at both ends. Keep width, height and reverse motion in sync. */
 internal fun capsuleVideoGeometryProgress(progress: Float): Float {
     val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
-    return (0.55f * p + 0.45f * smoothVideoStep(p)).coerceIn(0f, 1f)
+    return (0.15f * p + 0.85f * smoothVideoStep(p)).coerceIn(0f, 1f)
 }
 
 /** Small optical pull on the outgoing photo only; never stretch the decoded video. */

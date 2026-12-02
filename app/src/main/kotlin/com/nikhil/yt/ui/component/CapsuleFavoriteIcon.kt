@@ -1,7 +1,7 @@
 package com.nikhil.yt.ui.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nikhil.yt.R
 import kotlinx.coroutines.delay
-import com.nikhil.yt.ui.motion.CapsuleStandardEasing
 
 /**
  * Capsule heart with interaction-driven motion.
@@ -47,7 +46,7 @@ internal fun CapsuleFavoriteIcon(
     val pressed = interactionSource?.collectIsPressedAsState()?.value == true
     val press by animateFloatAsState(
         if (pressed) 1f else 0f,
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f),
+        spring(dampingRatio = 0.84f, stiffness = 680f),
         label = "favoritePress",
     )
 
@@ -88,7 +87,7 @@ internal fun CapsuleFavoriteIcon(
         if (userInteractionPending || userActionToken != consumedActionToken) {
             userInteractionPending = false
             consumedActionToken = userActionToken
-            fill.animateTo(target, tween(260, easing = CapsuleStandardEasing))
+            fill.animateTo(target, tween(185, easing = CubicBezierEasing(0.22f, 0.08f, 0.32f, 1f)))
         } else {
             fill.snapTo(target)
         }
@@ -107,7 +106,7 @@ internal fun CapsuleFavoriteIcon(
         // Crisp, optically stable rounded-heart contour at both rest endpoints.
         val morph = (
             pressIntensity +
-                0.52f * 4f * progress * (1f - progress) * (1f - pressIntensity)
+                0.68f * 4f * progress * (1f - progress) * (1f - pressIntensity)
         ).coerceIn(0f, 1f)
         val opening = 1f - progress
 
@@ -144,8 +143,8 @@ internal fun CapsuleFavoriteIcon(
         translate((size.width - 24f * unit) / 2f, (size.height - 24f * unit) / 2f) {
             scale(unit, unit, pivot = androidx.compose.ui.geometry.Offset.Zero) {
                 scale(
-                    1f + 0.045f * morph,
-                    1f - 0.12f * morph,
+                    1f + 0.065f * morph,
+                    1f - 0.105f * morph,
                     pivot = androidx.compose.ui.geometry.Offset(12f, 12f),
                 ) {
                     drawPath(path, lerp(tint, CapsuleFavoriteColors.active, progress))

@@ -96,7 +96,7 @@ class PlayerArtworkReliabilityTest {
         assertFalse(content.contains("val decodedArtworkCache = remember"))
         assertTrue(content.contains("while (decodedArtworkCache.size > 3)"))
         // Keep expensive visual work stopped when the app is backgrounded.
-        assertTrue(content.contains("if (!open && expansionProgress <= 0.001f)"))
+        assertTrue(content.contains("if (!open && expansionProgress <= 0.001f && !preparing)"))
         assertTrue(content.contains("val visible = open && onScreen && motionActive"))
         assertTrue(content.contains("active = active && visible"))
         assertTrue(content.contains("if (visible && (retainedArtworkPainter"))
