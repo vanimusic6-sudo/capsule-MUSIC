@@ -130,7 +130,7 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
 // One shared crossover with no held empty phase. The outgoing interface
 // reaches zero exactly when the incoming one starts its soft reveal.
 // The material stays visible and the same position curve reverses on close.
-internal const val PLAYER_INTERFACE_HANDOFF = 0.28f
+internal const val PLAYER_INTERFACE_HANDOFF = 0.32f
 internal fun playerMiniInterfaceAlpha(progress: Float): Float =
     1f - playerSoftPhase(kotlin.math.sqrt(boundedProgress(progress) / PLAYER_INTERFACE_HANDOFF), 0f, 1f)
 internal fun playerFullInterfaceAlpha(progress: Float): Float =
