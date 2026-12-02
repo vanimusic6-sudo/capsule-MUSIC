@@ -30,6 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -149,56 +154,91 @@ private fun DemoProgress(progress:Float, ink:Color, modifier:Modifier=Modifier) 
     }
 }
 
-/** Faithful to the paper sketch: a single full-height player sticker, no nested phone. */
+/** Use the same vector glyphs as playback, without installing a player or session. */
+private fun DrawScope.previewGlyph(painter:Painter, ink:Color, x:Float,y:Float,extent:Float) {
+    translate(x-extent*.5f,y-extent*.5f) {
+        with(painter) { draw(Size(extent,extent),colorFilter=ColorFilter.tint(ink)) }
+    }
+}
+
+/** Player designs share the actual transport layout; only the artwork and scene differ.
+ * Light has an inset square, while Immersion carries the artwork tone into the controls. */
 @Composable
 private fun LayoutMarker(immersive: Float, background: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT, clock: State<Long>, stacked:Boolean=false) {
     val scheme=MaterialTheme.colorScheme
     val immersion=immersive>.5f
     val shape=RoundedCornerShape(9.dp)
+    val repeat=painterResource(R.drawable.capsule_transport_repeat)
+    val previous=painterResource(R.drawable.capsule_transport_previous)
+    val next=painterResource(R.drawable.capsule_transport_next)
+    val more=painterResource(R.drawable.capsule_transport_more)
+    val shuffle=painterResource(R.drawable.capsule_transport_shuffle)
+    val sleep=painterResource(R.drawable.capsule_soft_bedtime)
+    val music=painterResource(R.drawable.ic_music)
+    val video=painterResource(R.drawable.capsule_setting_video)
+    val heart=painterResource(R.drawable.favorite_border)
+    val collapse=painterResource(R.drawable.expand_more)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        val w=minOf(maxWidth, maxHeight*.59f)
-        val h=w/0.59f
-        Box(Modifier.width(w).height(h).clip(shape).background(scheme.surfaceContainerHighest)) {
-            // Background effects are shown only for the Light-specific setting.
+        val w=minOf(maxWidth,maxHeight*.59f)
+        val h=w/.59f
+        val material=if(immersion) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+        Box(Modifier.width(w).height(h).clip(shape).background(material)) {
             if(!immersion && background!=PlayerBackgroundStyle.DEFAULT)
                 PlayerBackground(background,previewPalette,animated=false,sharedAnimationTime=clock)
-            StickerCanvas(Modifier.fillMaxSize().padding(1.dp),112f,190f) { normalInk,paper,accent ->
-                val ink=if(!immersion && background!=PlayerBackgroundStyle.DEFAULT) Color.White.copy(alpha=.88f) else normalInk
-                markerSticker(ink,1f,1f,110f,188f,8f)
+            StickerCanvas(Modifier.fillMaxSize().padding(2.dp),112f,190f) { normalInk,paper,accent ->
+                val custom=!immersion && background!=PlayerBackgroundStyle.DEFAULT
+                val ink=if(custom) Color.White.copy(alpha=.9f) else normalInk
+                val artTone=lerp(scheme.surfaceContainerHighest,scheme.onSurface,.23f)
+                val artLight=lerp(artTone,scheme.onSurface,.08f)
                 if(immersion) {
-                    // The sketch's full-bleed neutral artwork.
-                    markerWash(ink,4f,4f,104f,84f,5f,1f)
-                    markerLine(ink.copy(alpha=.62f),2f,88f,110f,89f)
-                    markerText(ink,10f,97f,55f,2.7f)
-                    markerText(ink.copy(alpha=.52f),10f,104f,37f,1.9f)
-                    markerHeart(ink,87f,96f,14f)
-                    markerFrame(ink.copy(alpha=.52f),9f,119f,94f,7f,3f)
-                    markerWash(ink,10f,120f,72f,5f,2f,1f)
-                    drawCircle(ink.copy(alpha=.76f),2.3f,Offset(82f,122.5f))
-                    markerPlay(ink,51f,138f,20f)
-                    markerDash(ink.copy(alpha=.35f),11f,173f,39f,173f)
+                    // Match the actual 60% artwork / 55% controls overlap.
+                    // No horizontal seam: a quiet empty cover dissolves into the page.
+                    drawRoundRect(
+                        brush=Brush.verticalGradient(
+                            0f to artLight,.44f to artTone,1f to material,
+                            startY=2f,endY=114f),
+                        topLeft=Offset(2f,2f),size=Size(108f,112f),cornerRadius=CornerRadius(7f))
                 } else {
-                    // Light: square inset art, metadata, progress, mode pill, real five-part transport.
-                    markerLine(ink.copy(alpha=.55f),9f,9f,13f,13f)
-                    markerLine(ink.copy(alpha=.55f),13f,13f,17f,9f)
-                    markerDash(ink.copy(alpha=.50f),46f,11f,65f,11f)
-                    markerFrame(ink.copy(alpha=.80f),19f,22f,74f,74f,7f)
-                    markerWash(ink,20f,23f,72f,72f,6f,.82f)
-                    markerText(ink,10f,105f,54f,2.7f)
-                    markerText(ink.copy(alpha=.52f),10f,112f,33f,1.8f)
-                    markerHeart(ink,87f,102f,13f)
-                    markerLine(ink.copy(alpha=.35f),10f,123f,102f,123f,2f)
-                    markerLine(ink,10f,123f,62f,123f,2.3f)
-                    markerFrame(ink.copy(alpha=.60f),35f,132f,42f,13f,6f)
-                    markerLine(ink.copy(alpha=.65f),56f,134f,56f,143f)
-                    markerFrame(ink.copy(alpha=.60f),9f,150f,94f,27f,6f)
-                    markerPlay(ink,50f,155f,16f)
-                    markerLine(ink,32f,158f,26f,163f);markerLine(ink,26f,163f,32f,168f)
-                    markerLine(ink,79f,158f,85f,163f);markerLine(ink,85f,163f,79f,168f)
-                    markerDash(ink.copy(alpha=.60f),15f,164f,21f,164f)
-                    markerDash(ink.copy(alpha=.60f),91f,164f,97f,164f)
-                    markerLine(ink.copy(alpha=.40f),45f,183f,68f,183f)
+                    previewGlyph(collapse,ink.copy(alpha=.63f),12f,10f,10f)
+                    markerText(ink.copy(alpha=.40f),47f,10f,18f,1.5f)
+                    previewGlyph(more,ink.copy(alpha=.60f),100f,10f,9f)
+                    // The artwork and transport share the same outer edges in Light.
+                    markerFrame(ink.copy(alpha=.48f),10f,19f,92f,92f,7f)
+                    markerWash(ink,11f,20f,90f,90f,6f,.95f)
                 }
+                // Keep one clean contour on the sticker; no double frame around the phone.
+                markerFrame(ink.copy(alpha=.67f),1f,1f,110f,188f,8f)
+                val metaY=if(immersion) 109f else 114f
+                val progressY=metaY+16f
+                val modeY=progressY+10f
+                val transportY=modeY+13f
+                markerText(ink,10f,metaY,59f,2.9f)
+                markerText(ink.copy(alpha=.53f),10f,metaY+6f,39f,1.9f)
+                previewGlyph(heart,ink,95f,metaY+2f,13f)
+                // Real player uses a rounded track without a visible thumb.
+                markerText(ink.copy(alpha=.21f),11f,progressY,90f,3f)
+                markerText(ink,11f,progressY,48f,3f)
+                markerText(ink.copy(alpha=.43f),11f,progressY+6f,8f,1.15f)
+                markerText(ink.copy(alpha=.43f),93f,progressY+6f,8f,1.15f)
+                // Shuffle | audio/video | sleep timer, exactly as in CapsuleLightModeItem.
+                previewGlyph(shuffle,ink.copy(alpha=.69f),17f,modeY+5f,10f)
+                markerFrame(ink.copy(alpha=.37f),30f,modeY,52f,11f,4f)
+                drawRoundRect(ink.copy(alpha=.13f),Offset(31.5f,modeY+1.5f),Size(24f,8f),CornerRadius(3f))
+                previewGlyph(music,ink,43f,modeY+5.5f,7f)
+                previewGlyph(video,ink.copy(alpha=.55f),69f,modeY+5.5f,7f)
+                previewGlyph(sleep,ink.copy(alpha=.69f),95f,modeY+5f,10f)
+                // Repeat | previous | orbital play | next | more.
+                markerFrame(ink.copy(alpha=.36f),10f,transportY,92f,23f,5f,ink.copy(alpha=.035f))
+                previewGlyph(repeat,ink.copy(alpha=.70f),19f,transportY+11.5f,10f)
+                previewGlyph(previous,ink,36f,transportY+11.5f,11f)
+                drawCircle(ink.copy(alpha=.19f),8.1f,Offset(56f,transportY+11.5f),style=Stroke(1.2f))
+                drawArc(ink,startAngle=-90f,sweepAngle=232f,useCenter=false,
+                    topLeft=Offset(47.9f,transportY+3.4f),size=Size(16.2f,16.2f),
+                    style=Stroke(1.35f,cap=StrokeCap.Round))
+                markerPlay(ink,53.7f,transportY+7.8f,7.5f)
+                previewGlyph(next,ink,76f,transportY+11.5f,11f)
+                previewGlyph(more,ink.copy(alpha=.70f),93f,transportY+11.5f,10f)
+                markerText(ink.copy(alpha=.49f),40f,184f,32f,1.9f)
             }
         }
     }
@@ -210,21 +250,22 @@ private fun MiniMaterialMarker(value:String,clock:State<Long>,stacked:Boolean) {
     val scheme=MaterialTheme.colorScheme
     val style=MiniPlayerBackgroundStyle.entries.firstOrNull{it.name==value} ?: MiniPlayerBackgroundStyle.THEME
     val shape=RoundedCornerShape(16.dp)
+    val heart=painterResource(R.drawable.favorite_border)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         val w=minOf(maxWidth*.96f,240.dp)
         MiniPlayerSurface(style=style,pureBlack=false,colors=previewPalette,animated=false,sharedAnimationTime=clock,
             glassShape=shape,modifier=Modifier.width(w).height(w*.27f).clip(shape)) {
             StickerCanvas(Modifier.fillMaxSize(),220f,60f) { defaultInk,_,_ ->
                 val ink=if(style==MiniPlayerBackgroundStyle.THEME) defaultInk else Color.White.copy(alpha=.86f)
-                markerSticker(ink,1f,1f,218f,58f,16f)
+                markerFrame(ink.copy(alpha=.56f),1f,1f,218f,58f,16f)
                 drawCircle(ink.copy(alpha=.22f),21f,Offset(31f,30f),style=Stroke(1.5f))
                 drawArc(ink,startAngle=-90f,sweepAngle=212f,useCenter=false,topLeft=Offset(10f,9f),size=Size(42f,42f),style=Stroke(2f,cap=StrokeCap.Round))
-                drawCircle(ink.copy(alpha=.10f),17f,Offset(31f,30f))
+                drawCircle(ink.copy(alpha=.13f),17.5f,Offset(31f,30f))
                 markerPlay(ink,27f,23f,14f)
                 markerText(ink,62f,24f,80f,3.0f)
                 markerText(ink.copy(alpha=.52f),62f,36f,57f,2.0f)
                 drawCircle(ink.copy(alpha=.50f),17f,Offset(190f,30f),style=Stroke(1.1f))
-                markerHeart(ink,181f,22f,18f)
+                previewGlyph(heart,ink,190f,30f,19f)
             }
         }
     }

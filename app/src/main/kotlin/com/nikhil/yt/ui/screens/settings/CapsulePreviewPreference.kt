@@ -8,28 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import com.nikhil.yt.ui.component.LocalCapsuleBackgroundMotionEnabled
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.zIndex
-import com.nikhil.yt.R
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sin
@@ -70,7 +59,6 @@ internal fun CapsulePreviewPreference(
     value: String,
     enabled: Boolean = true,
     choices: List<String> = emptyList(),
-    onChoice: ((String) -> Unit)? = null,
     lightBackground: String = "DEFAULT",
     content: @Composable () -> Unit,
 ) {
@@ -79,8 +67,8 @@ internal fun CapsulePreviewPreference(
         when (kind) {
             SettingPreviewKind.CROSSFADE, SettingPreviewKind.SILENCE, SettingPreviewKind.NORMALIZATION ->
                 AudioSettingDemonstration(kind, value, enabled)
-            else -> if (choices.size > 1 && onChoice != null) {
-                PreviewChoiceStack(kind, value, choices, enabled, lightBackground, onChoice)
+            else -> if (choices.size > 1) {
+                PreviewChoiceStack(kind, value, choices, enabled, lightBackground)
             } else CapsuleVisualSettingPreview(kind, value, enabled, lightBackground = lightBackground)
         }
     }
@@ -91,27 +79,21 @@ internal fun CapsulePreviewPreference(
     )
 }
 
-/** A single deck, not a horizontally scrolling carousel. Only the preference owns
- * selection; external changes and gestures use exactly the same exchange animation. */
+/** A read-only deck: the enclosing preference opens its normal selection dialog.
+ * Only a committed value change starts the existing exchange animation. */
 @Composable
 private fun PreviewChoiceStack(
     kind: SettingPreviewKind, value: String, choices: List<String>, enabled: Boolean,
-    lightBackground: String, onChoice: (String) -> Unit,
+    lightBackground: String,
 ) {
     val selected = choices.indexOf(value).coerceAtLeast(0)
     val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
-    val latestValue by rememberUpdatedState(value)
-    val latestCallback by rememberUpdatedState(onChoice)
-    val latestChoices by rememberUpdatedState(choices)
-    val latestEnabled by rememberUpdatedState(enabled)
     var front by remember(kind) { mutableStateOf(value) }
     var back by remember(kind) { mutableStateOf(choices[(selected+1)%choices.size]) }
     var incoming by remember(kind) { mutableStateOf<String?>(null) }
     var direction by remember(kind) { mutableStateOf(1f) }
     val exchange = remember(kind) { Animatable(0f) }
     val scheme = MaterialTheme.colorScheme
-    val next = stringResource(R.string.capsule_preview_next)
-    val previous = stringResource(R.string.capsule_preview_previous)
     LaunchedEffect(value, motionEnabled, choices) {
         // If a second choice arrives mid-flight, start from the visually foremost card.
         val shown = if(exchange.value>=.5f) incoming ?: front else front
@@ -135,33 +117,12 @@ private fun PreviewChoiceStack(
         }
         if(back !in choices || back==front) back=choices[(selected+1)%choices.size]
     }
-    fun choose(step:Int) {
-        if(!latestEnabled || incoming!=null) return
-        val values=latestChoices
-        val index=values.indexOf(latestValue).coerceAtLeast(0)
-        if(values.size>1) latestCallback(values[Math.floorMod(index+step,values.size)])
-    }
-    val gestures = if(enabled) Modifier.pointerInput(kind) {
-        var drag=0f
-        detectHorizontalDragGestures(
-            onDragStart={drag=0f},
-            onHorizontalDrag={change,amount->change.consume();drag+=amount},
-            onDragEnd={if(abs(drag)>size.width*.12f) choose(if(drag<0)1 else -1)},
-            onDragCancel={drag=0f},
-        )
-    }.semantics {
-        customActions=listOf(
-            CustomAccessibilityAction(next){choose(1);true},
-            CustomAccessibilityAction(previous){choose(-1);true},
-        )
-    } else Modifier
     val h=settingPreviewHeight(kind)
     val stageHeight=h+48.dp
     val portrait=kind==SettingPreviewKind.PLAYER || kind==SettingPreviewKind.BACKGROUND
     val shape=RoundedCornerShape(11.dp)
     Column(Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(stageHeight).padding(horizontal=6.dp)
-            .then(gestures),contentAlignment=Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(stageHeight).padding(horizontal=6.dp),contentAlignment=Alignment.Center) {
             val active=incoming
             val p=if(active==null)0f else exchange.value.coerceIn(0f,1f)
             val behind=active ?: back

@@ -692,7 +692,6 @@ fun AppearanceSettings(
 
         CapsulePreviewPreference(SettingPreviewKind.PLAYER, playerDesign.name, enabled = true,
             choices = CapsulePlayerDesign.entries.map { it.name },
-            onChoice = { selected -> onPlayerDesignChange(CapsulePlayerDesign.valueOf(selected)) },
             lightBackground = playerBackground.name,
         ) {
             EnumListPreference(
@@ -736,7 +735,6 @@ fun AppearanceSettings(
         AnimatedVisibility(visible = playerDesign == CapsulePlayerDesign.LIGHT) {
             CapsulePreviewPreference(SettingPreviewKind.BACKGROUND, playerBackground.name, enabled = true,
                 choices = PlayerBackgroundStyle.entries.map { it.name },
-                onChoice = { selected -> onPlayerBackgroundChange(PlayerBackgroundStyle.valueOf(selected)) },
             ) {
                 EnumListPreference(
                     title = {
@@ -804,7 +802,6 @@ fun AppearanceSettings(
 
         CapsulePreviewPreference(SettingPreviewKind.MINI_BACKGROUND, miniPlayerBackground.name, enabled = true,
             choices = MiniPlayerBackgroundStyle.entries.map { it.name },
-            onChoice = { selected -> onMiniPlayerBackgroundChange(MiniPlayerBackgroundStyle.valueOf(selected)) },
         ) {
             EnumListPreference(
                 title = {
@@ -1094,7 +1091,6 @@ fun AppearanceSettings(
 
         CapsulePreviewPreference(SettingPreviewKind.LYRIC_ALIGNMENT, lyricsPosition.name, enabled = true,
             choices = LyricsPosition.entries.map { it.name },
-            onChoice = { selected -> onLyricsPositionChange(LyricsPosition.valueOf(selected)) },
         ) {
             EnumListPreference(
                 title = {
@@ -1154,7 +1150,6 @@ fun AppearanceSettings(
 
         CapsulePreviewPreference(SettingPreviewKind.LYRICS, lyricsAnimation.name, enabled = true,
             choices = LyricsAnimationStyle.entries.map { it.name },
-            onChoice = { selected -> onLyricsAnimationChange(LyricsAnimationStyle.valueOf(selected)) },
         ) {
             EnumListPreference(
                 title = {

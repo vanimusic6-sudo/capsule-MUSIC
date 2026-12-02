@@ -64,7 +64,11 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(visual.contains("MiniPlayerSurface("))
         assertTrue(visual.contains("if(kind==SettingPreviewKind.LYRIC_SEEK && enabled)"))
         assertTrue(visual.contains("detectHorizontalDragGestures("))
-        assertTrue(audio.contains("detectHorizontalDragGestures("))
+        assertFalse(audio.contains("detectHorizontalDragGestures("))
+        assertFalse(audio.contains("onChoice"))
+        assertTrue(audio.contains("LaunchedEffect(value, motionEnabled, choices)"))
+        assertTrue(visual.contains("previewGlyph(repeat"))
+        assertTrue(visual.contains("previewGlyph(previous"))
         for (source in listOf(audio, visual)) {
             assertFalse(source.contains("replay++"))
             assertFalse(source.contains("capsule_preview_replay"))
@@ -88,6 +92,8 @@ class CapsuleSettingsVisualRegressionTest {
         val preference = File(root(), "kotlin/com/nikhil/yt/ui/component/Preference.kt").readText()
         assertTrue(preference.contains("interactionSource = markerInteraction"))
         assertTrue(preference.contains("onClick = onClick ?: {}"))
+        assertTrue(preference.contains("onClick = { showDialog = true }"))
+        assertTrue(preference.contains("closeSelection {\n                                showDialog = false\n                                onValueSelected(value)"))
         assertTrue(File(settings, "VeluneSettingsScreen.kt").readText().contains("Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)"))
     }
     @Test fun contextualPreviewsAndSharedHeadersAreWiredToRealScreens() {
@@ -97,6 +103,7 @@ class CapsuleSettingsVisualRegressionTest {
         val preview = File(settings, "CapsulePreviewPreference.kt").readText()
         assertTrue(Regex("CapsulePreviewPreference\\(").findAll(appearance + playback).count() == 20)
         assertTrue(appearance.contains("this preference belongs to Light only"))
+        assertFalse(appearance.contains("onChoice ="))
         assertTrue(File(settings, "CapsuleVisualSettingPreview.kt").readText().contains("detectHorizontalDragGestures("))
         assertTrue(File(settings, "CapsuleVisualSettingPreview.kt").readText().contains("detectTapGestures"))
         assertFalse(preview.contains("LocalPlayerConnection"))
