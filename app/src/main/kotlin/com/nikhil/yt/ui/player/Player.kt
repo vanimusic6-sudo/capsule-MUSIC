@@ -110,6 +110,7 @@ import com.nikhil.yt.ui.component.playerClassicSurfaceAlpha
 import com.nikhil.yt.ui.component.playerBackdropContentAlpha
 import com.nikhil.yt.ui.component.LocalBottomSheetPageState
 import com.nikhil.yt.ui.component.LocalPlayerStableVideoWindow
+import com.nikhil.yt.ui.component.LocalPlayerPreparingContent
 import com.nikhil.yt.ui.component.LocalMenuState
 import com.nikhil.yt.ui.component.MenuPresentation
 import com.nikhil.yt.ui.component.rememberBottomSheetState
@@ -677,7 +678,8 @@ fun BottomSheetPlayer(
                     animated = false,
                 )
             }
-            if (showPlayerBackdrop) {
+            if (showPlayerBackdrop || (LocalPlayerPreparingContent.current &&
+                    effectivePlayerDesign != CapsulePlayerDesign.IMMERSIVE)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -715,7 +717,8 @@ fun BottomSheetPlayer(
                         CapsuleVideoAmbientBackdrop(
                             bands = retainedVideoAmbientBands,
                             field = retainedVideoAmbient?.field,
-                            animated = onScreen && pageIsDrawn && playerSceneExposed && videoBackdropActive,
+                            animated = onScreen && pageIsDrawn && playerSceneExposed && videoBackdropActive &&
+                                !state.isAnimationRunning,
                             modifier = Modifier.fillMaxSize().graphicsLayer {
                                 alpha = videoAmbientOverlayAlpha.value
                             },

@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.nikhil.yt.ui.component.LocalPlayerSceneTransition
+import com.nikhil.yt.ui.component.LocalPlayerPreparingContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -608,7 +609,8 @@ internal fun CapsuleImmersiveContent(
     expansionProgress: Float = if (open) 1f else 0f,
 ) {
     val onScreen = appIsOnScreen()
-    if (!onScreen || (!open && expansionProgress <= 0.001f)) {
+    val preparing = onScreen && LocalPlayerPreparingContent.current
+    if (!onScreen || (!open && expansionProgress <= 0.001f && !preparing)) {
         Box(Modifier.fillMaxSize())
         return
     }
@@ -944,7 +946,7 @@ internal fun CapsuleImmersiveContent(
         // Once this exact artwork has decoded, dispose the invisible Coil
         // preloader. Keeping it alive while VIDEO runs doubled retained image
         // nodes and graphics layers for no visual benefit.
-        if (capsuleImmersiveNeedsArtworkPreload(coverImageReady, artworkTone.ready, artworkTone.displayUrl)) {
+        if (open && capsuleImmersiveNeedsArtworkPreload(coverImageReady, artworkTone.ready, artworkTone.displayUrl)) {
             // Restart the Coil painter only after a failed attempt, never each
             // recomposition. The existing sampled URL and palette remain paired.
             key(mediaMetadata.id, artworkTone.displayUrl, coverLoadRetry) {
@@ -1042,7 +1044,7 @@ internal fun CapsuleImmersiveContent(
                         CapsuleVideoAmbientBackdrop(
                             bands = if (isVideo) videoAmbientBands else emptyList(),
                             field = liveField,
-                            animated = isVideo,
+                            animated = isVideo && visible && !sceneTransitioning,
                             modifier = Modifier.fillMaxSize(),
                             fallbackFloor = Color(0xFF111116),
                             coverFraction = coverFraction,

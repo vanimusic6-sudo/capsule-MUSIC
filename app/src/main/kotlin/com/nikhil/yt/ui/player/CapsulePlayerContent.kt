@@ -121,6 +121,8 @@ import com.nikhil.yt.constants.CapsuleLightCanvasPositionsKey
 import com.nikhil.yt.constants.LyricsSyncOffsetKey
 import com.nikhil.yt.db.entities.LyricsEntity
 import com.nikhil.yt.ui.component.ArtistSelectionItem
+import com.nikhil.yt.ui.component.LocalPlayerPreparingContent
+import com.nikhil.yt.ui.component.LocalPlayerSceneTransition
 import com.nikhil.yt.constants.CropThumbnailToSquareKey
 import com.nikhil.yt.constants.HidePlayerThumbnailKey
 import com.nikhil.yt.extensions.togglePlayPause
@@ -182,7 +184,8 @@ fun CapsulePlayerContent(
     // Backgrounding is different: retain CanvasV2 measurements and editor state so returning does
     // not restart its placement springs. Timers, lyric collection and image requests sleep below.
     val onScreen = appIsOnScreen()
-    if (!open && expansionProgress <= 0.001f) {
+    val preparing = onScreen && LocalPlayerPreparingContent.current
+    if (!open && expansionProgress <= 0.001f && !preparing) {
         Box(Modifier.fillMaxSize())
         return
     }
@@ -444,7 +447,7 @@ fun CapsulePlayerContent(
     val lyricLineActive = lyricLineConfigured && visible && motionActive
 
     val lyricsEntity by
-        if (lyricLineConfigured && motionActive) {
+        if (lyricLineConfigured && motionActive && open) {
             playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
         } else {
             remember { mutableStateOf<LyricsEntity?>(null) }
@@ -1885,11 +1888,12 @@ internal fun CapsuleOrbitButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
+    val animateOrbit = visible && !LocalPlayerSceneTransition.current
     val rotation =
         rememberCapsuleCometRotation(
             isPlaying = isPlaying,
             isLoading = isLoading,
-            visible = visible,
+            visible = animateOrbit,
         )
 
     // Pause dims the orbit/centre as before, while the little travelling dot

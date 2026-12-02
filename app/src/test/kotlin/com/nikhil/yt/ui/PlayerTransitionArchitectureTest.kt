@@ -204,6 +204,19 @@ class PlayerTransitionArchitectureTest {
             bottomSheet.contains(".pointerInput(renderExpandedContent)"))
     }
 
+    @Test fun bothPlayerSkinsActuallyPrepareTheirLayoutsBeforeOpen() {
+        val window = source("com/nikhil/yt/ui/component/PlayerWindow.kt")
+        val light = source("com/nikhil/yt/ui/player/CapsulePlayerContent.kt")
+        val immersion = source("com/nikhil/yt/ui/player/CapsuleImmersiveContent.kt")
+        assertTrue(window.contains("LocalPlayerPreparingContent provides preparingContent"))
+        for (skin in listOf(light, immersion)) {
+            assertTrue(skin.contains("val preparing = onScreen && LocalPlayerPreparingContent.current"))
+            assertTrue(skin.contains("expansionProgress <= 0.001f && !preparing"))
+        }
+        assertTrue(light.contains("if (lyricLineConfigured && motionActive && open)"))
+        assertTrue(immersion.contains("open && capsuleImmersiveNeedsArtworkPreload"))
+    }
+
     @Test
     fun hidingInlineLyricDoesNotPersistTemporaryArtworkHeight() {
         val content = source("com/nikhil/yt/ui/player/CapsulePlayerContent.kt")

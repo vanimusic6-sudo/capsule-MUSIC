@@ -76,8 +76,12 @@ internal fun PlayerWindow(
             state.compactOpenPress || playerPageVisible(state.visualProgress))
     } }
     val sceneTransitioning by remember(state) { derivedStateOf {
-        state.isAnimationRunning || state.compactOpenPress || (state.isExpandedOrExpanding && !state.isExpanded)
+        pressed || state.isAnimationRunning || state.compactOpenPress ||
+            (state.isExpandedOrExpanding && !state.isExpanded)
     } }
+    // Prepare the real layout during DOWN, before semantic open intent. A cancelled
+    // press removes it normally; there is no resident hidden full-player tree.
+    val preparingContent = compactInteractive && (pressed || state.compactOpenPress)
     val pageDraws by remember(state) { derivedStateOf { playerPageVisible(state.visualProgress) } }
     val liftShadowDraws by remember(state) { derivedStateOf { playerLiftShadowAlpha(state.visualProgress) > 0f } }
     val sourceDraws by remember(state) { derivedStateOf {
@@ -209,6 +213,7 @@ internal fun PlayerWindow(
                     CompositionLocalProvider(
                         LocalCapsuleBackgroundMotionEnabled provides (pageDraws && !state.isAnimationRunning),
                         LocalPlayerSceneTransition provides sceneTransitioning,
+                        LocalPlayerPreparingContent provides preparingContent,
                         LocalPlayerMediaTravel provides mediaTravel,
                         LocalPlayerFullInterfaceOwnsReveal provides true,
                         LocalPlayerPageVerticalScale provides pageVerticalScale,
@@ -233,6 +238,9 @@ internal val LocalPlayerNavigationHeight = staticCompositionLocalOf { 0.dp }
 
 /** A cached artwork enters with the page instead of starting a separate reveal. */
 internal val LocalPlayerSceneTransition = staticCompositionLocalOf { false }
+
+/** Measure the incoming layout before UP, without granting visible/runtime ownership. */
+internal val LocalPlayerPreparingContent = compositionLocalOf { false }
 
 /** The full foreground already has a single optical envelope. Its artwork
  * must not multiply it by an independent reveal or zoom during page travel. */

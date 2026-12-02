@@ -161,6 +161,7 @@ class PlayerOpeningMotionTest {
     private val routeEpoch = mutableStateOf(0)
     private var contentMounts = 0
     private var contentDisposals = 0
+    private var contentPreparing = false
     private val measuredContent = mutableListOf<IntSize>()
 
     private fun mount(portraitPoster: Boolean = false, actualArtworkCard: Boolean = false, decodedArtwork: Boolean = true) {
@@ -242,6 +243,8 @@ class PlayerOpeningMotionTest {
                             }
                         },
                     ) {
+                        val preparing = LocalPlayerPreparingContent.current
+                        SideEffect { contentPreparing = preparing }
                         DisposableEffect(Unit) {
                             contentMounts++
                             onDispose { contentDisposals++ }
@@ -754,6 +757,40 @@ class PlayerOpeningMotionTest {
         assertEquals(with(compose.density){20.dp.toPx()},top()-dock,1f)
         compose.runOnIdle {state.snapTo(state.collapsedBound)}
         assertEquals(dock,top(),1f)
+    }
+
+    @Test fun preparingOnDownDoesNotMoveOrRemountTheDestinationOnOpen() {
+        mount()
+        compose.runOnIdle { state.setCompactOpenPress(true) }
+        advance(32)
+        compose.runOnIdle {
+            assertTrue(contentPreparing)
+            assertEquals(1, contentMounts)
+            assertEquals(0f, state.visualProgress, 0f)
+            assertFalse(state.isExpandedOrExpanding)
+            state.setCompactOpenPress(false)
+            state.expandSoft()
+        }
+        advance(80)
+        compose.runOnIdle {
+            assertFalse(contentPreparing)
+            assertEquals(1, contentMounts)
+            assertTrue(state.visualProgress > 0f)
+        }
+    }
+
+    @Test fun cancelledPreparationDoesNotLeaveAHiddenPageMounted() {
+        mount()
+        compose.runOnIdle { state.setCompactOpenPress(true) }
+        advance(32)
+        compose.runOnIdle { state.setCompactOpenPress(false) }
+        advance(32)
+        compose.runOnIdle {
+            assertEquals(1, contentMounts)
+            assertEquals(1, contentDisposals)
+            assertTrue(state.isCollapsed)
+            assertFalse(state.isAnimationRunning)
+        }
     }
 
     @Test fun firstTapPreparesThePlayerThenMovesWithinThreeDisplayFrames() {
