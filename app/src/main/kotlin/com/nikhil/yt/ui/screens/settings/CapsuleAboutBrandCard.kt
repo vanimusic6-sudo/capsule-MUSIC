@@ -2,11 +2,21 @@
 package com.nikhil.yt.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,12 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,43 +39,56 @@ import androidx.compose.ui.unit.sp
 import com.nikhil.yt.BuildConfig
 import com.nikhil.yt.R
 
-/** The unboxed comet is part of the background composition, not an app icon tile. */
+/** A short material-style reveal using the actual Capsule mark.
+ * No external artwork, bitmaps, perpetual loops or changes to app behavior. */
 @Composable
 internal fun CapsuleAboutBrandCard() {
     val reveal = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(600)) }
+    LaunchedEffect(Unit) {
+        reveal.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 105f, visibilityThreshold = 0.001f))
+    }
     val scheme = MaterialTheme.colorScheme
     val ink = scheme.onSurface
     val material = scheme.surfaceContainerHigh
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(material)) {
-        val markSize = minOf(maxWidth * .78f, 260.dp)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(material)) {
         Canvas(Modifier.matchParentSize()) {
-            drawRect(Brush.linearGradient(listOf(scheme.surfaceContainerLow, material, scheme.surfaceContainerHighest),
-                start=Offset.Zero,end=Offset(size.width,size.height)))
-            drawRect(Brush.radialGradient(listOf(scheme.primary.copy(alpha=.12f),Color.Transparent),
-                center=Offset(size.width*.78f,size.height*.38f),radius=size.width.coerceAtLeast(1f)*.65f))
+            val t = reveal.value.coerceIn(0f, 1f)
+            drawRect(Brush.linearGradient(listOf(scheme.surfaceContainerHighest, material, scheme.surfaceContainerLow),
+                start = Offset.Zero, end = Offset(size.width, size.height)))
+            val extent = size.width * .58f
+            val x = size.width * .78f
+            val y = size.height * .34f
+            for (i in 0..2) {
+                val w = extent + i * 19.dp.toPx()
+                val h = w * .49f
+                drawRoundRect(ink.copy(alpha = (.065f-i*.013f)*t),
+                    topLeft = Offset(x-w*.5f + (1f-t)*20.dp.toPx(), y-h*.5f),
+                    size = Size(w,h), cornerRadius = CornerRadius(h*.5f),
+                    style = Stroke(width = 1.dp.toPx()))
+            }
         }
-        Image(painter=painterResource(R.drawable.ic_capsule_monochrome),contentDescription=null,
-            colorFilter=ColorFilter.tint(ink),
-            modifier=Modifier.align(Alignment.CenterEnd).offset(x=markSize*.16f,y=(-12).dp).size(markSize)
-                .graphicsLayer {
-                    val t=reveal.value
-                    alpha=.18f+.26f*t
-                    scaleX=.93f+.07f*t
-                    scaleY=scaleX
-                    translationX=(1f-t)*14.dp.toPx()
-                })
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-            0f to material,.38f to material.copy(alpha=.91f),.66f to material.copy(alpha=.20f),1f to Color.Transparent)))
-        Column(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=24.dp)) {
-            Spacer(Modifier.height(38.dp))
-            Text("capsule",color=ink,fontSize=36.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1.7).sp,lineHeight=42.sp)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp)) {
+            Image(
+                painter = painterResource(R.drawable.ic_capsule_monochrome),
+                colorFilter = ColorFilter.tint(ink),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(76.dp).graphicsLayer {
+                    val p = reveal.value
+                    scaleX = .88f + .12f * p
+                    scaleY = scaleX
+                },
+            )
+            Spacer(Modifier.height(18.dp))
+            Text("capsule", color = ink, fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = (-1.7).sp, lineHeight = 42.sp)
             Spacer(Modifier.height(14.dp))
-            Text(stringResource(R.string.capsule_about_version_badge,BuildConfig.VERSION_NAME.trim(),
-                stringResource(if(BuildConfig.DEBUG) R.string.capsule_about_debug else R.string.capsule_about_stable)),
-                style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,
-                modifier=Modifier.clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerLow)
-                    .padding(horizontal=12.dp,vertical=7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.capsule_about_version_badge, BuildConfig.VERSION_NAME.trim(),
+                    stringResource(if (BuildConfig.DEBUG) R.string.capsule_about_debug else R.string.capsule_about_stable)),
+                    style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerLow)
+                        .padding(horizontal = 12.dp, vertical = 7.dp))
+            }
         }
     }
 }
