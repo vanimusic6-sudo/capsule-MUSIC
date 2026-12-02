@@ -200,7 +200,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.palette),
+                    icon = painterResource(R.drawable.capsule_setting_appearance),
                     title = stringResource(R.string.capsule_settings_appearance),
                     onClick = { navController.navigate("settings/appearance") }
                 )
@@ -219,7 +219,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.edit),
+                    icon = painterResource(R.drawable.capsule_setting_edit),
                     title = stringResource(R.string.capsule_customize_title),
                     onClick = { navController.navigate("settings/capsule_customize") }
                 )
@@ -246,7 +246,7 @@ fun VeluneSettingsScreen(
                     )
                 } else {
                     SettingsItemScreenshotStyle(
-                        icon = painterResource(R.drawable.account),
+                        icon = painterResource(R.drawable.capsule_setting_account),
                         title = stringResource(R.string.capsule_settings_account),
                         onClick = { navController.navigate("settings/account") }
                     )
@@ -266,7 +266,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.multi_user),
+                    icon = painterResource(R.drawable.capsule_setting_people),
                     title = stringResource(R.string.capsule_settings_listen_together),
                     onClick = { navController.navigate("settings/music_together") }
                 )
@@ -285,7 +285,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.play),
+                    icon = painterResource(R.drawable.capsule_setting_player),
                     title = stringResource(R.string.capsule_settings_player),
                     onClick = { navController.navigate("settings/player") }
                 )
@@ -305,7 +305,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.play),
+                    icon = painterResource(R.drawable.capsule_setting_video),
                     title = stringResource(R.string.capsule_settings_video),
                     onClick = { navController.navigate("settings/video_playback") }
                 )
@@ -325,7 +325,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.language),
+                    icon = painterResource(R.drawable.capsule_setting_language),
                     title = stringResource(R.string.capsule_settings_content),
                     onClick = { navController.navigate("settings/content") }
                 )
@@ -364,7 +364,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.integration),
+                    icon = painterResource(R.drawable.capsule_setting_route),
                     title = stringResource(R.string.capsule_settings_integration),
                     onClick = { navController.navigate("settings/integration") }
                 )
@@ -384,7 +384,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.security),
+                    icon = painterResource(R.drawable.capsule_setting_shield),
                     title = stringResource(R.string.capsule_settings_privacy),
                     onClick = { navController.navigate("settings/privacy") }
                 )
@@ -403,7 +403,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.storage),
+                    icon = painterResource(R.drawable.capsule_setting_storage),
                     title = stringResource(R.string.capsule_settings_storage),
                     onClick = { navController.navigate("settings/storage") }
                 )
@@ -422,7 +422,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.backup),
+                    icon = painterResource(R.drawable.capsule_setting_backup),
                     title = stringResource(R.string.capsule_settings_backup),
                     onClick = { navController.navigate("settings/backup_restore") }
                 )
@@ -446,7 +446,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.experiment),
+                    icon = painterResource(R.drawable.capsule_setting_lab),
                     title = stringResource(R.string.capsule_settings_developer),
                     onClick = { navController.navigate("settings/misc") }
                 )
@@ -466,7 +466,7 @@ fun VeluneSettingsScreen(
                     ),
                 ) {
                 SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.info),
+                    icon = painterResource(R.drawable.capsule_setting_info),
                     title = stringResource(R.string.capsule_settings_about),
                     onClick = { navController.navigate("settings/about") }
                 )

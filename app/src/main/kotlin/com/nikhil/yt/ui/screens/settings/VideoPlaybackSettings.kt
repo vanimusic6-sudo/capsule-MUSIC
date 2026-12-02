@@ -69,6 +69,8 @@ fun VideoPlaybackSettings(
             ),
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.VIDEO)
+
         PreferenceGroupTitle(title = stringResource(R.string.capsule_video_quality_title))
 
         Surface(

@@ -449,6 +449,8 @@ fun AppearanceSettings(
          * =========================
          */
 
+        CapsuleSettingsBanner(SettingsBannerKind.APPEARANCE)
+
         PreferenceGroupTitle(
             title =
                 stringResource(
@@ -467,7 +469,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.contrast,
+                        R.drawable.capsule_setting_theme,
                     ),
                     null,
                 )
@@ -489,7 +491,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.album,
+                        R.drawable.capsule_setting_theme,
                     ),
                     null,
                 )
@@ -521,7 +523,7 @@ fun AppearanceSettings(
                 icon = {
                     Icon(
                         painterResource(
-                            R.drawable.format_paint,
+                            R.drawable.capsule_setting_color,
                         ),
                         null,
                     )
@@ -545,7 +547,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.dark_mode,
+                        R.drawable.capsule_setting_theme,
                     ),
                     null,
                 )
@@ -590,7 +592,7 @@ fun AppearanceSettings(
                 icon = {
                     Icon(
                         painterResource(
-                            R.drawable.contrast,
+                            R.drawable.capsule_setting_theme,
                         ),
                         null,
                     )
@@ -618,7 +620,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.blur_off,
+                        R.drawable.capsule_setting_blur,
                     ),
                     null,
                 )
@@ -661,7 +663,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.grid_view,
+                        R.drawable.capsule_setting_library,
                     ),
                     null,
                 )
@@ -688,7 +690,7 @@ fun AppearanceSettings(
 
         EnumListPreference(
             title = { Text(stringResource(R.string.capsule_player_design)) },
-            icon = { Icon(painterResource(R.drawable.play), contentDescription = null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_player), contentDescription = null) },
             selectedValue = playerDesign,
             onValueSelected = onPlayerDesignChange,
             valueText = {
@@ -702,7 +704,7 @@ fun AppearanceSettings(
         SwitchPreference(
             title = { Text(stringResource(R.string.capsule_scroll_to_lyrics_title)) },
             description = stringResource(R.string.capsule_scroll_to_lyrics_description),
-            icon = { Icon(painterResource(R.drawable.lyrics), contentDescription = null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
             checked = scrollToLyrics,
             onCheckedChange = onScrollToLyricsChange,
         )
@@ -712,7 +714,7 @@ fun AppearanceSettings(
             SwitchPreference(
                 title = { Text(stringResource(R.string.capsule_light_lyric_line)) },
                 description = stringResource(R.string.capsule_light_lyric_line_description),
-                icon = { Icon(painterResource(R.drawable.lyrics), contentDescription = null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
                 checked = lyricLineEnabled,
                 onCheckedChange = onLyricLineEnabledChange,
             )
@@ -729,7 +731,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.gradient,
+                        R.drawable.capsule_setting_color,
                     ),
                     null,
                 )
@@ -773,7 +775,7 @@ fun AppearanceSettings(
         SwitchPreference(
             title = { Text(stringResource(R.string.capsule_video_ambient_title)) },
             description = stringResource(R.string.capsule_video_ambient_description),
-            icon = { Icon(painterResource(R.drawable.gradient), contentDescription = null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_color), contentDescription = null) },
             checked = videoAmbientEnabled,
             onCheckedChange = onVideoAmbientEnabledChange,
         )
@@ -784,7 +786,7 @@ fun AppearanceSettings(
             },
             icon = {
                 Icon(
-                    painterResource(R.drawable.album),
+                    painterResource(R.drawable.capsule_setting_color),
                     contentDescription = null,
                 )
             },
@@ -826,7 +828,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.hide_image,
+                        R.drawable.capsule_setting_image,
                     ),
                     null,
                 )
@@ -854,7 +856,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.image,
+                        R.drawable.capsule_setting_crop,
                     ),
                     null,
                 )
@@ -878,7 +880,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.swipe,
+                        R.drawable.capsule_setting_image,
                     ),
                     null,
                 )
@@ -1034,7 +1036,7 @@ fun AppearanceSettings(
                 icon = {
                     Icon(
                         painterResource(
-                            R.drawable.tune,
+                            R.drawable.capsule_setting_gesture,
                         ),
                         null,
                     )
@@ -1070,7 +1072,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.lyrics,
+                        R.drawable.capsule_setting_text,
                     ),
                     null,
                 )
@@ -1106,7 +1108,7 @@ fun AppearanceSettings(
             description = stringResource(R.string.lyrics_use_player_theme_description),
             icon = {
                 Icon(
-                    painterResource(R.drawable.palette),
+                    painterResource(R.drawable.capsule_setting_lyrics),
                     null,
                 )
             },
@@ -1125,7 +1127,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.animation,
+                        R.drawable.capsule_setting_lyrics,
                     ),
                     null,
                 )
@@ -1186,7 +1188,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.lyrics,
+                        R.drawable.capsule_setting_lyrics,
                     ),
                     null,
                 )
@@ -1209,7 +1211,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.lyrics,
+                        R.drawable.capsule_setting_lyrics,
                     ),
                     null,
                 )
@@ -1354,7 +1356,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.text_fields,
+                        R.drawable.capsule_setting_text,
                     ),
                     null,
                 )
@@ -1509,7 +1511,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.text_fields,
+                        R.drawable.capsule_setting_text,
                     ),
                     null,
                 )
@@ -1547,7 +1549,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.nav_bar,
+                        R.drawable.capsule_setting_navigation,
                     ),
                     null,
                 )
@@ -1589,7 +1591,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.tab,
+                        R.drawable.capsule_setting_library,
                     ),
                     null,
                 )
@@ -1652,7 +1654,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.filter_alt,
+                        R.drawable.capsule_setting_library,
                     ),
                     null,
                 )
@@ -1676,7 +1678,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.swipe,
+                        R.drawable.capsule_setting_gesture,
                     ),
                     null,
                 )
@@ -1699,7 +1701,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.nav_bar,
+                        R.drawable.capsule_setting_navigation,
                     ),
                     null,
                 )
@@ -1722,7 +1724,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.grid_view,
+                        R.drawable.capsule_setting_grid,
                     ),
                     null,
                 )
@@ -1773,7 +1775,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.favorite,
+                        R.drawable.capsule_setting_heart,
                     ),
                     null,
                 )
@@ -1797,7 +1799,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.offline,
+                        R.drawable.capsule_setting_download,
                     ),
                     null,
                 )
@@ -1821,7 +1823,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.trending_up,
+                        R.drawable.capsule_setting_trend,
                     ),
                     null,
                 )
@@ -1845,7 +1847,7 @@ fun AppearanceSettings(
             icon = {
                 Icon(
                     painterResource(
-                        R.drawable.cached,
+                        R.drawable.capsule_setting_storage,
                     ),
                     null,
                 )

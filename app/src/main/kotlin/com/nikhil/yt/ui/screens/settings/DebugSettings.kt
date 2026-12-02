@@ -195,6 +195,8 @@ fun DebugSettings(
                 .padding(bottom = settingsBottomContentPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            CapsuleSettingsBanner(SettingsBannerKind.LAB)
+
             PreferenceGroupTitle(
                 title = stringResource(R.string.experimental_features)
             )
@@ -219,7 +221,7 @@ fun DebugSettings(
             SwitchPreference(
                 title = { Text(stringResource(R.string.enable_debug_logging)) },
                 description = stringResource(R.string.enable_debug_logging_desc),
-                icon = { Icon(painterResource(R.drawable.manage_search), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lab), null) },
                 checked = debugLoggingEnabled,
                 onCheckedChange = onDebugLoggingEnabledChange
             )
@@ -235,7 +237,7 @@ fun DebugSettings(
             SwitchPreference(
                 title = { Text(stringResource(R.string.show_nerd_stats)) },
                 description = stringResource(R.string.description_show_nerd_stats),
-                icon = { Icon(painterResource(R.drawable.stats), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lab), null) },
                 checked = showNerdStats,
                 onCheckedChange = onShowNerdStatsChange
             )
@@ -243,7 +245,7 @@ fun DebugSettings(
             SwitchPreference(
                 title = { Text(stringResource(R.string.display_codec_on_player)) },
                 description = stringResource(R.string.description_display_codec_on_player),
-                icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_wave), null) },
                 checked = showCodecOnPlayer,
                 onCheckedChange = onShowCodecOnPlayerChange
             )
@@ -251,7 +253,7 @@ fun DebugSettings(
             SwitchPreference(
                 title = { Text(stringResource(R.string.dev_force_sabr_audio)) },
                 description = stringResource(R.string.dev_force_sabr_audio_description),
-                icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lab), null) },
                 checked = forceSabrAudio,
                 onCheckedChange = onForceSabrAudioChange
             )
@@ -438,7 +440,7 @@ private fun DiscordDebugSection() {
                 DebugTimestampItem(
                     label = stringResource(R.string.last_start),
                     value = lastStart,
-                    icon = R.drawable.play
+                    icon = R.drawable.capsule_setting_player
                 )
                 DebugTimestampItem(
                     label = stringResource(R.string.last_end),
@@ -582,7 +584,7 @@ private fun LogViewerPanel() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.manage_search),
+                        painter = painterResource(R.drawable.capsule_setting_search),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -610,7 +612,7 @@ private fun LogViewerPanel() {
                         onClick = { levelsMenuExpanded = true }
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.filter_alt),
+                            painter = painterResource(R.drawable.capsule_setting_filter),
                             contentDescription = stringResource(R.string.filter_levels)
                         )
                     }
@@ -688,7 +690,7 @@ private fun LogViewerPanel() {
                             },
                             leadingIcon = {
                                 Icon(
-                                    painter = painterResource(R.drawable.restore),
+                                    painter = painterResource(R.drawable.capsule_setting_restore),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -768,7 +770,7 @@ private fun LogViewerPanel() {
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.clear_all),
+                        painter = painterResource(R.drawable.capsule_setting_delete),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -791,7 +793,7 @@ private fun LogViewerPanel() {
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.share),
+                        painter = painterResource(R.drawable.capsule_setting_share),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1085,7 +1087,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            painter = painterResource(R.drawable.graphic_eq),
+                            painter = painterResource(R.drawable.capsule_setting_wave),
                             contentDescription = null,
                             modifier = Modifier.size(24.dp),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1110,7 +1112,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
 
             if (mediaMetadata != null) {
                 NerdStatCard(
-                    icon = R.drawable.music_note,
+                    icon = R.drawable.capsule_setting_music,
                     label = stringResource(R.string.track_label),
                     value = mediaMetadata?.title ?: stringResource(R.string.no_track_playing),
                     accentColor = MaterialTheme.colorScheme.primary
@@ -1122,7 +1124,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         NerdStatChip(
-                            icon = R.drawable.graphic_eq,
+                            icon = R.drawable.capsule_setting_wave,
                             label = stringResource(R.string.codec_label),
                             value = currentFormat?.mimeType?.substringAfter("/")?.uppercase()
                                 ?: stringResource(R.string.unknown_codec),
@@ -1131,7 +1133,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
 
                         val bitrateKbps = currentFormat?.bitrate?.let { it / 1000 } ?: 0
                         NerdStatChip(
-                            icon = R.drawable.speed,
+                            icon = R.drawable.capsule_setting_speed,
                             label = stringResource(R.string.bitrate_label),
                             value = if (bitrateKbps > 0) "$bitrateKbps kbps" else stringResource(R.string.unknown_bitrate),
                             modifier = Modifier.weight(1f)
@@ -1144,14 +1146,14 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                     ) {
                         val sampleRateKhz = currentFormat?.sampleRate?.let { (it / 1000.0).roundToInt() } ?: 0
                         NerdStatChip(
-                            icon = R.drawable.waves,
+                            icon = R.drawable.capsule_setting_wave,
                             label = stringResource(R.string.sample_rate_label),
                             value = if (sampleRateKhz > 0) "$sampleRateKhz kHz" else stringResource(R.string.unknown_sample_rate),
                             modifier = Modifier.weight(1f)
                         )
 
                         NerdStatChip(
-                            icon = R.drawable.storage,
+                            icon = R.drawable.capsule_setting_storage,
                             label = stringResource(R.string.content_length_label),
                             value = currentFormat?.contentLength?.let {
                                 if (it > 0) "${String.format("%.2f", it / 1024.0 / 1024.0)} MB"
@@ -1247,7 +1249,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                     }
 
                     NerdStatChip(
-                        icon = R.drawable.status,
+                        icon = R.drawable.capsule_setting_network,
                         label = stringResource(R.string.state_label),
                         value = playbackStateText,
                         modifier = Modifier.weight(1f),
@@ -1255,7 +1257,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                     )
 
                     NerdStatChip(
-                        icon = R.drawable.slow_motion_video,
+                        icon = R.drawable.capsule_setting_video,
                         label = stringResource(R.string.playback_speed_label),
                         value = "${playbackSpeed}x",
                         modifier = Modifier.weight(1f)
@@ -1278,7 +1280,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.token),
+                                painter = painterResource(R.drawable.capsule_setting_key),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1311,7 +1313,7 @@ private fun NerdStatsSection(playerConnection: com.nikhil.yt.playback.PlayerConn
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.music_note),
+                            painter = painterResource(R.drawable.capsule_setting_music),
                             contentDescription = null,
                             modifier = Modifier
                                 .size(48.dp)

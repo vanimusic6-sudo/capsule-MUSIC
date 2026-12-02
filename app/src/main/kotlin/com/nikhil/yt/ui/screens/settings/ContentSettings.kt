@@ -124,11 +124,13 @@ fun ContentSettings(
             overscrollEffect = null)
             .padding(bottom = settingsBottomContentPadding()),
     ) {
+        CapsuleSettingsBanner(SettingsBannerKind.CONTENT)
+
         PreferenceGroupTitle(title = stringResource(R.string.general))
         if (advancedSettings) {
         ListPreference(
             title = { Text(stringResource(R.string.content_language)) },
-            icon = { Icon(painterResource(R.drawable.language), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
             selectedValue = contentLanguage,
             values = listOf(SYSTEM_DEFAULT) + LanguageCodeToName.keys.toList(),
             valueText = {
@@ -152,7 +154,7 @@ fun ContentSettings(
         if (advancedSettings) {
         ListPreference(
             title = { Text(stringResource(R.string.content_country)) },
-            icon = { Icon(painterResource(R.drawable.location_on), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
             selectedValue = contentCountry,
             values = listOf(SYSTEM_DEFAULT) + CountryCodeToName.keys.toList(),
             valueText = {
@@ -174,7 +176,7 @@ fun ContentSettings(
 
         SwitchPreference(
             title = { Text(stringResource(R.string.hide_explicit)) },
-            icon = { Icon(painterResource(R.drawable.explicit), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_shield), null) },
             checked = hideExplicit,
             onCheckedChange = onHideExplicitChange,
         )
@@ -184,7 +186,7 @@ fun ContentSettings(
         SwitchPreference(
             title = { Text(stringResource(R.string.capsule_discovery_toggle)) },
             description = stringResource(R.string.capsule_discovery_toggle_desc),
-            icon = { Icon(painterResource(R.drawable.music_note), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_music), null) },
             checked = experimentalSourcesEnabled,
             onCheckedChange = setExperimentalSourcesEnabled,
         )
@@ -193,7 +195,7 @@ fun ContentSettings(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             PreferenceEntry(
                 title = { Text(stringResource(R.string.app_language)) },
-                icon = { Icon(painterResource(R.drawable.language), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
                 onClick = {
                     context.startActivity(
                         Intent(
@@ -208,7 +210,7 @@ fun ContentSettings(
         else {
             ListPreference(
                 title = { Text(stringResource(R.string.app_language)) },
-                icon = { Icon(painterResource(R.drawable.language), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
                 selectedValue = appLanguage,
                 values = listOf(SYSTEM_DEFAULT) + LanguageCodeToName.keys.toList(),
                 valueText = {
@@ -233,7 +235,7 @@ fun ContentSettings(
         if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.enable_proxy)) },
-            icon = { Icon(painterResource(R.drawable.wifi_proxy), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_network), null) },
             checked = proxyEnabled,
             onCheckedChange = onProxyEnabledChange,
         )
@@ -241,6 +243,7 @@ fun ContentSettings(
         if (advancedSettings && proxyEnabled) {
             Column {
                 ListPreference(
+                    icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_network), contentDescription = null) },
                     title = { Text(stringResource(R.string.proxy_type)) },
                     selectedValue = proxyType,
                     values = listOf(Proxy.Type.HTTP, Proxy.Type.SOCKS),
@@ -248,6 +251,7 @@ fun ContentSettings(
                     onValueSelected = onProxyTypeChange,
                 )
                 EditTextPreference(
+                    icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_network), contentDescription = null) },
                     title = { Text(stringResource(R.string.proxy_url)) },
                     value = proxyUrl,
                     onValueChange = onProxyUrlChange,
@@ -255,7 +259,7 @@ fun ContentSettings(
                 SwitchPreference(
                     title = { Text(stringResource(R.string.stream_bypass_proxy)) },
                     description = stringResource(R.string.stream_bypass_proxy_desc),
-                    icon = { Icon(painterResource(R.drawable.wifi_proxy), null) },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_network), null) },
                     checked = streamBypassProxy,
                     onCheckedChange = {
                         onStreamBypassProxyChange(it)
@@ -266,53 +270,54 @@ fun ContentSettings(
         }
 
         if (advancedSettings) {
-            PreferenceGroupTitle(title = stringResource(R.string.lyrics))
+            CapsuleSettingsBanner(SettingsBannerKind.LYRICS)
+        PreferenceGroupTitle(title = stringResource(R.string.lyrics))
             SwitchPreference(
                 title = { Text("Better Lyrics · Portato (QQ)") },
                 description = stringResource(R.string.lyrics_provider_portato_description),
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enablePortato,
                 onCheckedChange = onEnablePortatoChange,
             )
             SwitchPreference(
                 title = { Text("Better Lyrics (TTML)") },
                 description = "Синхронизация по слогам; для новых текстов API может требовать ключ.",
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableBetterLyrics,
                 onCheckedChange = onEnableBetterLyricsChange,
             )
             SwitchPreference(
                 title = { Text("LRCLIB") },
                 description = stringResource(R.string.lyrics_provider_lrclib_description),
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableLrcLib,
                 onCheckedChange = onEnableLrcLibChange,
             )
             SwitchPreference(
                 title = { Text("YouTube · с синхронизацией") },
                 description = "Только настоящие временные метки YouTube Music.",
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableYoutubeSynced,
                 onCheckedChange = onEnableYoutubeSyncedChange,
             )
             SwitchPreference(
                 title = { Text("KuGou · LRC") },
                 description = "Независимый каталог с построчной синхронизацией.",
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableKugou,
                 onCheckedChange = onEnableKugouChange,
             )
             SwitchPreference(
                 title = { Text("BiniLyrics · TTML") },
                 description = "Дополнительная база TTML, с проверкой длительности.",
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableBinimum,
                 onCheckedChange = onEnableBinimumChange,
             )
             SwitchPreference(
                 title = { Text("YouTube · без синхронизации") },
                 description = "Текст из панели YouTube Music; затем субтитры.",
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableYoutubePlain,
                 onCheckedChange = onEnableYoutubePlainChange,
             )
@@ -322,14 +327,14 @@ fun ContentSettings(
                     R.string.lyrics_provider_priority_summary,
                     lyricsProviderOrder.size,
                 ),
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 onClick = { showLyricsProviderPriorityDialog = true },
             )
         }
         if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
-            icon = { Icon(painterResource(R.drawable.lyrics), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
             checked = lyricsRomanizeJapanese,
             onCheckedChange = onLyricsRomanizeJapaneseChange,
         )
@@ -338,7 +343,7 @@ fun ContentSettings(
         if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_romanize_korean)) },
-            icon = { Icon(painterResource(R.drawable.lyrics), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
             checked = lyricsRomanizeKorean,
             onCheckedChange = onLyricsRomanizeKoreanChange,
         )
@@ -347,7 +352,7 @@ fun ContentSettings(
         if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.preload_queue_lyrics)) },
-            icon = { Icon(painterResource(R.drawable.lyrics), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
             checked = preloadQueueLyricsEnabled,
             onCheckedChange = onPreloadQueueLyricsEnabledChange,
         )
@@ -355,7 +360,7 @@ fun ContentSettings(
         if (advancedSettings && preloadQueueLyricsEnabled) {
             NumberPickerPreference(
                 title = { Text(stringResource(R.string.queue_lyrics_preload_count)) },
-                icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 value = queueLyricsPreloadCount,
                 onValueChange = onQueueLyricsPreloadCountChange,
                 minValue = 0,
@@ -370,7 +375,7 @@ fun ContentSettings(
         if (advancedSettings) {
         EditTextPreference(
             title = { Text(stringResource(R.string.top_length)) },
-            icon = { Icon(painterResource(R.drawable.trending_up), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_trend), null) },
             value = lengthTop,
             isInputValid = { it.toIntOrNull()?.let { num -> num > 0 } == true },
             onValueChange = onLengthTopChange,
@@ -379,7 +384,7 @@ fun ContentSettings(
         if (advancedSettings) {
         ListPreference(
             title = { Text(stringResource(R.string.set_quick_picks)) },
-            icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_home), null) },
             selectedValue = quickPicks,
             values = listOf(QuickPicks.QUICK_PICKS, QuickPicks.LAST_LISTEN),
             valueText = {

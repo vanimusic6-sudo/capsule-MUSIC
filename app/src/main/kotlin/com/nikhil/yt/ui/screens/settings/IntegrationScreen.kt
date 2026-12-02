@@ -73,6 +73,8 @@ fun IntegrationScreen(
             )
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.NETWORK)
+
         PreferenceGroupTitle(
                 title = stringResource(R.string.general),
             )
@@ -91,7 +93,7 @@ fun IntegrationScreen(
 
         PreferenceEntry(
             title = { Text(stringResource(R.string.lastfm_integration)) },
-            icon = { Icon(painterResource(R.drawable.token), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_key), null) },
             onClick = {
                 navController.navigate("settings/lastfm")
             },
@@ -99,13 +101,13 @@ fun IntegrationScreen(
         SwitchPreference(
             title = { Text(stringResource(R.string.listenbrainz_scrobbling)) },
             description = stringResource(R.string.listenbrainz_scrobbling_description),
-            icon = { Icon(painterResource(R.drawable.token), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_key), null) },
             checked = listenBrainzEnabled,
             onCheckedChange = onListenBrainzEnabledChange,
         )
         PreferenceEntry(
             title = { Text(if (listenBrainzToken.isBlank()) stringResource(R.string.set_listenbrainz_token) else stringResource(R.string.edit_listenbrainz_token)) },
-            icon = { Icon(painterResource(R.drawable.token), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_key), null) },
             onClick = { showListenBrainzTokenEditor.value = true },
         )
     }

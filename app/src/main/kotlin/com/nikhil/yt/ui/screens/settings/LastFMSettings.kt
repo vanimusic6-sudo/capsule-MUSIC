@@ -285,6 +285,8 @@ fun LastFMSettings(
             )
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.NETWORK)
+
         PreferenceGroupTitle(
             title = stringResource(R.string.account),
         )
@@ -297,7 +299,7 @@ fun LastFMSettings(
                 )
             },
             description = null,
-            icon = { Icon(painterResource(R.drawable.token), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_key), null) },
             trailingContent = {
                 if (isLoggedIn) {
                     OutlinedButton(onClick = {
@@ -323,6 +325,7 @@ fun LastFMSettings(
         )
 
         SwitchPreference(
+            icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_tune), contentDescription = null) },
             title = { Text(stringResource(R.string.enable_scrobbling)) },
             checked = lastfmScrobbling,
             onCheckedChange = onlastfmScrobblingChange,
@@ -330,6 +333,7 @@ fun LastFMSettings(
         )
 
         SwitchPreference(
+            icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_tune), contentDescription = null) },
             title = { Text(stringResource(R.string.lastfm_now_playing)) },
             checked = useNowPlaying,
             onCheckedChange = onUseNowPlayingChange,
@@ -394,6 +398,7 @@ fun LastFMSettings(
         }
 
         PreferenceEntry(
+            icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_tune), contentDescription = null) },
             title = { Text(stringResource(R.string.scrobble_min_track_duration)) },
             description = "${minTrackDuration}s",
             onClick = { showMinTrackDurationDialog = true }
@@ -453,6 +458,7 @@ fun LastFMSettings(
         }
 
         PreferenceEntry(
+            icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_tune), contentDescription = null) },
             title = { Text(stringResource(R.string.scrobble_delay_percent)) },
             description = "${(scrobbleDelayPercent * 100).roundToInt()}%",
             onClick = { showScrobbleDelayPercentDialog = true }
@@ -512,6 +518,7 @@ fun LastFMSettings(
         }
 
         PreferenceEntry(
+            icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_tune), contentDescription = null) },
             title = { Text(stringResource(R.string.scrobble_delay_minutes)) },
             description = "${scrobbleDelaySeconds}s",
             onClick = { showScrobbleDelaySecondsDialog = true }

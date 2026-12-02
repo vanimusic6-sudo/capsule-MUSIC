@@ -382,6 +382,8 @@ fun PlayerSettings(
             ),
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.PLAYBACK)
+
         PreferenceGroupTitle(
             title = stringResource(R.string.player),
         )
@@ -390,7 +392,7 @@ fun PlayerSettings(
             title = { Text(stringResource(R.string.audio_quality)) },
             icon = {
                 Icon(
-                    painterResource(R.drawable.graphic_eq),
+                    painterResource(R.drawable.capsule_setting_wave),
                     null,
                 )
             },
@@ -429,7 +431,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.integration),
+                    painterResource(R.drawable.capsule_setting_network),
                     null,
                 )
             },
@@ -455,7 +457,7 @@ fun PlayerSettings(
             title = { Text(stringResource(R.string.hearing_care_title)) },
             description = stringResource(R.string.hearing_care_description),
             icon = {
-                Icon(painterResource(R.drawable.volume_up), null)
+                Icon(painterResource(R.drawable.capsule_setting_volume), null)
             },
             checked = safeListeningEnabled,
             onCheckedChange = { newValue ->
@@ -471,7 +473,7 @@ fun PlayerSettings(
             PreferenceEntry(
                 title = { Text(stringResource(R.string.hearing_care_resume)) },
                 description = stringResource(R.string.hearing_care_override_active),
-                icon = { Icon(painterResource(R.drawable.volume_up), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_volume), null) },
                 onClick = { setSafeListeningOverrideUntil(0L) },
             )
         }
@@ -486,7 +488,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.android_cell),
+                    painterResource(R.drawable.capsule_setting_network),
                     null,
                 )
             },
@@ -501,7 +503,7 @@ fun PlayerSettings(
             },
             icon = {
                 Icon(
-                    painterResource(R.drawable.history),
+                    painterResource(R.drawable.capsule_setting_history),
                     null,
                 )
             },
@@ -525,7 +527,7 @@ fun PlayerSettings(
             },
             icon = {
                 Icon(
-                    painterResource(R.drawable.fast_forward),
+                    painterResource(R.drawable.capsule_setting_wave),
                     null,
                 )
             },
@@ -542,7 +544,7 @@ fun PlayerSettings(
             },
             icon = {
                 Icon(
-                    painterResource(R.drawable.volume_up),
+                    painterResource(R.drawable.capsule_setting_wave),
                     null,
                 )
             },
@@ -560,7 +562,7 @@ fun PlayerSettings(
                 stringResource(R.string.audio_offload_desc),
             icon = {
                 Icon(
-                    painterResource(R.drawable.speed),
+                    painterResource(R.drawable.capsule_setting_wave),
                     null,
                 )
             },
@@ -614,7 +616,7 @@ fun PlayerSettings(
             SwitchPreference(
                 title = { Text(stringResource(R.string.prefer_aac_audio)) },
                 description = stringResource(R.string.prefer_aac_audio_description),
-                icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_wave), null) },
                 checked = preferAacAudio,
                 onCheckedChange = onPreferAacAudioChange,
             )
@@ -634,7 +636,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.volume_off),
+                    painterResource(R.drawable.capsule_setting_volume),
                     null,
                 )
             },
@@ -656,7 +658,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.bluetooth),
+                    painterResource(R.drawable.capsule_setting_bluetooth),
                     null,
                 )
             },
@@ -679,7 +681,7 @@ fun PlayerSettings(
                 stringResource(R.string.persistent_queue_desc),
             icon = {
                 Icon(
-                    painterResource(R.drawable.queue_music),
+                    painterResource(R.drawable.capsule_setting_queue),
                     null,
                 )
             },
@@ -697,7 +699,7 @@ fun PlayerSettings(
                 stringResource(R.string.permanent_shuffle_desc),
             icon = {
                 Icon(
-                    painterResource(R.drawable.shuffle),
+                    painterResource(R.drawable.capsule_setting_shuffle),
                     null,
                 )
             },
@@ -716,7 +718,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.download),
+                    painterResource(R.drawable.capsule_setting_download),
                     null,
                 )
             },
@@ -739,7 +741,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.skip_next),
+                    painterResource(R.drawable.capsule_setting_skip),
                     null,
                 )
             },
@@ -765,7 +767,7 @@ fun PlayerSettings(
             },
             icon = {
                 Icon(
-                    painterResource(R.drawable.clear_all),
+                    painterResource(R.drawable.capsule_setting_delete),
                     null,
                 )
             },
@@ -785,7 +787,7 @@ fun PlayerSettings(
                     .joinToString("  "),
             icon = {
                 Icon(
-                    painterResource(R.drawable.artist),
+                    painterResource(R.drawable.capsule_setting_tag),
                     null,
                 )
             },
@@ -810,7 +812,7 @@ fun PlayerSettings(
                 ),
             icon = {
                 Icon(
-                    painterResource(R.drawable.style),
+                    painterResource(R.drawable.capsule_setting_tag),
                     null,
                 )
             },

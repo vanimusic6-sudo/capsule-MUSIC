@@ -155,19 +155,21 @@ fun PrivacySettings(
             )
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.PRIVACY)
+
         PreferenceGroupTitle(
             title = stringResource(R.string.listen_history)
         )
 
         SwitchPreference(
             title = { Text(stringResource(R.string.pause_listen_history)) },
-            icon = { Icon(painterResource(R.drawable.history), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_history), null) },
             checked = pauseListenHistory,
             onCheckedChange = onPauseListenHistoryChange,
         )
         PreferenceEntry(
             title = { Text(stringResource(R.string.clear_listen_history)) },
-            icon = { Icon(painterResource(R.drawable.delete_history), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_history), null) },
             onClick = { showClearListenHistoryDialog = true },
         )
 
@@ -177,13 +179,13 @@ fun PrivacySettings(
 
         SwitchPreference(
             title = { Text(stringResource(R.string.pause_search_history)) },
-            icon = { Icon(painterResource(R.drawable.search_off), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_history), null) },
             checked = pauseSearchHistory,
             onCheckedChange = onPauseSearchHistoryChange,
         )
         PreferenceEntry(
             title = { Text(stringResource(R.string.clear_search_history)) },
-            icon = { Icon(painterResource(R.drawable.clear_all), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_history), null) },
             onClick = { showClearSearchHistoryDialog = true },
         )
 
@@ -194,7 +196,7 @@ fun PrivacySettings(
         SwitchPreference(
             title = { Text(stringResource(R.string.disable_screenshot)) },
             description = stringResource(R.string.disable_screenshot_desc),
-            icon = { Icon(painterResource(R.drawable.screenshot), null) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_shield), null) },
             checked = disableScreenshot,
             onCheckedChange = onDisableScreenshotChange,
         )

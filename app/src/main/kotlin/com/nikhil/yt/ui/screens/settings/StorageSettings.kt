@@ -226,6 +226,8 @@ fun StorageSettings(
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item(key = "capsule-settings-visual") { CapsuleSettingsBanner(SettingsBannerKind.STORAGE, modifier = Modifier, horizontalInset = 0.dp) }
+
             item {
                 Row(
                     modifier =
@@ -267,7 +269,7 @@ fun StorageSettings(
 
             item {
                 NewCacheCard(
-                    icon = R.drawable.ic_download,
+                    icon = R.drawable.capsule_setting_download,
                     title = stringResource(R.string.downloaded_songs),
                     description =
                         stringResource(
@@ -308,7 +310,7 @@ fun StorageSettings(
                     }
 
                 NewCacheCard(
-                    icon = R.drawable.ic_music,
+                    icon = R.drawable.capsule_setting_music,
                     title = stringResource(R.string.song_cache),
                     description = songDesc,
                     progress =
@@ -330,7 +332,7 @@ fun StorageSettings(
 
             item {
                 NewCacheCard(
-                    icon = R.drawable.motion_photos_on,
+                    icon = R.drawable.capsule_setting_video,
                     title = stringResource(R.string.video_cache),
                     description =
                         "${formatFileSize(videoCacheSize)} / " +
@@ -362,7 +364,7 @@ fun StorageSettings(
                     }
 
                 NewCacheCard(
-                    icon = R.drawable.image,
+                    icon = R.drawable.capsule_setting_image,
                     title = stringResource(R.string.image_cache),
                     description = imgDesc,
                     progress =

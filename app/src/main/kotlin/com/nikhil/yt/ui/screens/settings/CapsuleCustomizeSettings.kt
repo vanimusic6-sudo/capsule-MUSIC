@@ -328,6 +328,8 @@ fun CapsuleCustomizeSettings(
             ),
         )
 
+        CapsuleSettingsBanner(SettingsBannerKind.CUSTOMIZE)
+
         PreferenceGroupTitle(
             title = stringResource(R.string.capsule_customize_edit_section),
         )
@@ -339,7 +341,7 @@ fun CapsuleCustomizeSettings(
             description = stringResource(R.string.capsule_customize_edit_description),
             icon = {
                 Icon(
-                    painterResource(R.drawable.edit),
+                    painterResource(R.drawable.capsule_setting_edit),
                     contentDescription = null,
                 )
             },
@@ -372,7 +374,7 @@ fun CapsuleCustomizeSettings(
             description = stringResource(R.string.capsule_customize_reset_description),
             icon = {
                 Icon(
-                    painterResource(R.drawable.restore),
+                    painterResource(R.drawable.capsule_setting_restore),
                     contentDescription = null,
                 )
             },
@@ -415,7 +417,7 @@ fun CapsuleCustomizeSettings(
             description = stringResource(R.string.capsule_customize_share_description),
             icon = {
                 Icon(
-                    painterResource(R.drawable.share),
+                    painterResource(R.drawable.capsule_setting_share),
                     contentDescription = null,
                 )
             },
@@ -460,7 +462,7 @@ fun CapsuleCustomizeSettings(
             description = stringResource(R.string.capsule_customize_import_entry_description),
             icon = {
                 Icon(
-                    painterResource(R.drawable.restore),
+                    painterResource(R.drawable.capsule_setting_backup),
                     contentDescription = null,
                 )
             },

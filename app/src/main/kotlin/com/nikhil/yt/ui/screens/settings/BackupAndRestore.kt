@@ -207,9 +207,11 @@ fun BackupAndRestore(
                 bottom = settingsBottomContentPadding(extra = 16.dp),
             ),
         ) {
+            item(key = "capsule-settings-visual") { CapsuleSettingsBanner(SettingsBannerKind.BACKUP, modifier = Modifier, horizontalInset = 0.dp) }
+
             item {
                 BackupSettingsItemStyle(
-                    icon = painterResource(R.drawable.backup),
+                    icon = painterResource(R.drawable.capsule_setting_backup),
                     title = "Backup",
                     onClick = { showEncryptedBackupDialog = true }
                 )
@@ -217,7 +219,7 @@ fun BackupAndRestore(
             
             item {
                 BackupSettingsItemStyle(
-                    icon = painterResource(R.drawable.restore),
+                    icon = painterResource(R.drawable.capsule_setting_restore),
                     title = "Restore",
                     onClick = { showRestorePasswordDialog = true }
                 )
@@ -225,7 +227,7 @@ fun BackupAndRestore(
             
             item {
                 BackupSettingsItemStyle(
-                    icon = painterResource(R.drawable.playlist_add),
+                    icon = painterResource(R.drawable.capsule_setting_queue),
                     title = "Import a \"m3u\" playlists",
                     onClick = { importM3uLauncherOnline.launch(arrayOf("audio/*")) }
                 )
@@ -233,7 +235,7 @@ fun BackupAndRestore(
             
             item {
                 BackupSettingsItemStyle(
-                    icon = painterResource(R.drawable.playlist_add),
+                    icon = painterResource(R.drawable.capsule_setting_queue),
                     title = "Import a \"csv\" playlist",
                     onClick = { importPlaylistFromCsv.launch(CSV_MIME_TYPES) }
                 )
