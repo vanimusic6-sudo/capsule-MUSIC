@@ -34,8 +34,8 @@ import com.nikhil.yt.ui.motion.CapsuleMotion
 
 // Critically damped physical travel. Compose carries initial velocity through
 // drag release and direction changes. Threshold is expressed in sheet pixels.
-internal const val PLAYER_OPEN_STIFFNESS = 112f
-internal const val PLAYER_CLOSE_STIFFNESS = 125f
+internal const val PLAYER_OPEN_STIFFNESS = 124f
+internal const val PLAYER_CLOSE_STIFFNESS = 140f
 internal val PlayerOpenAnimation = spring<Float>(
     dampingRatio = 1f, stiffness = PLAYER_OPEN_STIFFNESS, visibilityThreshold = 1.5f,
 )
@@ -110,7 +110,7 @@ internal fun playerSceneShouldInterceptTouch(
 
 // All stages sample the SAME anchored position. On close the order is
 // automatically reversed; there is no direction-dependent visual jump.
-internal const val PLAYER_MINI_FADE_END = 0.74f
+internal const val PLAYER_MINI_FADE_END = 0.36f
 // Begin contact while the page is still optically hidden, then apply pressure
 // over a wider interval. The main frame, alpha and spring are unchanged.
 internal const val PLAYER_NAV_CONTACT = 0.04f
@@ -127,23 +127,18 @@ internal fun playerLowerEdgeTravelPx(progress: Float, available: Float, navigati
     return gap * playerSilkPhase(progress, 0f, PLAYER_NAV_CONTACT) +
         nav * playerNavigationTuck(progress)
 }
-// One shared crossover with no held empty phase. The outgoing interface
-// reaches zero exactly when the incoming one starts its soft reveal.
-// The material stays visible and the same position curve reverses on close.
+// Crossfade the complete surfaces, never a naked background followed by its ink.
+// The chosen .32 position is the optical midpoint of the full player, not
+// the start of a second animation. The outgoing compact surface is almost
+// gone there; only a short, low-opacity overlap is needed for continuity.
 internal const val PLAYER_INTERFACE_HANDOFF = 0.32f
-internal fun playerMiniInterfaceAlpha(progress: Float): Float =
-    1f - playerSoftPhase(progress, 0f, PLAYER_INTERFACE_HANDOFF)
-internal fun playerFullInterfaceAlpha(progress: Float): Float =
-    playerSoftPhase(progress, PLAYER_INTERFACE_HANDOFF, 0.74f)
-
-/** The page already has an optical envelope: do not square the foreground fade. */
-internal fun playerSceneForegroundLayerAlpha(progress: Float, velocityFraction: Float): Float =
-    playerLayerAlpha(playerFullInterfaceAlpha(progress), playerTravelPresentationOpacity(progress, velocityFraction))
+internal fun playerMiniInterfaceAlpha(progress: Float): Float = playerMiniDrawAlpha(progress)
+internal fun playerFullInterfaceAlpha(progress: Float): Float = playerPresentationOpacity(progress)
 
 internal fun playerMiniDrawAlpha(progress: Float): Float =
-    1f - playerSilkPhase(progress, 0.39f, PLAYER_MINI_FADE_END)
+    1f - playerSoftPhase(progress, 0.02f, PLAYER_MINI_FADE_END)
 internal fun playerPresentationOpacity(progress: Float): Float =
-    playerSilkPhase(progress, 0.055f, 0.64f)
+    playerSilkPhase(progress, 0.055f, 2f * PLAYER_INTERFACE_HANDOFF - 0.055f)
 
 /** Direction changes retain the same optical envelope, without a velocity-driven second fade. */
 internal fun playerTravelPresentationOpacity(progress: Float, velocityFraction: Float): Float =

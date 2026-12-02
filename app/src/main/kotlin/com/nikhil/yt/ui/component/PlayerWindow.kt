@@ -53,7 +53,9 @@ internal fun PlayerWindow(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val mediaTravel = remember(state) { { state.visualProgress } }
-    val miniInterfaceAlpha = remember(state) { { playerMiniInterfaceAlpha(state.visualProgress) } }
+    // The compact parent already owns opacity for its material and controls.
+    // A non-null provider also disables legacy independent media fades.
+    val miniInterfaceAlpha = remember { { 1f } }
     // Keep the existing aspect-correction contract, but use rigid geometry for all media.
     val pageVerticalScale = remember { { 1f } }
     val arbiter = remember(state) { MiniPlayerGestureArbiter() }
@@ -170,7 +172,7 @@ internal fun PlayerWindow(
             )
             key("capsule-player-window") {
                 Box(
-                    Modifier.fillMaxSize().zIndex(1f)
+                    Modifier.fillMaxSize().zIndex(3f)
                         .semantics { if (!pageAccessible) hideFromAccessibility() }
                         // An invisible full-size layer must not steal the dock's
                         // hit targets. Disable its pointer tree at compact rest.
@@ -215,13 +217,9 @@ internal fun PlayerWindow(
                         // the animated aperture and whole-page alpha, not each child draw.
                         Box(Modifier.fillMaxSize().graphicsLayer().background(backgroundColor)) {
                             Box(Modifier.fillMaxSize(), content = backgroundContent)
-                            // One early reveal for the entire foreground;
-                            // lower controls have no additional local fade.
-                            Box(Modifier.fillMaxSize().graphicsLayer {
-                                alpha = playerSceneForegroundLayerAlpha(
-                                    state.visualProgress, state.frameVelocityFraction,
-                                )
-                            }, content = content)
+                            // Background, artwork and controls share the outer
+                            // window's opacity and position. No second reveal layer.
+                            Box(Modifier.fillMaxSize(), content = content)
                         }
                     }
                 }

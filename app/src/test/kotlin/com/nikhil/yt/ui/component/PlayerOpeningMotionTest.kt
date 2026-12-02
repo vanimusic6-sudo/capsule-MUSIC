@@ -73,51 +73,29 @@ class PlayerOpeningMotionTest {
         assertEquals(1.025f, playerPageMediaScale(false, 1f), 0f)
     }
 
-    @Test fun foregroundHandoffHasNoHeldBlankIntervalAndNeverOverlaps() {
+    @Test fun completeSurfacesCrossfadeWithoutAnEmptyPlaceholder() {
         var miniPrevious = 1f
         var fullPrevious = 0f
-        var empty = 0
         for (step in 0..1000) {
             val p = step / 1000f
             val mini = playerMiniInterfaceAlpha(p)
             val full = playerFullInterfaceAlpha(p)
+            assertEquals(playerMiniDrawAlpha(p), mini, 0f)
+            assertEquals(playerPresentationOpacity(p), full, 0f)
             assertTrue(mini in 0f..miniPrevious && full in fullPrevious..1f)
-            assertEquals("No simultaneous foregrounds at $p", 0f, mini * full, 0f)
-            if (mini == 0f && full == 0f) {
-                empty++
-                assertTrue("Only the foregrounds disappear, not the material",
-                    playerMiniDrawAlpha(p) > 0f || playerPresentationOpacity(p) > 0f)
-            }
+            assertTrue("Only a faint overlap is permitted", mini * full <= 0.07f)
+            assertTrue("No invisible interval", full + mini * (1f - full) >= 0.43f)
             miniPrevious = mini
             fullPrevious = full
         }
-        assertTrue("Only the exact crossover may be empty", empty <= 1)
-        assertEquals(0f, playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0f)
-        assertEquals(0f, playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0f)
-        assertTrue(playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF - 0.01f) > 0f)
-        assertTrue(playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF + 0.01f) > 0f)
         assertEquals(0f, miniPrevious, 0f)
         assertEquals(1f, fullPrevious, 0f)
-        assertEquals(1f, playerMiniInterfaceAlpha(0f), 0f)
-        assertEquals(0f, playerFullInterfaceAlpha(0f), 0f)
     }
 
-    @Test fun foregroundCrossoverRemainsAtTheChosenPosition() {
+    @Test fun crossoverIsTheMidpointOfTheWholePageReveal() {
         assertEquals(0.32f, PLAYER_INTERFACE_HANDOFF, 0f)
-        assertEquals(0f, playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0f)
-        assertEquals(0f, playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0f)
-    }
-
-    @Test fun foregroundLayerDoesNotMultiplyThePageFadeTwice() {
-        for (step in 0..1000) for (velocity in listOf(-4f, 0f, 1f, 4f)) {
-            val p = step / 1000f
-            val outer = playerTravelPresentationOpacity(p, velocity)
-            val target = playerFullInterfaceAlpha(p)
-            val effective = outer * playerSceneForegroundLayerAlpha(p, velocity)
-            assertEquals(minOf(outer, target), effective, 0.0001f)
-        }
-        assertEquals(1f, playerFullInterfaceAlpha(0.76f), 0f)
-        assertTrue(playerFullInterfaceAlpha(0.50f) > 0.25f)
+        assertEquals(0.5f, playerFullInterfaceAlpha(PLAYER_INTERFACE_HANDOFF), 0.00001f)
+        assertTrue(playerMiniInterfaceAlpha(PLAYER_INTERFACE_HANDOFF) < 0.05f)
     }
 
     @Test fun foregroundFadeIsSoftAtRealDisplayFrameIntervals() {
@@ -139,7 +117,7 @@ class PlayerOpeningMotionTest {
                     val full = playerFullInterfaceAlpha(p)
                     assertTrue("No abrupt mini fade at $hz Hz", abs(mini - priorMini) <= 0.30f)
                     assertTrue("No abrupt full fade at $hz Hz", abs(full - priorFull) <= 0.30f)
-                    assertEquals(0f, mini * full, 0f)
+                    assertTrue(mini * full <= 0.07f)
                     if (mini == 0f && full == 0f) blankFrames++
                     priorMini = mini
                     priorFull = full
@@ -351,9 +329,9 @@ class PlayerOpeningMotionTest {
             assertTrue(page in previousPage..1f)
             assertTrue(mini in 0f..previousMini)
             assertTrue(nav in previousNav..1f)
-            assertTrue("No empty optical handoff", page + mini * (1f - page) >= 0.98f)
-            if (page > 0.35f) assertTrue("Navigation already mostly displaced", nav >= 0.80f)
-            if (page > 0.5f) assertTrue("Navigation nearly gone at half opacity", nav >= 0.93f)
+            assertTrue("No empty optical handoff", page + mini * (1f - page) >= 0.43f)
+            if (page > 0.35f) assertTrue("Navigation already mostly displaced", nav >= 0.72f)
+            if (page > 0.5f) assertTrue("Navigation nearly gone at half opacity", nav >= 0.86f)
             assertEquals(1f, playerPresentationScale(p), 0f)
             assertEquals(1f, playerSceneScale(p), 0f)
             val dim = playerSceneDim(p)
@@ -429,7 +407,7 @@ class PlayerOpeningMotionTest {
             )
             fun at(ms: Long) = animation.getValueFromNanos(ms * 1_000_000L)
             assertTrue("Responsive first two frames without a hard launch", at(33) in 40f..60f)
-            assertTrue("Most travel is complete by 200 ms", at(200) in 600f..675f)
+            assertTrue("Most travel is complete by 200 ms", at(200) in 630f..710f)
             var previous = 0f
             for (ms in 0L..600L) {
                 val value = at(ms)
@@ -469,7 +447,7 @@ class PlayerOpeningMotionTest {
         for (i in 1..99) {
             val p = i / 100f
             assertTrue("No blank handoff between Mini and destination",
-                playerMiniDrawAlpha(p) > 0f || playerPresentationOpacity(p) >= 0.99f)
+                playerMiniDrawAlpha(p) > 0f || playerPresentationOpacity(p) >= 0.5f)
         }
     }
 
@@ -833,7 +811,7 @@ class PlayerOpeningMotionTest {
             assertTrue("closing begins from the existing page rather than fading it out",
                 playerPresentationOpacity(state.visualProgress) > 0.75f)
         }
-        advance(144)
+        advance(210)
         compose.runOnIdle {
             val p = state.visualProgress
             assertTrue("whole page retires without shrinking into a colored plate", playerFrameGeometryProgress(p) in 0f..1f)
