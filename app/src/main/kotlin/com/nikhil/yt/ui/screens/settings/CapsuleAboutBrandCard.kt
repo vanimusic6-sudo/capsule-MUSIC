@@ -4,19 +4,21 @@ package com.nikhil.yt.ui.screens.settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,10 +31,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +44,11 @@ import com.nikhil.yt.R
  * No external artwork, bitmaps, perpetual loops or changes to app behavior. */
 @Composable
 internal fun CapsuleAboutBrandCard() {
+    val context = LocalContext.current
+    val launcherIcon = remember(context) {
+        context.packageManager.getApplicationIcon(context.applicationInfo)
+            .toBitmap(width = 192, height = 192).asImageBitmap()
+    }
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         reveal.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 105f, visibilityThreshold = 0.001f))
@@ -69,16 +74,15 @@ internal fun CapsuleAboutBrandCard() {
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp)) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(21.dp)).background(ink),
-                contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_capsule_monochrome),
-                    contentDescription = stringResource(R.string.app_name),
-                    tint = material, modifier = Modifier.size(56.dp).graphicsLayer {
-                        val p = reveal.value
-                        scaleX = .88f + .12f*p
-                        scaleY = scaleX
-                    })
-            }
+            Image(
+                bitmap = launcherIcon,
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(76.dp).graphicsLayer {
+                    val p = reveal.value
+                    scaleX = .88f + .12f * p
+                    scaleY = scaleX
+                },
+            )
             Spacer(Modifier.height(18.dp))
             Text("capsule", color = ink, fontSize = 36.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-1.7).sp, lineHeight = 42.sp)

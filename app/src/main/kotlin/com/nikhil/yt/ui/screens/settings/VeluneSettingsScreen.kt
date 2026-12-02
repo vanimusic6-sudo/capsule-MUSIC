@@ -150,7 +150,7 @@ fun VeluneSettingsScreen(
                             onAdvancedSettingsChange(requestedAdvanced)
                         },
                         modifier = Modifier.padding(end = if (compactHeader) 8.dp else 10.dp),
-                        width = if (compactHeader) 154.dp else 174.dp,
+                        width = if (compactHeader) 164.dp else 186.dp,
                     )
                 },
             )
@@ -644,12 +644,12 @@ private fun SettingsModeSegment(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
             val ink = if (selected) selectedTextColor else unselectedTextColor
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(17.dp), tint = ink)
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(15.dp), tint = ink)
             Text(
                 text = title,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 letterSpacing = (-0.15).sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = ink,

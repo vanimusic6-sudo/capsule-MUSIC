@@ -34,12 +34,27 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(text.contains("boundsInWindow()"))
         assertTrue(text.contains("if (visible && moving && !played)"))
         assertTrue(text.contains("tween(1100"))
+        assertTrue(text.contains("remember(kind) { Animatable(target) }"))
+        assertTrue(text.contains("effect.animateTo(target"))
+        assertTrue(text.contains("else effect.snapTo(target)"))
+        assertFalse(text.contains("if (moving) phase.value"))
         assertFalse(text.contains("rememberInfiniteTransition"))
         assertFalse(text.contains("while (true)"))
         val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")
         assertTrue(File(settings, "AppearanceSettings.kt").readText().contains("CapsulePreviewPreference(SettingPreviewKind.SWIPE"))
         assertTrue(File(settings, "PlayerSettings.kt").readText().contains("CapsulePreviewPreference(SettingPreviewKind.CROSSFADE"))
         assertFalse(settings.walkTopDown().filter { it.extension == "kt" }.any { it.readText().contains("CapsuleSettingsBanner(") })
+    }
+    @Test fun previewStylesAndBrandUseDistinctRealStates() {
+        val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")
+        val preview = File(settings, "CapsulePreviewPreference.kt").readText()
+        for (style in listOf("GRADIENT", "COLORING", "GLOW_ANIMATED", "CAPSULE_STAR", "NEBULA", "CAPSULE_GLOW", "SCENE_LIGHT", "GLASS", "COLOR_FLOW")) {
+            assertTrue(style, preview.contains("\"$style\""))
+        }
+        assertTrue(preview.contains("SettingPreviewKind.SILENCE ->"))
+        assertTrue(preview.contains("SettingPreviewKind.NORMALIZATION ->"))
+        assertTrue(File(settings, "CapsuleAboutBrandCard.kt").readText().contains("getApplicationIcon(context.applicationInfo)"))
+        assertTrue(File(settings, "VeluneSettingsScreen.kt").readText().contains("Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)"))
     }
     @Test fun contextualPreviewsAndSharedHeadersAreWiredToRealScreens() {
         val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")
