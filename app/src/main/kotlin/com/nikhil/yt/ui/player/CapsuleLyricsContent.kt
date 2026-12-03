@@ -6,18 +6,19 @@
 
 package com.nikhil.yt.ui.player
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,17 +83,12 @@ import androidx.media3.common.Player
 import com.nikhil.yt.LocalPlayerConnection
 import com.nikhil.yt.constants.CapsulePlayerDesign
 import com.nikhil.yt.constants.CapsulePlayerDesignKey
-import com.nikhil.yt.constants.CapsuleLightTransportOrderKey
-import com.nikhil.yt.constants.CapsuleImmersiveTransportOrderKey
 import com.nikhil.yt.constants.LyricsUsePlayerThemeKey
 import com.nikhil.yt.constants.ReleaseAppearanceDefaults
 import com.nikhil.yt.constants.PlayerBackgroundStyle
 import com.nikhil.yt.constants.PlayerBackgroundStyleKey
 import com.nikhil.yt.R
 import com.nikhil.yt.extensions.togglePlayPause
-import com.nikhil.yt.extensions.toggleRepeatMode
-import com.nikhil.yt.together.TogetherRole
-import com.nikhil.yt.together.TogetherSessionState
 import com.nikhil.yt.models.MediaMetadata
 import com.nikhil.yt.ui.component.Lyrics
 import com.nikhil.yt.ui.motion.CapsuleStandardEasing
@@ -108,7 +105,14 @@ import kotlin.math.sin
 private val CapsuleLyricsBackground =
     Color(0xFF141414)
 
-private val CapsuleLyricsText = Color.White
+private val CapsuleLyricsText =
+    Color(0xFFF0F0F0)
+
+private val CapsuleLyricsSecondary =
+    Color(0xFF858585)
+
+private val lyricsPanelColorShape =
+    RoundedCornerShape(24.dp)
 
 /**
  * The heavy Lyrics list keeps its natural layout, fonts and hit targets.
@@ -323,7 +327,6 @@ fun CapsuleLyricsContent(
     drawBackdrop: Boolean = true,
     isVisible: Boolean = true,
     motionPosition: () -> Float = { 0f },
-    forceLightInk: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val playerConnection =
@@ -335,7 +338,6 @@ fun CapsuleLyricsContent(
     val onScreen = appIsOnScreen()
     val visualsActive = isVisible && onScreen
     val motionDensity = LocalDensity.current.density
-    val latestClose by rememberUpdatedState(onClose)
 
     if (!onScreen) {
         // Background means genuinely invisible. Tear down the expensive lyrics subtree instead of
@@ -351,36 +353,17 @@ fun CapsuleLyricsContent(
     val isPlaying by
         playerConnection.isPlaying.collectAsStateWithLifecycle()
 
-    // Both main-player styles already share CapsuleLightControls; only their
-    // layout insets and persisted button order differ. Observe those same preferences.
-    val playerDesign by rememberEnumPreference(
-        CapsulePlayerDesignKey,
-        defaultValue = ReleaseAppearanceDefaults.playerDesign,
+    // Same treatment as the full player: the control card is a translucent layer, not an
+    // opaque black block, so the selected lyrics background colours the panel underneath it.
+    val menuInteraction = remember { MutableInteractionSource() }
+    val menuPressed by menuInteraction.collectIsPressedAsState()
+    val menuScale by animateFloatAsState(
+        targetValue = if (menuPressed) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 145),
+        label = "capsuleLyricsMenuPress",
     )
-    val lightOrder by rememberPreference(
-        CapsuleLightTransportOrderKey,
-        defaultValue = CapsuleLightTransportBaseOrderEncoded,
-    )
-    val immersiveOrder by rememberPreference(
-        CapsuleImmersiveTransportOrderKey,
-        defaultValue = CapsuleLightTransportBaseOrderEncoded,
-    )
-    val immersive = playerDesign == CapsulePlayerDesign.IMMERSIVE
-    val usePlayerTheme by rememberPreference(LyricsUsePlayerThemeKey, ReleaseAppearanceDefaults.usePlayerThemeInLyrics)
-    val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, ReleaseAppearanceDefaults.playerBackground)
-    val lyricsInk = if (!forceLightInk && usePlayerTheme && !immersive &&
-        playerBackground == PlayerBackgroundStyle.DEFAULT && MaterialTheme.colorScheme.background.luminance() > 0.45f
-    ) Color(0xFF151515) else CapsuleLyricsText
-    val secondaryInk = lyricsInk.copy(alpha = 0.78f)
-    val encodedOrder = if (immersive) immersiveOrder else lightOrder
-    val transportOrder = remember(encodedOrder) {
-        decodeCapsuleLightTransportOrder(encodedOrder)
-    }
-    val shuffleEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
-    val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
-    val togetherState by playerConnection.service.togetherSessionState.collectAsStateWithLifecycle()
-    val transportEnabled = (togetherState as? TogetherSessionState.Joined)
-        ?.role !is TogetherRole.Guest
+    val lyricsPanelColor = CapsuleLyricsText.copy(alpha = 0.025f)
+    val lyricsOutlineColor = CapsuleLyricsText.copy(alpha = 0.16f)
 
     val canSkipPrevious by
         playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
@@ -473,18 +456,6 @@ fun CapsuleLyricsContent(
                 Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .pointerInput(Unit) {
-                        var drag = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { drag = 0f },
-                            onDragEnd = { if (drag > 48.dp.toPx()) latestClose() },
-                            onDragCancel = { drag = 0f },
-                            onVerticalDrag = { change, amount ->
-                                change.consume()
-                                drag += amount
-                            },
-                        )
-                    }
                     .lyricsInkLayer(motionPosition, LyricsInkZone.HEADER, motionDensity),
         ) {
             Box(
@@ -506,9 +477,9 @@ fun CapsuleLyricsContent(
                         painterResource(
                             R.drawable.expand_more,
                         ),
-                    contentDescription = stringResource(R.string.close_dialog),
+                    contentDescription = null,
                     tint =
-                        lyricsInk,
+                        CapsuleLyricsText,
                     modifier =
                         Modifier.size(30.dp),
                 )
@@ -530,7 +501,7 @@ fun CapsuleLyricsContent(
                     text =
                         mediaMetadata.title,
                     color =
-                        lyricsInk,
+                        CapsuleLyricsText,
                     fontSize = 19.sp,
                     lineHeight = 22.sp,
                     fontWeight =
@@ -548,7 +519,7 @@ fun CapsuleLyricsContent(
                                 it.name
                             },
                     color =
-                        secondaryInk,
+                        CapsuleLyricsSecondary,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
                     fontFamily =
@@ -559,6 +530,38 @@ fun CapsuleLyricsContent(
                 )
             }
 
+            Box(
+                modifier =
+                    Modifier
+                        .align(
+                            Alignment.CenterEnd,
+                        )
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .graphicsLayer {
+                            scaleX = menuScale
+                            scaleY = menuScale
+                        }
+                        .clickable(
+                            interactionSource = menuInteraction,
+                            indication = null,
+                            onClick = onMenuClick,
+                        ),
+                contentAlignment =
+                    Alignment.Center,
+            ) {
+                Icon(
+                    painter =
+                        painterResource(
+                            R.drawable.capsule_transport_more,
+                        ),
+                    contentDescription = stringResource(R.string.more),
+                    tint =
+                        CapsuleLyricsText,
+                    modifier =
+                        Modifier.size(28.dp),
+                )
+            }
         }
 
         Box(
@@ -578,7 +581,6 @@ fun CapsuleLyricsContent(
                 },
                 isVisible = isVisible,
                 onLineSeek = onLineSeek,
-                inkColor = lyricsInk,
             )
         }
 
@@ -594,9 +596,9 @@ fun CapsuleLyricsContent(
             enabled =
                 safeDuration > 0L,
             activeColor =
-                lyricsInk.copy(alpha = 0.96f),
+                CapsuleLyricsText.copy(alpha = 0.96f),
             inactiveColor =
-                lyricsInk.copy(
+                CapsuleLyricsText.copy(
                     alpha = 0.24f,
                 ),
             onValueChange = {
@@ -631,7 +633,7 @@ fun CapsuleLyricsContent(
                         displayPosition,
                     ),
                 color =
-                    secondaryInk,
+                    CapsuleLyricsSecondary,
                 fontFamily =
                     FontFamily.Monospace,
                 fontSize = 13.sp,
@@ -649,7 +651,7 @@ fun CapsuleLyricsContent(
                         ""
                     },
                 color =
-                    secondaryInk,
+                    CapsuleLyricsSecondary,
                 fontFamily =
                     FontFamily.Monospace,
                 fontSize = 13.sp,
@@ -661,43 +663,104 @@ fun CapsuleLyricsContent(
         )
 
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .lyricsInkLayer(motionPosition, LyricsInkZone.CONTROLS, motionDensity),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(
+                        lyricsPanelColorShape,
+                    )
+                    .border(
+                        width = 1.dp,
+                        color =
+                            lyricsOutlineColor,
+                        shape =
+                            lyricsPanelColorShape,
+                    )
+                    .background(
+                        lyricsPanelColor,
+                    )
+                    .lyricsInkLayer(motionPosition, LyricsInkZone.CONTROLS, motionDensity),
         ) {
-            CapsuleLightControls(
-                textColor = lyricsInk,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode,
-                enabled = transportEnabled,
-                canSkipPrevious = canSkipPrevious,
-                canSkipNext = canSkipNext,
-                onShuffle = { player.shuffleModeEnabled = !shuffleEnabled },
-                onPrevious = playerConnection::seekToPrevious,
-                onNext = playerConnection::seekToNext,
-                onRepeat = { player.toggleRepeatMode() },
-                orbit = {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(86.dp),
+                verticalAlignment =
+                    Alignment.CenterVertically,
+            ) {
+                CapsuleLyricsSideButton(
+                    iconRes =
+                        R.drawable.capsule_transport_previous,
+                    label = stringResource(androidx.media3.ui.R.string.exo_controls_previous_description),
+                    enabled =
+                        canSkipPrevious,
+                    onClick =
+                        playerConnection::seekToPrevious,
+                    modifier =
+                        Modifier.weight(1f),
+                )
+
+                Box(
+                    modifier =
+                        Modifier.weight(1.2f),
+                    contentAlignment =
+                        Alignment.Center,
+                ) {
                     CapsuleOrbitButton(
                         isPlaying = isPlaying,
                         isLoading = isLoading,
                         visible = visualsActive,
-                        color = lyricsInk,
-                        enabled = transportEnabled,
+                        color = CapsuleLyricsText,
                         onClick = {
-                            if (playbackState == Player.STATE_ENDED) {
-                                player.seekTo(0, 0)
-                                player.playWhenReady = true
+                            if (
+                                playbackState ==
+                                Player.STATE_ENDED
+                            ) {
+                                playerConnection
+                                    .player
+                                    .seekTo(
+                                        0,
+                                        0,
+                                    )
+
+                                playerConnection
+                                    .player
+                                    .playWhenReady =
+                                    true
                             } else {
-                                player.togglePlayPause()
+                                playerConnection
+                                    .player
+                                    .togglePlayPause()
                             }
                         },
                     )
-                },
-                onMenuClick = onMenuClick,
-                order = transportOrder,
-                outerInset = if (immersive) 2.dp else 10.dp,
+                }
+
+                CapsuleLyricsSideButton(
+                    iconRes =
+                        R.drawable.capsule_transport_next,
+                    label = stringResource(androidx.media3.ui.R.string.exo_controls_next_description),
+                    enabled =
+                        canSkipNext,
+                    onClick =
+                        playerConnection::seekToNext,
+                    modifier =
+                        Modifier.weight(1f),
+                )
+            }
+
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            lyricsOutlineColor,
+                        ),
             )
 
-            // Volume remains available but no longer shares the retired transport shell.
+            // One matte volume capsule: seven equally rounded cuts, no independent thumb.
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .height(64.dp)
@@ -706,18 +769,15 @@ fun CapsuleLyricsContent(
             ) {
                 CapsuleLyricsVolumeIcon(
                     muted = true,
-                    inkColor = lyricsInk,
                     onClick = { playerConnection.service.playerVolume.value = 0f },
                 )
                 CapsuleLyricsVolumeSlider(
                     value = volumeState.value,
-                    inkColor = lyricsInk,
                     onValueChange = { playerConnection.service.playerVolume.value = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
                 CapsuleLyricsVolumeIcon(
                     muted = false,
-                    inkColor = lyricsInk,
                     onClick = { playerConnection.service.playerVolume.value = 1f },
                 )
             }
@@ -736,3 +796,42 @@ fun CapsuleLyricsContent(
  * in the same package. Sharing the player's copy removed the duplicate rather than adding a
  * third for the immersive screen.
  */
+
+@Composable
+private fun CapsuleLyricsSideButton(
+    iconRes: Int,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 145),
+        label = "capsuleLyricsSkipPress",
+    )
+    Box(
+        modifier = modifier
+            .height(86.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = CapsuleLyricsText.copy(alpha = if (enabled) 0.92f else 0.25f),
+            modifier = Modifier.size(29.dp),
+        )
+    }
+}

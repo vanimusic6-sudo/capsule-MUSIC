@@ -1028,6 +1028,4 @@
     <string name="capsule_preview_next">Следующий</string>
     <string name="capsule_preview_previous">Предыдущий</string>
     <string name="capsule_preview_replay">Нажмите на превью для повтора</string>
-    <string name="capsule_lyrics_all_sources">Все источники</string>
-    <string name="capsule_lyrics_synced_only">Только синхронные</string>
 </resources>

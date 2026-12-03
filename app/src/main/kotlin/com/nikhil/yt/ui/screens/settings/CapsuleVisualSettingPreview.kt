@@ -454,12 +454,12 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                                 val lit=ink.copy(alpha=.38f+.62f*focus)
                                 val color=when(style) {
                                     "FADE" -> lerp(dim,lit,soft)
-                                    "KARAOKE","APPLE","ARCHIVE_TUNE","BRACCATO" -> lerp(dim,lit,soft)
+                                    "KARAOKE","APPLE","ARCHIVE_TUNE" -> lerp(dim,lit,soft)
                                     else -> base
                                 }
                                 val shadow=if(style=="GLOW") Shadow(accent.copy(alpha=.42f*focus*soft),Offset.Zero,5f) else null
                                 val span=when {
-                                    style=="KARAOKE" || style=="APPLE" || style=="BRACCATO" -> {
+                                    style=="KARAOKE" || style=="APPLE" -> {
                                         val edge=if(style=="KARAOKE") .025f else .12f
                                         if(f<=0f) SpanStyle(color=dim) else if(f>=1f) SpanStyle(color=lit) else SpanStyle(brush=Brush.horizontalGradient(
                                             0f to lit,(f-edge).coerceAtLeast(0f) to lit,

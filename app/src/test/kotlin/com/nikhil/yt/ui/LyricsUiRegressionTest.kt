@@ -10,7 +10,7 @@ import org.junit.Test
 
 class LyricsUiRegressionTest {
     @Test
-    fun `lyrics renderer keeps current-track colors and zooms without stretching glyphs`() {
+    fun `lyrics renderer keeps current-track colors and does not zoom fullscreen glyphs`() {
         val backdrop = source("com/nikhil/yt/ui/player/CapsuleLyricsContent.kt")
         val card = source("com/nikhil/yt/ui/player/CapsuleInlineLyricsCard.kt")
         val player = source("com/nikhil/yt/ui/player/Player.kt")
@@ -24,11 +24,9 @@ class LyricsUiRegressionTest {
         // Full text always has final pixel coordinates; only the rounded
         // aperture is allowed to move. Once open, the mask is not drawn.
         assertTrue(player.contains("clipPath(aperture) { this@drawWithContent.drawContent() }"))
-        assertTrue(player.contains("matchedMorph && sheetOffset.value > 0.0001f"))
-        assertTrue(player.contains("scaleX = (bounds.width / widthPx)"))
-        assertTrue(player.contains("scaleY = (bounds.height / heightPx)"))
-        assertTrue(player.contains("scaleX = uniform / sx"))
-        assertTrue(player.contains("scaleY = uniform / sy"))
+        assertTrue(player.contains("scrollToLyrics && sheetOffset.value > 0.0001f"))
+        assertFalse(player.contains("scaleX = (bounds.width / widthPx)"))
+        assertFalse(player.contains("scaleY = (bounds.height / heightPx)"))
     }
     @Test
     fun `compact lyrics gradient never dims into a fixed black floor`() {
@@ -71,7 +69,7 @@ class LyricsUiRegressionTest {
             compact.contains("CapsuleInlineLyricsBackdrop("))
         assertFalse("An opaque gradient must not hide expensive mini-player effects",
             compact.contains("MiniPlayerSurface("))
-        assertTrue("Fullscreen is a real button", compact.contains("CapsuleLyricsPill(") && compact.contains("onClick = onFullScreen"))
+        assertTrue("Fullscreen is a real button", compact.contains("FilledTonalButton(onClick = onFullScreen)"))
         assertTrue("The normal fullscreen lyrics tree stays intact", player.contains("LyricsScreen("))
         assertTrue("Real card coordinates anchor the fullscreen morph",
             player.contains("frozenCardBounds ?: fallback"))
@@ -130,9 +128,9 @@ class LyricsUiRegressionTest {
             player.contains("if (scrollToLyrics) {\n                            // The compact preview"))
         assertTrue(player.contains("CapsuleInlineLyricsBackdrop("))
         assertTrue("One spring governs the inline transition",
-            player.contains("if (!matchedMorph) {\n                    launch {\n                        sheetEdge.animateTo("))
+            player.contains("if (!scrollToLyrics) {\n                    launch {\n                        sheetEdge.animateTo("))
         assertTrue("Ink zones must not run independent staged animations in inline mode",
-            player.contains("motionPosition = { if (matchedMorph) 0f else sheetOffset.value }"))
+            player.contains("motionPosition = { if (scrollToLyrics) 0f else sheetOffset.value }"))
         assertTrue("The hidden regular wallpaper clock must stop in inline-fullscreen mode",
             player.contains("!(scrollToLyricsPreference && !isLandscape)"))
         assertTrue("Compact text sleeps after being covered",
@@ -266,15 +264,8 @@ class LyricsUiRegressionTest {
     fun `lyrics controls inherit the selected background instead of opaque black`() {
         val content = source("com/nikhil/yt/ui/player/CapsuleLyricsContent.kt")
         assertFalse(content.contains("Color(0xFF171717)"))
-        val shared = source("com/nikhil/yt/ui/player/CapsuleLightComponents.kt")
-        assertTrue(content.contains("CapsuleLightControls("))
-        assertTrue(content.contains("CapsuleLightTransportOrderKey"))
-        assertTrue(content.contains("CapsuleImmersiveTransportOrderKey"))
-        assertTrue(content.contains("val encodedOrder = if (immersive) immersiveOrder else lightOrder"))
-        assertFalse(content.contains("lyricsPanelColorShape"))
-        assertFalse(content.contains("CapsuleLyricsSideButton("))
-        assertTrue(shared.contains("textColor.copy(alpha = 0.035f)"))
-        assertTrue(shared.contains(".background(transportSurface)"))
+        assertTrue(content.contains("CapsuleLyricsText.copy(alpha = 0.025f)"))
+        assertTrue(content.contains(".background(\n                        lyricsPanelColor"))
     }
 
     @Test

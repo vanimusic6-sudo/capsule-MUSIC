@@ -105,7 +105,6 @@ fun DefaultDialog(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     contentScrollable: Boolean = false,
-    capsuleLyricsStyle: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     CapsuleMotionDialog(
@@ -123,9 +122,9 @@ fun DefaultDialog(
         ) {
             Surface(
                 modifier = Modifier.heightIn(max = maxHeight).capsuleDialogEntrance(),
-                shape = if (capsuleLyricsStyle) RoundedCornerShape(22.dp) else AlertDialogDefaults.shape,
-                color = if (capsuleLyricsStyle) MaterialTheme.colorScheme.surface else AlertDialogDefaults.containerColor,
-                tonalElevation = if (capsuleLyricsStyle) 0.dp else AlertDialogDefaults.TonalElevation,
+                shape = AlertDialogDefaults.shape,
+                color = AlertDialogDefaults.containerColor,
+                tonalElevation = AlertDialogDefaults.TonalElevation,
             ) {
                 Column(
                     modifier = modifier.padding(24.dp),
@@ -276,7 +275,6 @@ fun ActionPromptDialog(
 fun ListDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    capsuleLyricsStyle: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val settingsStyle=LocalSettingsCards.current
@@ -305,13 +303,9 @@ fun ListDialog(
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
                     .capsuleDialogEntrance(),
-                shape = when {
-                    capsuleLyricsStyle -> RoundedCornerShape(22.dp)
-                    settingsStyle -> RoundedCornerShape(26.dp)
-                    else -> AlertDialogDefaults.shape
-                },
-                color = if (capsuleLyricsStyle) MaterialTheme.colorScheme.surface else AlertDialogDefaults.containerColor,
-                tonalElevation = if (capsuleLyricsStyle) 0.dp else AlertDialogDefaults.TonalElevation,
+                shape = if(settingsStyle) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
+                color = AlertDialogDefaults.containerColor,
+                tonalElevation = AlertDialogDefaults.TonalElevation,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

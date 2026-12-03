@@ -7,13 +7,6 @@
 
 
 package com.nikhil.yt.ui.menu
-import androidx.compose.foundation.layout.Arrangement
-import com.nikhil.yt.ui.component.CapsuleMenuTileGap
-import com.nikhil.yt.ui.component.CapsuleLyricsPill
-import com.nikhil.yt.ui.player.CapsuleLightPanelShape
-import com.nikhil.yt.ui.motion.LocalCapsuleModalClose
-import com.nikhil.yt.ui.component.capsulePressClickable
-import androidx.compose.ui.text.font.FontWeight
 import com.nikhil.yt.ui.utils.rememberCapsuleFlingBehavior
 
 import com.nikhil.yt.ui.component.VeluneLoader
@@ -74,6 +67,9 @@ import com.nikhil.yt.lyrics.LyricsUtils.parseTtml
 import com.nikhil.yt.models.MediaMetadata
 import com.nikhil.yt.ui.component.DefaultDialog
 import com.nikhil.yt.ui.component.ListDialog
+import com.nikhil.yt.ui.component.NewAction
+import com.nikhil.yt.ui.component.NewActionGrid
+import com.nikhil.yt.ui.component.TextFieldDialog
 import com.nikhil.yt.viewmodels.LyricsMenuViewModel
 
 
@@ -95,47 +91,16 @@ fun LyricsMenu(
 
 
     if (showEditDialog) {
-        val editMetadata = remember { mediaMetadataProvider() }
-        var draft by rememberSaveable(editMetadata.id, stateSaver = TextFieldValue.Saver) {
-            mutableStateOf(TextFieldValue(lyricsProvider()?.takeIf { it.id == editMetadata.id }?.lyrics.orEmpty()))
-        }
-        val ink = MaterialTheme.colorScheme.onSurface
-        DefaultDialog(
+        TextFieldDialog(
             onDismiss = { showEditDialog = false },
-            title = { Text(stringResource(R.string.edit_lyrics), style = MaterialTheme.typography.titleLarge) },
-            capsuleLyricsStyle = true,
-            horizontalAlignment = Alignment.Start,
-            contentScrollable = true,
-            buttons = {
-                val close = LocalCapsuleModalClose.current
-                CapsuleLyricsPill(
-                    label = stringResource(R.string.cancel_button), ink = ink,
-                    modifier = Modifier.weight(1f),
-                    onClick = { close { showEditDialog = false } },
-                )
-                Spacer(Modifier.width(8.dp))
-                CapsuleLyricsPill(
-                    label = stringResource(android.R.string.ok), ink = ink,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        val text = draft.text
-                        close {
-                            showEditDialog = false
-                            viewModel.updateLyrics(editMetadata, text)
-                        }
-                    },
-                )
+            icon = { Icon(painter = painterResource(R.drawable.capsule_soft_edit), contentDescription = null) },
+            title = { Text(text = mediaMetadataProvider().title) },
+            initialTextFieldValue = TextFieldValue(lyricsProvider()?.lyrics.orEmpty()),
+            singleLine = false,
+            onDone = {
+                viewModel.updateLyrics(mediaMetadataProvider(), it)
             },
-        ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.fillMaxWidth(),
-                shape = CapsuleLightPanelShape,
-                minLines = 4,
-                maxLines = 10,
-            )
-        }
+        )
     }
 
     var showSearchDialog by rememberSaveable {
@@ -145,21 +110,23 @@ fun LyricsMenu(
         mutableStateOf(false)
     }
 
-    // Capture the requested song once. A result must not be written to the next song.
-    var searchMediaMetadata by remember { mutableStateOf(mediaMetadataProvider()) }
+    val searchMediaMetadata =
+        remember(showSearchDialog) {
+            mediaMetadataProvider()
+        }
     val (titleField, onTitleFieldChange) =
-        rememberSaveable(showSearchDialog, searchMediaMetadata.id, stateSaver = TextFieldValue.Saver) {
+        rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
             mutableStateOf(
                 TextFieldValue(
-                    text = searchMediaMetadata.title,
+                    text = mediaMetadataProvider().title,
                 ),
             )
         }
     val (artistField, onArtistFieldChange) =
-        rememberSaveable(showSearchDialog, searchMediaMetadata.id, stateSaver = TextFieldValue.Saver) {
+        rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
             mutableStateOf(
                 TextFieldValue(
-                    text = searchMediaMetadata.artists.joinToString { it.name },
+                    text = mediaMetadataProvider().artists.joinToString { it.name },
                 ),
             )
         }
@@ -224,26 +191,20 @@ fun LyricsMenu(
         }
 
         ListDialog(
-            capsuleLyricsStyle = true,
             onDismiss = {
                 showSearchResultDialog = false
                 viewModel.cancelSearch()
             },
         ) {
             itemsIndexed(results) { index, result ->
-                val close = LocalCapsuleModalClose.current
                 Row(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .capsulePressClickable {
-                            val requestedSong = searchMediaMetadata
-                            val selectedLyrics = result.lyrics
-                            close {
-                                showSearchResultDialog = false
-                                viewModel.cancelSearch()
-                                viewModel.updateLyrics(requestedSong, selectedLyrics)
-                            }
+                        .clickable {
+                            showSearchResultDialog = false
+                            viewModel.cancelSearch()
+                            viewModel.updateLyrics(searchMediaMetadata, result.lyrics)
                         }
                         .padding(12.dp)
                         .animateContentSize(),
@@ -263,7 +224,7 @@ fun LyricsMenu(
                         Text(
                             text = displayLyrics,
                             style = MaterialTheme.typography.bodyMedium,
-                            maxLines = if (index == expandedItemIndex) 12 else 3,
+                            maxLines = if (index == expandedItemIndex) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
@@ -340,30 +301,52 @@ fun LyricsMenu(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()),
     ) {
-        val ink = MaterialTheme.colorScheme.onSurface
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(CapsuleMenuTileGap),
-        ) {
-            CapsuleLyricsPill(
-                label = stringResource(R.string.edit),
-                ink = ink, modifier = Modifier.weight(1f),
-                onClick = { showEditDialog = true },
+            // Enhanced Action Grid using NewMenuComponents
+            NewActionGrid(
+                actions = listOf(
+                    NewAction(
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.capsule_soft_edit),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        text = stringResource(R.string.edit),
+                        onClick = { showEditDialog = true }
+                    ),
+                    NewAction(
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.cached),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        text = stringResource(R.string.refresh),
+                        onClick = {
+                            viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
+                        }
+                    ),
+                    NewAction(
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.search),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        text = stringResource(R.string.search),
+                        onClick = { showSearchDialog = true }
+                    )
+                ),
+                modifier = Modifier.padding(vertical = 4.dp),
+                columns = 3,
+                compact = false,
             )
-            CapsuleLyricsPill(
-                label = stringResource(R.string.refresh),
-                ink = ink, modifier = Modifier.weight(1f),
-                onClick = { viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider()) },
-            )
-            CapsuleLyricsPill(
-                label = stringResource(R.string.search),
-                ink = ink, modifier = Modifier.weight(1f),
-                onClick = {
-                    searchMediaMetadata = mediaMetadataProvider()
-                    showSearchDialog = true
-                },
-            )
-        }
         Spacer(modifier = Modifier.height(8.dp))
         LyricsTuning()
         Spacer(modifier = Modifier.height(8.dp))

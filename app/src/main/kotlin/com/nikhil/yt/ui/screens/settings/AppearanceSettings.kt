@@ -1172,7 +1172,6 @@ fun AppearanceSettings(
                             stringResource(
                                 R.string.archive_tune_style,
                             )
-                        LyricsAnimationStyle.BRACCATO -> "Braccato"
                     }
                 },
             )

@@ -89,11 +89,6 @@ internal fun capsuleLyricsZoneFloatDp(
     return 6f * (1f - a) * (1f - a)
 }
 
-/** A real centred capsule when the source has not yet completed measurement. */
-internal fun capsuleLyricsFallbackAnchor(widthPx: Float, heightPx: Float): Rect = Rect(
-    widthPx * 0.08f, heightPx * 0.22f, widthPx * 0.92f, heightPx * 0.66f,
-)
-
 /** Physically expand the measured compact card into the same fullscreen layer. */
 internal fun capsuleInlineLyricsMorphBounds(
     start: Rect, widthPx: Float, heightPx: Float, progress: Float,
@@ -116,6 +111,6 @@ internal fun capsuleInlineMorphSurfaceOpacity(progress: Float): Float {
 
 /** Reveal full-sized text with the same spring, after its canvas has grown. */
 internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
-    val t = ((progress - 0.18f) / 0.55f).coerceIn(0f, 1f)
+    val t = ((progress - 0.25f) / 0.55f).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }

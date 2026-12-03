@@ -23,7 +23,7 @@ class MoreMenuScrollRegressionTest {
         assertTrue("Quick actions must begin scrolling directly after volume",
             player.indexOf("item(key = \"quick-actions\"") > list)
         assertTrue(player.contains("contentType = \"menu-section\""))
-        assertTrue(lyrics.contains("CapsuleLyricsPill("))
+        assertTrue(lyrics.contains("NewActionGrid("))
         assertTrue(lyrics.contains(".verticalScroll(rememberScrollState())"))
         assertTrue(lyrics.contains(".heightIn(max ="))
         assertFalse(lyrics.contains("userScrollEnabled = !isPortrait"))
@@ -53,7 +53,7 @@ class MoreMenuScrollRegressionTest {
         // The former partial Material3 sheet could render only its dim window
         // on top of fullscreen Lyrics. Compact More must have an explicit
         // bottom-aligned modal surface with constrained positive height.
-        assertTrue(lyrics.contains("menuState.showLyrics("))
+        assertTrue(lyrics.contains("MenuPresentation.LYRICS_COMPACT"))
         assertTrue(host.contains("if (state.presentation == MenuPresentation.LYRICS_COMPACT)"))
         assertTrue(host.contains("CompactLyricsMoreDialog(state, background)"))
         assertTrue(host.contains("Dialog("))

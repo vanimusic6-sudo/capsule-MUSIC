@@ -164,8 +164,6 @@ class MenuState(
         private set
     internal var dialogContent by mutableStateOf<(@Composable () -> Unit)?>(null)
         private set
-    internal var lyricsSurfaceTint by mutableStateOf<Color?>(null)
-        private set
 
     @OptIn(ExperimentalMaterial3Api::class)
     fun show(
@@ -173,17 +171,11 @@ class MenuState(
         content: @Composable ColumnScope.() -> Unit,
     ) {
         generation += 1L
-        lyricsSurfaceTint = null
         dialogContent = null
         this.presentation = presentation
         dismissRequested = false
         isVisible = true
         this.content = content
-    }
-
-    internal fun showLyrics(tint: Color, content: @Composable ColumnScope.() -> Unit) {
-        show(presentation = MenuPresentation.LYRICS_COMPACT, content = content)
-        lyricsSurfaceTint = tint.copy(alpha = 1f)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -393,11 +385,10 @@ private fun CompactLyricsMoreDialog(
     val generation = state.generation
     val configuration = LocalConfiguration.current
     val sheetColor = capsuleMenuOpaqueSurface(
-        requested = state.lyricsSurfaceTint ?: background,
+        requested = background,
         themeSurface = MaterialTheme.colorScheme.surface,
         themeSurfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
-    val sheetInk = if (state.lyricsSurfaceTint != null) Color.White else MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 
     // The lyrics player uses a fullscreen graphics layer; native partial sheet
@@ -461,7 +452,7 @@ private fun CompactLyricsMoreDialog(
                     },
                 shape = shape,
                 color = sheetColor,
-                contentColor = sheetInk,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Column(
                     modifier = Modifier
@@ -498,7 +489,7 @@ private fun CompactLyricsMoreDialog(
                                 .size(width = 40.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(
-                                    sheetInk.copy(alpha = 0.4f),
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                                 ),
                         )
                     }
