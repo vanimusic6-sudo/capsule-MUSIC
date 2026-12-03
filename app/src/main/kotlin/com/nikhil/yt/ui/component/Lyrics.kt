@@ -631,6 +631,7 @@ fun Lyrics(
     // Compact lyrics below the player show synced lines but never accept
     // their own drag, seek or selection. Parent Now Playing keeps scrolling.
     allowUserInteraction: Boolean = true,
+    inkColor: Color? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
@@ -722,7 +723,7 @@ fun Lyrics(
                     playerBackground != PlayerBackgroundStyle.DEFAULT
             )
     val lyricsBaseColor =
-        if (useDarkTheme || lyricsUsesDarkSurface) Color.White else Color.Black
+        inkColor ?: if (useDarkTheme || lyricsUsesDarkSurface) Color.White else Color.Black
     val lyricsGlowColor = lyricsBaseColor
     val textColor = lyricsBaseColor
 
@@ -966,20 +967,11 @@ fun Lyrics(
                         ),
                 )
             } else {
-                val durationMs =
-                    with(density) {
-                        val travelDp = abs(offset).toDp().value
-                        (460f + travelDp * 1.35f)
-                            .toInt()
-                            .coerceIn(520, 1_300)
-                    }
                 lazyListState.animateScrollBy(
                     value = offset.toFloat(),
-                    animationSpec =
-                        tween(
-                            durationMillis = durationMs,
-                            easing = AppleMusicEasing,
-                        ),
+                    animationSpec = spring(
+                        dampingRatio = 0.94f, stiffness = 112f, visibilityThreshold = 0.5f,
+                    ),
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1687,7 +1679,8 @@ fun Lyrics(
                     val distance = abs(index - displayedCurrentLineIndex)
 
                     val archiveTuneStyle =
-                        lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE
+                        lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE ||
+                            lyricsAnimationStyle == LyricsAnimationStyle.BRACCATO
                     val targetAlpha = when {
                         !isSynced || (isSelectionModeActive && isSelected) -> 1f
                         hasPausedSeekPreview -> when {
@@ -1786,29 +1779,13 @@ fun Lyrics(
                     val animatedAlphaState =
                         animateFloatAsState(
                             targetValue = targetAlpha,
-                            animationSpec =
-                                tween(
-                                    durationMillis =
-                                        when {
-                                            hasPausedSeekPreview -> 180
-                                            isReturningToSync && returnBridgeDirection != 0 ->
-                                                if (index == returnVisualFocusIndex) 520 else 260
-                                            archiveTuneStyle ->
-                                                if (archiveLineIsFocused) 500 else 1_100
-                                            lyricsAnimationStyle != LyricsAnimationStyle.NONE ->
-                                                if (animatedLineIsFocused) 500 else 1_050
-                                            else ->
-                                                520
-                                        },
-                                    easing =
-                                        if (isReturningToSync && returnBridgeDirection != 0) {
-                                            AppleMusicEasing
-                                        } else if (lyricsAnimationStyle != LyricsAnimationStyle.NONE) {
-                                            AppleMusicEasing
-                                        } else {
-                                            SmoothDecelerateEasing
-                                        },
-                                ),
+                            animationSpec = if (!isPlaying || !isVisible || isAppMinimized) {
+                                androidx.compose.animation.core.snap()
+                            } else spring(
+                                dampingRatio = 0.96f,
+                                stiffness = if (targetAlpha >= 0.99f) 190f else 105f,
+                                visibilityThreshold = 0.003f,
+                            ),
                             label = "lyricAlpha",
                         )
 
@@ -1949,15 +1926,13 @@ fun Lyrics(
                     // quickly, while the old one leaves a long soft tail.
                     val archiveLineFocus = animateFloatAsState(
                         targetValue = if (archiveLineIsFocused) 1f else 0f,
-                        animationSpec =
-                            tween(
-                                durationMillis = when {
-                                    hasPausedSeekPreview -> 180
-                                    archiveLineIsFocused -> 500
-                                    else -> 1_100
-                                },
-                                easing = AppleMusicEasing,
-                            ),
+                        animationSpec = if (!isPlaying || !isVisible || isAppMinimized) {
+                            androidx.compose.animation.core.snap()
+                        } else spring(
+                            dampingRatio = 0.96f,
+                            stiffness = if (archiveLineIsFocused) 190f else 95f,
+                            visibilityThreshold = 0.003f,
+                        ),
                         label = "archiveLineFocus",
                     )
 
@@ -2016,7 +1991,7 @@ fun Lyrics(
                             isSelectionModeActive ||
                                 isManualScrolling ||
                                 isReturningToSync ||
-                                hasPausedSeekPreview
+                                hasPausedSeekPreview || !isPlaying || !isVisible || isAppMinimized
 
                         /*
                          * Apple-style emphasis used to measure the glyphs at 96% and then enlarge
@@ -2042,10 +2017,8 @@ fun Lyrics(
                             }
                         val appleVisualScale by animateFloatAsState(
                             targetValue = appleScaleTarget,
-                            animationSpec = tween(
-                                durationMillis = 320,
-                                easing = AppleMusicEasing,
-                            ),
+                            animationSpec = if (!isPlaying || !isVisible || isAppMinimized) androidx.compose.animation.core.snap()
+                                else spring(dampingRatio = 0.94f, stiffness = 210f),
                             label = "appleLyricScale",
                         )
 
@@ -2215,7 +2188,7 @@ fun Lyrics(
                                     )
                                 }
                             }
-                        } else if (effectiveAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE) {
+                        } else if (effectiveAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE || effectiveAnimationStyle == LyricsAnimationStyle.BRACCATO) {
                             if (hasWordTimings && item.words != null) {
                                 val archiveTuneMaxFontSize = lyricsTextSize.sp
                                 FlowRow(
@@ -2243,7 +2216,22 @@ fun Lyrics(
                                                 word.text
                                             }
 
-                                        ArchiveTuneWord(
+                                        if (effectiveAnimationStyle == LyricsAnimationStyle.BRACCATO) {
+                                            BraccatoWord(
+                                                text = displayText,
+                                                startTime = (word.startTime * 1000).toLong(),
+                                                endTime = (word.endTime * 1000).toLong(),
+                                                playbackPosition = playbackPositionState,
+                                                isRtl = lineIsRtl,
+                                                fontSize = archiveTuneMaxFontSize,
+                                                textColor = lyricsBaseColor,
+                                                isBackground = word.isBackground,
+                                                lineFocus = archiveLineFocus,
+                                                activeLine = isActiveLine,
+                                                motionEnabled = isActiveLine && !reduceMotionDuringScroll,
+                                                passedLine = index < displayedCurrentLineIndex,
+                                            )
+                                        } else ArchiveTuneWord(
                                             text = displayText,
                                             startTime = (word.startTime * 1000).toLong(),
                                             endTime = (word.endTime * 1000).toLong(),
@@ -2926,7 +2914,8 @@ fun Lyrics(
                                                 when (effectiveAnimationStyle) {
                                                     LyricsAnimationStyle.APPLE,
                                                     LyricsAnimationStyle.KARAOKE,
-                                                    LyricsAnimationStyle.ARCHIVE_TUNE -> {
+                                                    LyricsAnimationStyle.ARCHIVE_TUNE,
+                                                    LyricsAnimationStyle.BRACCATO -> {
                                                         val rawProgress = if (isWordActive && wordDuration > 0) {
                                                             val elapsed = currentPlaybackPosition - wordStartMs
                                                             (elapsed.toFloat() / wordDuration).coerceIn(0f, 1f)
@@ -3132,68 +3121,18 @@ fun Lyrics(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
             ) {
-                val glassShape = RoundedCornerShape(26.dp)
-                val pressInteraction = remember { MutableInteractionSource() }
-                val isPressed by pressInteraction.collectIsPressedAsState()
-                val pressScale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.976f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "matteAutoscrollPress",
+                CapsuleLyricsPill(
+                    label = stringResource(R.string.resume_autoscroll),
+                    ink = lyricsBaseColor,
+                    shimmer = isPlaying && isVisible && !isAppMinimized,
+                    onClick = {
+                        if (!isReturningToSync && currentLineIndex in lines.indices) {
+                            deferredCurrentLineIndex = currentLineIndex
+                            lastPreviewTime = 0L
+                            isReturningToSync = true
+                        }
+                    },
                 )
-                Row(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = pressScale
-                            scaleY = pressScale
-                        }
-                        .clip(glassShape)
-                        .background(Color(0xFF27252A).copy(alpha = 0.88f), glassShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color.White.copy(alpha = 0.025f),
-                                    Color.Black.copy(alpha = 0.11f),
-                                )
-                            ),
-                            glassShape,
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.20f), glassShape)
-                        .clickable(
-                            interactionSource = pressInteraction,
-                            indication = null,
-                        ) {
-                            if (
-                                !isReturningToSync &&
-                                currentLineIndex in lines.indices
-                            ) {
-                                /*
-                                 * Keep manual mode set during the flight. That prevents the normal
-                                 * auto-scroll path from becoming a second owner before the live row
-                                 * is actually centered.
-                                 */
-                                deferredCurrentLineIndex = currentLineIndex
-                                lastPreviewTime = 0L
-                                isReturningToSync = true
-                            }
-                        }
-                        .padding(horizontal = 22.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.capsule_soft_sync),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.94f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.resume_autoscroll),
-                        color = Color.White.copy(alpha = 0.94f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
 
         if (isSelectionModeActive) {

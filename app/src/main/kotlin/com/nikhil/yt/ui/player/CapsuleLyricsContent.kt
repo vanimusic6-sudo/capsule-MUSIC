@@ -6,6 +6,7 @@
 
 package com.nikhil.yt.ui.player
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -107,9 +108,6 @@ private val CapsuleLyricsBackground =
 
 private val CapsuleLyricsText =
     Color(0xFFF0F0F0)
-
-private val CapsuleLyricsSecondary =
-    Color(0xFF858585)
 
 /**
  * The heavy Lyrics list keeps its natural layout, fonts and hit targets.
@@ -324,6 +322,7 @@ fun CapsuleLyricsContent(
     drawBackdrop: Boolean = true,
     isVisible: Boolean = true,
     motionPosition: () -> Float = { 0f },
+    forceLightInk: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val playerConnection =
@@ -365,6 +364,12 @@ fun CapsuleLyricsContent(
         defaultValue = CapsuleLightTransportBaseOrderEncoded,
     )
     val immersive = playerDesign == CapsulePlayerDesign.IMMERSIVE
+    val usePlayerTheme by rememberPreference(LyricsUsePlayerThemeKey, ReleaseAppearanceDefaults.usePlayerThemeInLyrics)
+    val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, ReleaseAppearanceDefaults.playerBackground)
+    val lyricsInk = if (!forceLightInk && usePlayerTheme && !immersive &&
+        playerBackground == PlayerBackgroundStyle.DEFAULT && MaterialTheme.colorScheme.background.luminance() > 0.45f
+    ) Color(0xFF151515) else CapsuleLyricsText
+    val secondaryInk = lyricsInk.copy(alpha = 0.68f)
     val encodedOrder = if (immersive) immersiveOrder else lightOrder
     val transportOrder = remember(encodedOrder) {
         decodeCapsuleLightTransportOrder(encodedOrder)
@@ -489,7 +494,7 @@ fun CapsuleLyricsContent(
                         ),
                     contentDescription = null,
                     tint =
-                        CapsuleLyricsText,
+                        lyricsInk,
                     modifier =
                         Modifier.size(30.dp),
                 )
@@ -511,7 +516,7 @@ fun CapsuleLyricsContent(
                     text =
                         mediaMetadata.title,
                     color =
-                        CapsuleLyricsText,
+                        lyricsInk,
                     fontSize = 19.sp,
                     lineHeight = 22.sp,
                     fontWeight =
@@ -529,7 +534,7 @@ fun CapsuleLyricsContent(
                                 it.name
                             },
                     color =
-                        CapsuleLyricsSecondary,
+                        secondaryInk,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
                     fontFamily =
@@ -559,6 +564,7 @@ fun CapsuleLyricsContent(
                 },
                 isVisible = isVisible,
                 onLineSeek = onLineSeek,
+                inkColor = lyricsInk,
             )
         }
 
@@ -574,9 +580,9 @@ fun CapsuleLyricsContent(
             enabled =
                 safeDuration > 0L,
             activeColor =
-                CapsuleLyricsText.copy(alpha = 0.96f),
+                lyricsInk.copy(alpha = 0.96f),
             inactiveColor =
-                CapsuleLyricsText.copy(
+                lyricsInk.copy(
                     alpha = 0.24f,
                 ),
             onValueChange = {
@@ -611,7 +617,7 @@ fun CapsuleLyricsContent(
                         displayPosition,
                     ),
                 color =
-                    CapsuleLyricsSecondary,
+                    secondaryInk,
                 fontFamily =
                     FontFamily.Monospace,
                 fontSize = 13.sp,
@@ -629,7 +635,7 @@ fun CapsuleLyricsContent(
                         ""
                     },
                 color =
-                    CapsuleLyricsSecondary,
+                    secondaryInk,
                 fontFamily =
                     FontFamily.Monospace,
                 fontSize = 13.sp,
@@ -645,7 +651,7 @@ fun CapsuleLyricsContent(
                 .lyricsInkLayer(motionPosition, LyricsInkZone.CONTROLS, motionDensity),
         ) {
             CapsuleLightControls(
-                textColor = CapsuleLyricsText,
+                textColor = lyricsInk,
                 shuffleEnabled = shuffleEnabled,
                 repeatMode = repeatMode,
                 enabled = transportEnabled,
@@ -660,7 +666,7 @@ fun CapsuleLyricsContent(
                         isPlaying = isPlaying,
                         isLoading = isLoading,
                         visible = visualsActive,
-                        color = CapsuleLyricsText,
+                        color = lyricsInk,
                         enabled = transportEnabled,
                         onClick = {
                             if (playbackState == Player.STATE_ENDED) {

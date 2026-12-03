@@ -24,7 +24,7 @@ class LyricsUiRegressionTest {
         // Full text always has final pixel coordinates; only the rounded
         // aperture is allowed to move. Once open, the mask is not drawn.
         assertTrue(player.contains("clipPath(aperture) { this@drawWithContent.drawContent() }"))
-        assertTrue(player.contains("scrollToLyrics && sheetOffset.value > 0.0001f"))
+        assertTrue(player.contains("matchedMorph && sheetOffset.value > 0.0001f"))
         assertFalse(player.contains("scaleX = (bounds.width / widthPx)"))
         assertFalse(player.contains("scaleY = (bounds.height / heightPx)"))
     }
@@ -69,7 +69,7 @@ class LyricsUiRegressionTest {
             compact.contains("CapsuleInlineLyricsBackdrop("))
         assertFalse("An opaque gradient must not hide expensive mini-player effects",
             compact.contains("MiniPlayerSurface("))
-        assertTrue("Fullscreen is a real button", compact.contains("FilledTonalButton(onClick = onFullScreen)"))
+        assertTrue("Fullscreen is a real button", compact.contains("CapsuleLyricsPill(") && compact.contains("onClick = onFullScreen"))
         assertTrue("The normal fullscreen lyrics tree stays intact", player.contains("LyricsScreen("))
         assertTrue("Real card coordinates anchor the fullscreen morph",
             player.contains("frozenCardBounds ?: fallback"))
@@ -130,7 +130,7 @@ class LyricsUiRegressionTest {
         assertTrue("One spring governs the inline transition",
             player.contains("if (!scrollToLyrics) {\n                    launch {\n                        sheetEdge.animateTo("))
         assertTrue("Ink zones must not run independent staged animations in inline mode",
-            player.contains("motionPosition = { if (scrollToLyrics) 0f else sheetOffset.value }"))
+            player.contains("motionPosition = { if (matchedMorph) 0f else sheetOffset.value }"))
         assertTrue("The hidden regular wallpaper clock must stop in inline-fullscreen mode",
             player.contains("!(scrollToLyricsPreference && !isLandscape)"))
         assertTrue("Compact text sleeps after being covered",

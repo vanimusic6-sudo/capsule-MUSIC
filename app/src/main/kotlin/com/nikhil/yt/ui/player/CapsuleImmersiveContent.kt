@@ -6,6 +6,9 @@
 
 package com.nikhil.yt.ui.player
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -607,6 +610,7 @@ internal fun CapsuleImmersiveContent(
      * the final third of the player's travel and is already in motion before the sheet arrives.
      */
     expansionProgress: Float = if (open) 1f else 0f,
+    onLyricsAnchorChanged: (Rect) -> Unit = {},
 ) {
     val onScreen = appIsOnScreen()
     val preparing = onScreen && LocalPlayerPreparingContent.current
@@ -1068,7 +1072,8 @@ internal fun CapsuleImmersiveContent(
             // Cover the final resampled pixel of the separate background layer.
             // A single dp of overlap conceals an otherwise visible sheet seam
             // without adding a blur/graphics layer or affecting the controls.
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(artworkHeight + 1.dp),
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(artworkHeight + 1.dp)
+                .onGloballyPositioned { onLyricsAnchorChanged(it.boundsInRoot()) },
             fillArtworkSlot = true,
             // Keep the full-bleed artwork, but morph into the same rounded
             // aspect-correct video window used by the other player styles.

@@ -1,6 +1,12 @@
 /* Capsule MUSIC — compact read-only lyrics and its shared fullscreen backdrop. GPL-3.0. */
 package com.nikhil.yt.ui.player
 
+import android.os.Build
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import com.nikhil.yt.ui.component.CapsuleLyricsPill
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -211,8 +216,8 @@ internal fun capsuleInlineLyricsImmersivePanelStops(colors: List<Color>): List<C
  * Remember the brush across progress ticks and the page reveal.
  */
 /** Only an ink veil overlays the shared prepared bitmap in full Lyrics. */
-internal const val FULLSCREEN_LYRICS_VEIL_TOP = 0.12f
-internal const val FULLSCREEN_LYRICS_VEIL_BOTTOM = 0.28f
+internal const val FULLSCREEN_LYRICS_VEIL_TOP = 0.06f
+internal const val FULLSCREEN_LYRICS_VEIL_BOTTOM = 0.12f
 
 @Composable
 internal fun CapsuleInlineLyricsBackdrop(
@@ -235,7 +240,14 @@ internal fun CapsuleInlineLyricsBackdrop(
         if (immersive && !fullscreenImmersion)
             capsuleInlineLyricsImmersivePanelStops(colors) else emptyList()
     }
-    Box(modifier.drawWithCache {
+    val density = LocalDensity.current
+    val blur = remember(density, immersiveBitmap, fullscreenImmersion) {
+        if (Build.VERSION.SDK_INT >= 31 && fullscreenImmersion && immersiveBitmap != null) {
+            val radius = with(density) { 8.dp.toPx() }
+            BlurEffect(radius, radius, TileMode.Clamp)
+        } else null
+    }
+    Box(modifier.then(if (blur != null) Modifier.graphicsLayer { renderEffect = blur } else Modifier).drawWithCache {
         val fallback = if (immersive) Brush.horizontalGradient(stops)
             else Brush.verticalGradient(capsuleInlineLyricsStops(colors))
         val panel = if (immersive && !fullscreenImmersion)
@@ -336,13 +348,11 @@ internal fun CapsuleInlineLyricsCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    FilledTonalButton(onClick = onFullScreen) {
-                        Text(
-                            stringResource(R.string.capsule_inline_lyrics_expand),
-                            color = LocalContentColor.current,
-                            fontSize = 13.sp,
-                        )
-                    }
+                    CapsuleLyricsPill(
+                        label = stringResource(R.string.capsule_inline_lyrics_expand),
+                        ink = LocalContentColor.current,
+                        onClick = onFullScreen,
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -354,6 +364,7 @@ internal fun CapsuleInlineLyricsCard(
                             isVisible = true,
                             modifier = Modifier.fillMaxSize(),
                             allowUserInteraction = false,
+                            inkColor = Color.White,
                         )
                     }
                 }

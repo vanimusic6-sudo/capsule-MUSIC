@@ -111,6 +111,6 @@ internal fun capsuleInlineMorphSurfaceOpacity(progress: Float): Float {
 
 /** Reveal full-sized text with the same spring, after its canvas has grown. */
 internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
-    val t = ((progress - 0.25f) / 0.55f).coerceIn(0f, 1f)
+    val t = ((progress - 0.12f) / 0.58f).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }

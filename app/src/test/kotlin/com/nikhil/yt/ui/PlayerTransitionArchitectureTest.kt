@@ -172,7 +172,7 @@ class PlayerTransitionArchitectureTest {
         assertEquals(
             "Both heavy composables must stay screen-fixed beneath ONE mask",
             2,
-            Regex("translationY = if \\(scrollToLyrics\\) 0f else -displacement").findAll(player).count(),
+            Regex("translationY = if \\(matchedMorph\\) 0f else -displacement").findAll(player).count(),
         )
         assertTrue(player.contains("topStart = LyricsFrameCornerRadius"))
         assertTrue(player.contains("instantBackdrop = true"))

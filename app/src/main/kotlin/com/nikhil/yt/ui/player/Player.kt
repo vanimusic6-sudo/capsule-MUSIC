@@ -896,7 +896,20 @@ private fun CapsulePlayerLyricsHost(
     // the exact real compact-card rectangle before the spring starts.
     val hostBoundsInRoot = remember { arrayOf<Rect?>(null) }
     val cardBoundsInRoot = remember { arrayOf<Rect?>(null) }
-    var frozenCardBounds by remember(mediaMetadata.id) { mutableStateOf<Rect?>(null) }
+    val artworkBoundsInRoot = remember { arrayOf<Rect?>(null) }
+    var frozenCardBounds by remember { mutableStateOf<Rect?>(null) }
+    val matchedMorph = scrollToLyrics || frozenCardBounds != null
+    val openFromArtwork: () -> Unit = {
+        if (frozenCardBounds == null) {
+            val source = artworkBoundsInRoot[0]
+            val host = hostBoundsInRoot[0]
+            if (source != null && host != null && source.width > 0f && source.height > 0f) {
+                frozenCardBounds = Rect(source.left - host.left, source.top - host.top,
+                    source.right - host.left, source.bottom - host.top)
+            }
+        }
+        onShowLyrics()
+    }
     var frozenCardPalette by remember(mediaMetadata.id) { mutableStateOf<List<Color>?>(null) }
     // Immersion is painted from its visible crop, not the generic album
     // palette. The latter is sometimes neutral even as the player has a
@@ -1107,7 +1120,8 @@ private fun CapsulePlayerLyricsHost(
                             playerState.collapseSoft()
                         }
                     },
-                    onShowLyrics = onShowLyrics,
+                    onShowLyrics = openFromArtwork,
+                    onLyricsAnchorChanged = { artworkBoundsInRoot[0] = it },
                     artworkClickEnabled = !scrollToLyrics,
                     onMenuClick = onShowMenu,
                     onExpandQueue = {
@@ -1142,7 +1156,8 @@ private fun CapsulePlayerLyricsHost(
                     }
                 },
                 onCollapse = playerState::collapseSoft,
-                onArtworkClick = onShowLyrics,
+                onArtworkClick = openFromArtwork,
+                onLyricsAnchorChanged = { artworkBoundsInRoot[0] = it },
                 artworkClickEnabled = !scrollToLyrics,
                 onArtistSelected = { artist ->
                     artist.id?.let { artistId ->
@@ -1264,7 +1279,7 @@ private fun CapsulePlayerLyricsHost(
                     onFullScreen = {
                         val card = cardBoundsInRoot[0]
                         val host = hostBoundsInRoot[0]
-                        frozenCardBounds = if (card != null && host != null) {
+                        if (frozenCardBounds == null) frozenCardBounds = if (card != null && host != null) {
                             Rect(
                                 card.left - host.left, card.top - host.top,
                                 card.right - host.left, card.bottom - host.top,
@@ -1297,7 +1312,7 @@ private fun CapsulePlayerLyricsHost(
             //
             // No compose/layout state reads per frame. Only RenderNode work.
             val lyricsFrame = Modifier.graphicsLayer {
-                if (scrollToLyrics) {
+                if (matchedMorph) {
                     // The FULLSCREEN renderer stays at its final screen coordinates.
                     // Only a single measured rounded aperture grows from the card;
                     // scaling the whole Lyrics tree distorted text and made it pop.
@@ -1341,7 +1356,7 @@ private fun CapsulePlayerLyricsHost(
                 clip = sheetOffset.value > 0.0001f || sheetEdge.value > 0.0001f
                 }
             }.drawWithContent {
-                if (scrollToLyrics && sheetOffset.value > 0.0001f) {
+                if (matchedMorph && sheetOffset.value > 0.0001f) {
                     // One cheap GPU scissor/stencil instead of a full-screen
                     // rescale. Gradient and text remain upright and pixel-sharp
                     // while the real card contour expands to the viewport.
@@ -1355,7 +1370,7 @@ private fun CapsulePlayerLyricsHost(
                     val bounds = capsuleInlineLyricsMorphBounds(
                         frozenCardBounds ?: fallback, widthPx, heightPx, open,
                     )
-                    val radius = 28.dp.toPx() * (1f - open)
+                    val radius = (if (scrollToLyrics) 28.dp else if (design == CapsulePlayerDesign.IMMERSIVE) 0.dp else 16.dp).toPx() * (1f - open)
                     val aperture = Path().apply {
                         addRoundRect(RoundRect(bounds, CornerRadius(radius)))
                     }
@@ -1377,7 +1392,7 @@ private fun CapsulePlayerLyricsHost(
                                 fullHeightPx,
                                 lipBudgetPx,
                             )
-                            translationY = if (scrollToLyrics) 0f else -displacement
+                            translationY = if (matchedMorph) 0f else -displacement
                         },
                     ) {
                         if (scrollToLyrics) {
@@ -1444,10 +1459,10 @@ private fun CapsulePlayerLyricsHost(
                                 // now reads the SAME physical sheet position
                                 // below and fades naturally as the aperture
                                 // reaches its resting coordinates.
-                                translationY = if (scrollToLyrics) 0f else -displacement
+                                translationY = if (matchedMorph) 0f else -displacement
                                 // One spring also controls all fullscreen ink.
                                 // No second screen-wide popup or staged zones.
-                                if (scrollToLyrics) {
+                                if (matchedMorph) {
                                     alpha = capsuleInlineMorphContentOpacity(
                                         1f - sheetOffset.value,
                                     )
@@ -1469,7 +1484,8 @@ private fun CapsulePlayerLyricsHost(
                             // In inline mode, one parent layer owns alpha and
                             // expansion. Do not animate header, lyric lines and
                             // controls independently as four separate screens.
-                            motionPosition = { if (scrollToLyrics) 0f else sheetOffset.value },
+                            motionPosition = { if (matchedMorph) 0f else sheetOffset.value },
+                            forceLightInk = scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE,
                             backHandlerEnabled =
                                 showLyrics && playerState.isExpandedOrExpanding,
                             modifier = Modifier.fillMaxSize(),

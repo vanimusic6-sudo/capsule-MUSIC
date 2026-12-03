@@ -9,6 +9,9 @@
 
 package com.nikhil.yt.ui.player
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -178,6 +181,7 @@ fun CapsulePlayerContent(
     open: Boolean = true,
     motionActive: Boolean = true,
     expansionProgress: Float = if (open) 1f else 0f,
+    onLyricsAnchorChanged: (Rect) -> Unit = {},
 ) {
     // Keep the full player alive through its collapse/open transition, but once the sheet has
     // actually reached the mini-player anchor there is no reason to keep its subscriptions.
@@ -592,6 +596,7 @@ fun CapsulePlayerContent(
     val artworkContent: @Composable () -> Unit = {
                 val videoDisplaySize = rememberCapsuleVideoDisplaySize(playerConnection.service, mediaMetadata.id)
                 CapsuleVideoArtworkTransition(
+                    modifier = Modifier.onGloballyPositioned { onLyricsAnchorChanged(it.boundsInRoot()) },
                     presentingVideo = isCapsuleVideoPlaying,
                     needsSurface = needsVideoSurface,
                     transitionKey = mediaMetadata.id,
