@@ -9,6 +9,9 @@
 package com.nikhil.yt.ui.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -121,7 +124,8 @@ fun PreferenceEntry(
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = 4.dp).then(if(card) Modifier.size(24.dp) else Modifier),
+                contentAlignment=Alignment.Center,
             ) {
                 icon()
             }
@@ -142,6 +146,7 @@ fun PreferenceEntry(
                     text = description,
                     style = if (card) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
                     color = if (card) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary,
+                    modifier=Modifier.padding(top=if(card) 3.dp else 0.dp),
                 )
             }
 
@@ -183,6 +188,7 @@ fun <T> ListPreference(
     var showDialog by remember {
         mutableStateOf(false)
     }
+    val settingsStyle=LocalSettingsCards.current
     if (showDialog) {
         // React immediately to the selected row while the 190ms close plays.
         // Otherwise the old radio remains selected until after the window
@@ -191,6 +197,11 @@ fun <T> ListPreference(
         ListDialog(
             onDismiss = { showDialog = false },
         ) {
+            if(settingsStyle) item {
+                Box(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=10.dp)) {
+                    ProvideTextStyle(MaterialTheme.typography.titleLarge) { title() }
+                }
+            }
             items(values) { value ->
                 val closeSelection = LocalCapsuleModalClose.current
                 val isDialogClosing = LocalCapsuleModalClosing.current
@@ -198,23 +209,30 @@ fun <T> ListPreference(
                 val pressed by touch.collectIsPressedAsState()
                 val pressedScale = animateFloatAsState(
                     targetValue = if (pressed) 0.984f else 1f,
-                    animationSpec = spring(dampingRatio = 0.93f, stiffness = 360f),
+                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 260f),
                     label = "choiceRowPress",
                 )
+                val selected=value==visibleChoice.value
+                val choiceBackground by animateColorAsState(if(settingsStyle && selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha=.72f) else androidx.compose.ui.graphics.Color.Transparent,label="settingsChoiceFill")
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal=if(settingsStyle) 10.dp else 0.dp,vertical=if(settingsStyle) 2.dp else 0.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(choiceBackground)
                         .graphicsLayer {
                             scaleX = pressedScale.value
                             scaleY = pressedScale.value
                         }
-                        .clickable(
+                        .selectable(
+                            selected=selected,
                             enabled = !isDialogClosing,
+                            role=Role.RadioButton,
                             interactionSource = touch,
                             indication = null,
                         ) {
-                            visibleChoice.value = value
+                            if (!isDialogClosing) visibleChoice.value = value
                             closeSelection {
                                 showDialog = false
                                 onValueSelected(value)
@@ -223,7 +241,7 @@ fun <T> ListPreference(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     RadioButton(
-                        selected = value == visibleChoice.value,
+                        selected = selected,
                         onClick = null,
                     )
                     Text(
@@ -231,7 +249,7 @@ fun <T> ListPreference(
                         style = MaterialTheme.typography.bodyLarge,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 16.dp),
+                        modifier = Modifier.padding(start = 12.dp).weight(1f),
                     )
                 }
             }
@@ -243,6 +261,7 @@ fun <T> ListPreference(
         title = title,
         description = valueText(selectedValue),
         icon = icon,
+        trailingContent = if(settingsStyle) ({ Icon(painterResource(R.drawable.expand_more),null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant) }) else null,
         onClick = { showDialog = true },
         isEnabled = isEnabled,
     )

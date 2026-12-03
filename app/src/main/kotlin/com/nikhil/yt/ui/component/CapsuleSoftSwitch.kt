@@ -6,6 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -42,18 +46,19 @@ internal fun CapsuleSoftSwitch(
     val motion = animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = 680f,
+            dampingRatio = 0.92f,
+            stiffness = 310f,
             visibilityThreshold = 0.001f,
         ),
         label = "capsuleSwitchSlide",
     )
 
     val pressSource = remember { MutableInteractionSource() }
-    Canvas(
+    val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(width = 52.dp, height = 32.dp)
+            .size(width = 52.dp, height = 48.dp)
             .toggleable(
                 value = checked,
                 enabled = isEnabled,
@@ -62,9 +67,11 @@ internal fun CapsuleSoftSwitch(
                 indication = null, // No Material press scrim/ripple over Capsule.
                 onValueChange = onCheckedChange,
             ),
+        contentAlignment=Alignment.Center,
     ) {
+    Canvas(Modifier.size(width=52.dp,height=32.dp)) {
         val amount = motion.value.coerceIn(0f, 1f)
-        val physicalPosition = motion.value.coerceIn(-0.075f, 1.075f)
+        val physicalPosition = motion.value.coerceIn(0f, 1f)
         val enabledAlpha = if (isEnabled) 1f else 0.38f
         val background = lerp(
             scheme.surfaceContainerHighest,
@@ -74,7 +81,9 @@ internal fun CapsuleSoftSwitch(
         val border = scheme.outline.copy(alpha = (1f - amount) * enabledAlpha)
         val thumbColor = lerp(scheme.outline, scheme.onPrimary, amount)
             .copy(alpha = enabledAlpha)
-        val trackRadius = 16.dp.toPx()
+        val unit=minOf(size.width/52f,size.height/32f)
+        if(unit<=0f)return@Canvas
+        val trackRadius = 16f*unit
         drawRoundRect(
             color = background,
             size = size,
@@ -83,25 +92,24 @@ internal fun CapsuleSoftSwitch(
         if (amount < 1f) {
             drawRoundRect(
                 color = border,
-                size = size,
-                cornerRadius = CornerRadius(trackRadius),
-                style = Stroke(width = 2.dp.toPx()),
+                topLeft = Offset(unit,unit),
+                size = Size(size.width-2f*unit,size.height-2f*unit),
+                cornerRadius = CornerRadius(trackRadius-unit),
+                style = Stroke(width = 2f*unit),
             )
         }
-        // The same QUICK under-damped spring briefly passes the destination.
-        // Let its position overshoot by at most 1.5dp; don't clamp the
-        // physics at 0/1 or the user can't feel its return impulse.
-        // Squash the thumb very slightly at peak travel, with NO second
-        // animation/clock. Interruption mid-flight stays continuous.
-        val x = (16f + 20f * physicalPosition).dp.toPx()
+        // The small shape change follows the same bounded position.
+        val center = size.width*.5f + (20f * physicalPosition-10f)*unit
+        val x = if(rtl) size.width-center else center
         val compression = sin(PI * amount.toDouble()).toFloat().coerceAtLeast(0f)
         val thumbRadius = 8f + 4f * amount
-        val horizontalRadiusPx = (thumbRadius + 1.35f * compression).dp.toPx()
-        val verticalRadiusPx = (thumbRadius - 0.65f * compression).dp.toPx()
+        val horizontalRadiusPx = (thumbRadius + 0.8f * compression)*unit
+        val verticalRadiusPx = (thumbRadius - 0.4f * compression)*unit
         drawOval(
             color = thumbColor,
             topLeft = Offset(x - horizontalRadiusPx, size.height / 2f - verticalRadiusPx),
             size = Size(horizontalRadiusPx * 2f, verticalRadiusPx * 2f),
         )
     }
+}
 }

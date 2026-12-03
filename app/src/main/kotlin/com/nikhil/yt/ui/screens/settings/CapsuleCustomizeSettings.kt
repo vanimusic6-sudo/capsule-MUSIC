@@ -333,7 +333,7 @@ fun CapsuleCustomizeSettings(
             title = {
                 Text(stringResource(R.string.capsule_customize_edit_toggle))
             },
-            description = stringResource(R.string.capsule_customize_edit_description),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_edit),
@@ -409,7 +409,7 @@ fun CapsuleCustomizeSettings(
             title = {
                 Text(stringResource(R.string.capsule_customize_share))
             },
-            description = stringResource(R.string.capsule_customize_share_description),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_share),

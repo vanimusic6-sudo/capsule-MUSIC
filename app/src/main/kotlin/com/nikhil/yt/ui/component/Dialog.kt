@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,6 +110,7 @@ fun DefaultDialog(
     CapsuleMotionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
+        softSettings=LocalSettingsCards.current,
     ) { closeModal ->
         BoxWithConstraints(
             modifier = Modifier
@@ -206,6 +208,7 @@ fun ActionPromptDialog(
     CapsuleMotionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
+        softSettings=LocalSettingsCards.current,
     ) { closeModal ->
         Surface(
             modifier = Modifier.padding(24.dp).capsuleDialogEntrance(),
@@ -274,9 +277,11 @@ fun ListDialog(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
+    val settingsStyle=LocalSettingsCards.current
     CapsuleMotionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
+        softSettings=LocalSettingsCards.current,
     ) { closeModal ->
         // Long lists must scroll INSIDE the dialog. Previously a large list
         // could consume the entire viewport and hide its own last options.
@@ -294,11 +299,11 @@ fun ListDialog(
             val listMaxHeight = (maxHeight - 24.dp).coerceAtLeast(0.dp)
             Surface(
                 modifier = Modifier
+                    .widthIn(max = if(settingsStyle) 480.dp else 560.dp)
                     .fillMaxWidth()
-                    .widthIn(max = 560.dp)
                     .heightIn(max = maxHeight)
                     .capsuleDialogEntrance(),
-                shape = AlertDialogDefaults.shape,
+                shape = if(settingsStyle) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
                 color = AlertDialogDefaults.containerColor,
                 tonalElevation = AlertDialogDefaults.TonalElevation,
             ) {
@@ -309,7 +314,7 @@ fun ListDialog(
                     LazyColumn(
             flingBehavior = rememberCapsuleFlingBehavior(),
             overscrollEffect = null,
-                        modifier = Modifier.heightIn(max = listMaxHeight),
+                        modifier = Modifier.heightIn(max = listMaxHeight).selectableGroup(),
                         content = content,
                     )
                 }

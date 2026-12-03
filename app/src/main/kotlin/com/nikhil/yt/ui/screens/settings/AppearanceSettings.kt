@@ -614,10 +614,7 @@ fun AppearanceSettings(
                         ),
                     )
                 },
-                description =
-                    stringResource(
-                        R.string.disable_blur_desc,
-                    ),
+
                 icon = {
                     Icon(
                         painterResource(
@@ -711,7 +708,7 @@ fun AppearanceSettings(
         CapsulePreviewPreference(SettingPreviewKind.LYRIC_EXPAND, scrollToLyrics.toString()) {
             SwitchPreference(
                 title = { Text(stringResource(R.string.capsule_scroll_to_lyrics_title)) },
-                description = stringResource(R.string.capsule_scroll_to_lyrics_description),
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
                 checked = scrollToLyrics,
                 onCheckedChange = onScrollToLyricsChange,
@@ -723,7 +720,7 @@ fun AppearanceSettings(
             CapsulePreviewPreference(SettingPreviewKind.LYRIC_LINE, lyricLineEnabled.toString()) {
                 SwitchPreference(
                     title = { Text(stringResource(R.string.capsule_light_lyric_line)) },
-                    description = stringResource(R.string.capsule_light_lyric_line_description),
+
                     icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), contentDescription = null) },
                     checked = lyricLineEnabled,
                     onCheckedChange = onLyricLineEnabledChange,
@@ -793,7 +790,7 @@ fun AppearanceSettings(
         CapsulePreviewPreference(SettingPreviewKind.VIDEO_AMBIENT, videoAmbientEnabled.toString(), enabled = true) {
             SwitchPreference(
                 title = { Text(stringResource(R.string.capsule_video_ambient_title)) },
-                description = stringResource(R.string.capsule_video_ambient_description),
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_color), contentDescription = null) },
                 checked = videoAmbientEnabled,
                 onCheckedChange = onVideoAmbientEnabledChange,
@@ -845,10 +842,7 @@ fun AppearanceSettings(
                     ),
                 )
             },
-            description =
-                stringResource(
-                    R.string.hide_player_thumbnail_desc,
-                ),
+
             icon = {
                 Icon(
                     painterResource(
@@ -874,10 +868,7 @@ fun AppearanceSettings(
                         ),
                     )
                 },
-                description =
-                    stringResource(
-                        R.string.crop_thumbnail_to_square_desc,
-                    ),
+
                 icon = {
                     Icon(
                         painterResource(
@@ -1137,7 +1128,7 @@ fun AppearanceSettings(
             title = {
                 Text(stringResource(R.string.lyrics_use_player_theme))
             },
-            description = stringResource(R.string.lyrics_use_player_theme_description),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_lyrics),
@@ -1687,10 +1678,7 @@ fun AppearanceSettings(
                     ),
                 )
             },
-            description =
-                stringResource(
-                    R.string.show_tags_in_library_desc,
-                ),
+
             icon = {
                 Icon(
                     painterResource(

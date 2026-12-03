@@ -209,7 +209,7 @@ fun DebugSettings(
 
             SwitchPreference(
                 title = { Text(stringResource(R.string.show_discord_debug_ui)) },
-                description = stringResource(R.string.enable_discord_debug_lines),
+
                 icon = { Icon(painterResource(R.drawable.discord), null) },
                 checked = showDevDebug,
                 onCheckedChange = onShowDevDebugChange
@@ -217,7 +217,7 @@ fun DebugSettings(
 
             SwitchPreference(
                 title = { Text(stringResource(R.string.show_nerd_stats)) },
-                description = stringResource(R.string.description_show_nerd_stats),
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lab), null) },
                 checked = showNerdStats,
                 onCheckedChange = onShowNerdStatsChange
@@ -225,7 +225,7 @@ fun DebugSettings(
 
             SwitchPreference(
                 title = { Text(stringResource(R.string.display_codec_on_player)) },
-                description = stringResource(R.string.description_display_codec_on_player),
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_wave), null) },
                 checked = showCodecOnPlayer,
                 onCheckedChange = onShowCodecOnPlayerChange

@@ -105,7 +105,7 @@ class CapsuleSettingsVisualRegressionTest {
         assertTrue(preference.contains("onClick = onClick ?: {}"))
         assertTrue(preference.contains("onClick = { showDialog = true }"))
         assertTrue(preference.contains("closeSelection {\n                                showDialog = false\n                                onValueSelected(value)"))
-        assertTrue(File(settings, "VeluneSettingsScreen.kt").readText().contains("Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)"))
+        assertTrue(File(settings, "VeluneSettingsScreen.kt").readText().contains("Column(horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(1.dp)"))
     }
     @Test fun contextualPreviewsAndSharedHeadersAreWiredToRealScreens() {
         val settings = File(root(), "kotlin/com/nikhil/yt/ui/screens/settings")

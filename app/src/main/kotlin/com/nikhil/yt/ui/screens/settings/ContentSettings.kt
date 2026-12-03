@@ -274,49 +274,49 @@ fun ContentSettings(
         PreferenceGroupTitle(title = stringResource(R.string.lyrics))
             SwitchPreference(
                 title = { Text("Better Lyrics · Portato (QQ)") },
-                description = stringResource(R.string.lyrics_provider_portato_description),
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enablePortato,
                 onCheckedChange = onEnablePortatoChange,
             )
             SwitchPreference(
                 title = { Text("Better Lyrics (TTML)") },
-                description = "Синхронизация по слогам; для новых текстов API может требовать ключ.",
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableBetterLyrics,
                 onCheckedChange = onEnableBetterLyricsChange,
             )
             SwitchPreference(
                 title = { Text("LRCLIB") },
-                description = stringResource(R.string.lyrics_provider_lrclib_description),
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableLrcLib,
                 onCheckedChange = onEnableLrcLibChange,
             )
             SwitchPreference(
                 title = { Text("YouTube · с синхронизацией") },
-                description = "Только настоящие временные метки YouTube Music.",
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableYoutubeSynced,
                 onCheckedChange = onEnableYoutubeSyncedChange,
             )
             SwitchPreference(
                 title = { Text("KuGou · LRC") },
-                description = "Независимый каталог с построчной синхронизацией.",
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableKugou,
                 onCheckedChange = onEnableKugouChange,
             )
             SwitchPreference(
                 title = { Text("BiniLyrics · TTML") },
-                description = "Дополнительная база TTML, с проверкой длительности.",
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableBinimum,
                 onCheckedChange = onEnableBinimumChange,
             )
             SwitchPreference(
                 title = { Text("YouTube · без синхронизации") },
-                description = "Текст из панели YouTube Music; затем субтитры.",
+
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 checked = enableYoutubePlain,
                 onCheckedChange = onEnableYoutubePlainChange,

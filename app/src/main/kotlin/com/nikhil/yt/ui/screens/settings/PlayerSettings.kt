@@ -630,10 +630,7 @@ fun PlayerSettings(
                         ),
                     )
                 },
-                description =
-                    stringResource(
-                        R.string.pause_on_device_mute_desc,
-                    ),
+
                 icon = {
                     Icon(
                         painterResource(R.drawable.capsule_setting_mute),
@@ -653,10 +650,7 @@ fun PlayerSettings(
                     ),
                 )
             },
-            description =
-                stringResource(
-                    R.string.auto_start_on_bluetooth_desc,
-                ),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_bluetooth),
@@ -679,8 +673,7 @@ fun PlayerSettings(
                 title = {
                     Text(stringResource(R.string.persistent_queue))
                 },
-                description =
-                    stringResource(R.string.persistent_queue_desc),
+
                 icon = {
                     Icon(
                         painterResource(R.drawable.capsule_setting_queue),
@@ -698,8 +691,7 @@ fun PlayerSettings(
             title = {
                 Text(stringResource(R.string.permanent_shuffle))
             },
-            description =
-                stringResource(R.string.permanent_shuffle_desc),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_shuffle),
@@ -715,10 +707,7 @@ fun PlayerSettings(
             title = {
                 Text(stringResource(R.string.auto_download_on_like))
             },
-            description =
-                stringResource(
-                    R.string.auto_download_on_like_desc,
-                ),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_download),
@@ -738,10 +727,7 @@ fun PlayerSettings(
                     ),
                 )
             },
-            description =
-                stringResource(
-                    R.string.auto_skip_next_on_error_desc,
-                ),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_skip),
@@ -809,10 +795,7 @@ fun PlayerSettings(
                     ),
                 )
             },
-            description =
-                stringResource(
-                    R.string.manage_playlist_tags_desc,
-                ),
+
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_tag),

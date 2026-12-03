@@ -40,11 +40,13 @@ internal val LocalCapsuleModalClose =
 /** Input remains shielded during the exit so the dismissed dialog can't
  * switch selection or trigger another reorder while visually fading. */
 internal val LocalCapsuleModalClosing = compositionLocalOf { false }
+internal val LocalCapsuleSettingsModal = compositionLocalOf { false }
 
 @Composable
 internal fun CapsuleMotionDialog(
     onDismissRequest: () -> Unit,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    softSettings:Boolean=false,
     content: @Composable (requestClose: (() -> Unit) -> Unit) -> Unit,
 ) {
     val progress = remember { Animatable(0f) }
@@ -67,7 +69,8 @@ internal fun CapsuleMotionDialog(
             // running on a different clock or transient full-screen blur.
             exitProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 185, easing = CapsuleExitEasing),
+                animationSpec = if(softSettings) tween(durationMillis=240,easing=CapsuleStandardEasing)
+                    else tween(durationMillis = 185, easing = CapsuleExitEasing),
             )
             (afterClose ?: onDismissRequest).invoke()
         } else {
@@ -76,8 +79,8 @@ internal fun CapsuleMotionDialog(
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.93f,
-                    stiffness = 290f,
+                    dampingRatio = if(softSettings) .97f else 0.93f,
+                    stiffness = if(softSettings) 235f else 290f,
                     visibilityThreshold = 0.001f,
                 ),
             )
@@ -93,6 +96,7 @@ internal fun CapsuleMotionDialog(
             LocalCapsuleModalExit provides exitProgress,
             LocalCapsuleModalClose provides close,
             LocalCapsuleModalClosing provides closing,
+            LocalCapsuleSettingsModal provides softSettings,
         ) {
             content(close)
         }

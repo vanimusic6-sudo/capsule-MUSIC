@@ -47,6 +47,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -134,7 +139,7 @@ fun VeluneSettingsScreen(
                 actions = {
                     // Give the longer label its natural space without shifting
                     // the Settings title. On narrow screens use a short label.
-                    val compactHeader = LocalConfiguration.current.screenWidthDp < 350
+                    val compactHeader = LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.15f
                     SettingsModeSegmentedToggle(
                         advancedSettings = advancedSettings,
                         onModeChange = { requestedAdvanced ->
@@ -150,7 +155,8 @@ fun VeluneSettingsScreen(
                             onAdvancedSettingsChange(requestedAdvanced)
                         },
                         modifier = Modifier.padding(end = if (compactHeader) 8.dp else 10.dp),
-                        width = if (compactHeader) 144.dp else 160.dp,
+                        width = if (compactHeader) 104.dp else 172.dp,
+                        compact = compactHeader,
                     )
                 },
             )
@@ -526,10 +532,12 @@ private fun SettingsModeSegmentedToggle(
     advancedSettings: Boolean,
     onModeChange: (Boolean) -> Unit,
     width: Dp,
+    compact:Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val trackShape = RoundedCornerShape(11.dp)
+    val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
+    val trackShape = RoundedCornerShape(14.dp)
     // One physical position drives BOTH movement and elastic width.
     // Sample the spring during draw rather than remeasuring a variable-width
     // Box every frame. Width, displacement and impact cannot fall out of sync.
@@ -538,8 +546,8 @@ private fun SettingsModeSegmentedToggle(
         animationSpec = spring(
             // Same soft, near-critically damped feel as the small switches:
             // one draw-only spring handles the indicator's width and position.
-            dampingRatio = 0.94f,
-            stiffness = 220f,
+            dampingRatio = 0.97f,
+            stiffness = 195f,
             visibilityThreshold = 0.001f,
         ),
         label = "settingsModeRoll",
@@ -548,32 +556,31 @@ private fun SettingsModeSegmentedToggle(
     Box(
         modifier = modifier
             .width(width)
-            .height(42.dp),
+            .height(48.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(38.dp)
                 .clip(trackShape)
-                .background(scheme.onSurface.copy(alpha = 0.085f))
-                .border(0.8.dp, scheme.onSurface.copy(alpha = 0.13f), trackShape)
+                .background(scheme.surfaceContainerHigh)
                 .padding(2.dp),
         ) {
-            val thumbColor = scheme.onSurface.copy(alpha = 0.16f)
-            val edgeColor = scheme.onSurface.copy(alpha = 0.08f)
+            val thumbColor = scheme.primaryContainer
+            val edgeColor = scheme.onPrimaryContainer.copy(alpha = 0.08f)
             Canvas(Modifier.fillMaxSize()) {
                 val springPosition = position.value
                 val progress = springPosition.coerceIn(0f, 1f)
                 val baseWidth = size.width * 0.5f
                 val thumbWidth = baseWidth
-                val travelPx = baseWidth * springPosition.coerceIn(-0.02f, 1.02f)
+                val travelPx = baseWidth * (if(rtl) 1f-progress else progress)
                 // The centre flexes slightly during travel, but the final
                 // rectangle is stable; no rotation or deformed corner radius.
-                val stretch = sin(progress.toDouble() * PI).toFloat() * 0.023f
+                val stretch = sin(progress.toDouble() * PI).toFloat() * 0.013f
                 val thumbHeight = size.height * (1f - stretch)
                 val top = (size.height - thumbHeight) / 2f
-                val corner = CornerRadius(9.dp.toPx())
+                val corner = CornerRadius(12.dp.toPx())
                 val origin = Offset(travelPx, top)
                 val bounds = Size(thumbWidth, thumbHeight)
                 drawRoundRect(thumbColor, topLeft = origin, size = bounds, cornerRadius = corner)
@@ -598,8 +605,9 @@ private fun SettingsModeSegmentedToggle(
                 title = stringResource(R.string.capsule_settings_mode_user),
                 selected = !advancedSettings,
                 onClick = { onModeChange(false) },
-                selectedTextColor = scheme.onSurface,
-                unselectedTextColor = scheme.onSurface.copy(alpha = 0.78f),
+                selectedTextColor = scheme.onPrimaryContainer,
+                unselectedTextColor = scheme.onSurfaceVariant,
+                compact=compact,
                 icon = R.drawable.capsule_setting_account,
                 modifier = Modifier.weight(0.5f),
             )
@@ -607,8 +615,9 @@ private fun SettingsModeSegmentedToggle(
                 title = stringResource(R.string.capsule_settings_mode_advanced_compact),
                 selected = advancedSettings,
                 onClick = { onModeChange(true) },
-                selectedTextColor = scheme.onSurface,
-                unselectedTextColor = scheme.onSurface.copy(alpha = 0.78f),
+                selectedTextColor = scheme.onPrimaryContainer,
+                unselectedTextColor = scheme.onSurfaceVariant,
+                compact=compact,
                 icon = R.drawable.capsule_setting_lab,
                 modifier = Modifier.weight(0.5f),
             )
@@ -624,12 +633,14 @@ private fun SettingsModeSegment(
     onClick: () -> Unit,
     selectedTextColor: Color,
     unselectedTextColor: Color,
+    compact:Boolean,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .semantics { if(compact) contentDescription=title }
             .selectable(
                 selected = selected,
                 interactionSource = remember { MutableInteractionSource() },
@@ -644,12 +655,13 @@ private fun SettingsModeSegment(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 2.dp)) {
-            val ink = if (selected) selectedTextColor else unselectedTextColor
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(13.dp), tint = ink)
-            Text(
+        Column(horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(1.dp), modifier=Modifier.padding(horizontal=2.dp)) {
+            val ink by animateColorAsState(if(selected)selectedTextColor else unselectedTextColor,label="settingsModeInk")
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(if(compact)20.dp else 14.dp), tint = ink)
+            if(!compact) Text(
                 text = title,
                 fontSize = 10.sp,
+                lineHeight=12.sp,
                 letterSpacing = (-0.15).sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = ink,

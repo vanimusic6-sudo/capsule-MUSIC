@@ -131,7 +131,11 @@ private fun PreviewChoiceStack(
             // The lower card travels out from under the first, then crosses in depth.
             for ((index,choice) in listOf(behind,front).withIndex()) {
                 val old=index==1
-                val cardWidth=if(portrait) minOf(maxWidth*.43f,h*.59f) else minOf(maxWidth*.59f,250.dp)
+                val cardWidth=when {
+                    portrait -> minOf(maxWidth*.43f,h*.59f)
+                    kind==SettingPreviewKind.LYRICS -> minOf(maxWidth*.75f,280.dp)
+                    else -> minOf(maxWidth*.59f,250.dp)
+                }
                 val pose=previewStickerPose(p,old,direction,cardWidth.value,h.value,maxWidth.value,stageHeight.value)
                 val layer=pose.layer
                 key(choice) {

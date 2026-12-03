@@ -22,6 +22,7 @@ import kotlin.math.pow
 fun Modifier.capsuleDialogEntrance(): Modifier {
     val parentProgress = LocalCapsuleModalProgress.current
     val exitProgress = LocalCapsuleModalExit.current
+    val softSettings=LocalCapsuleSettingsModal.current
     val localProgress = remember { Animatable(0f) }
     if (parentProgress == null) {
         LaunchedEffect(localProgress) {
@@ -39,6 +40,16 @@ fun Modifier.capsuleDialogEntrance(): Modifier {
     return this.graphicsLayer {
         val remaining = 1f - animation.value
         val leaving = exitProgress?.value ?: 0f
+        if(softSettings) {
+            val enter=animation.value.coerceIn(0f,1f)
+            val exit=leaving.coerceIn(0f,1f)
+            val factor=1f-.035f*(1f-enter)-.025f*exit
+            scaleX=factor;scaleY=factor
+            translationY=((1f-enter)*9f+exit*12f).dp.toPx()
+            alpha=(enter*1.6f).coerceIn(0f,1f)*(1f-exit)
+            transformOrigin=TransformOrigin(.5f,.5f)
+            return@graphicsLayer
+        }
         // Keep the much-liked spring entrance completely unchanged.
         // Dismissal is NOT entrance reversed and NOT a plain alpha fade:
         // a tiny initial retreat, then a 21dp soft drop with opacity reaching

@@ -84,6 +84,8 @@ internal fun settingPreviewHeight(kind: SettingPreviewKind): Dp = when(kind) {
     SettingPreviewKind.CROP -> 110.dp
     SettingPreviewKind.BLUR, SettingPreviewKind.LYRIC_EXPAND, SettingPreviewKind.LYRIC_LINE,
     SettingPreviewKind.QUEUE_SWIPE, SettingPreviewKind.MUTE_PAUSE, SettingPreviewKind.QUEUE_SAVE -> 96.dp
+    SettingPreviewKind.LYRICS -> 184.dp
+    SettingPreviewKind.LYRIC_ALIGNMENT -> 132.dp
     else -> 144.dp
 }
 
@@ -412,14 +414,20 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
         "RIGHT"->TextAlign.End
         else->TextAlign.Start
     } else TextAlign.Start
+    if(kind==SettingPreviewKind.LYRIC_ALIGNMENT) {
+        LyricAlignmentMarker(value)
+        return
+    }
     val style=if(kind==SettingPreviewKind.LYRICS)value else "NONE"
     val ink=scheme.onSurface
     val accent=lerp(ink,scheme.primary,.24f)
     val scrolling=kind==SettingPreviewKind.LYRIC_SCROLL || kind==SettingPreviewKind.LYRIC_SEEK
+    val rowHeight=if(kind==SettingPreviewKind.LYRICS) 36.dp else 24.dp
+    val textSize=if(kind==SettingPreviewKind.LYRICS) 13.sp else 11.sp
     Column(Modifier.fillMaxSize().padding(horizontal=if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_ALIGNMENT) 10.dp else 24.dp,vertical=8.dp),
         verticalArrangement=Arrangement.Center) {
-        Box(Modifier.fillMaxWidth().height(96.dp).clipToBounds()) {
-            Column(Modifier.fillMaxWidth().wrapContentSize(Alignment.TopStart,unbounded=true).height(120.dp).graphicsLayer { translationY=if(scrolling) -pose.scrollRows*24.dp.toPx() else 0f }) {
+        Box(Modifier.fillMaxWidth().height(rowHeight*4).clipToBounds()) {
+            Column(Modifier.fillMaxWidth().wrapContentSize(Alignment.TopStart,unbounded=true).height(rowHeight*(if(scrolling)5 else 4)).graphicsLayer { translationY=if(scrolling) -pose.scrollRows*rowHeight.toPx() else 0f }) {
                 // A fifth line is available to enter the viewport naturally while scrolling.
                 val lines=if(scrolling)demoLyrics+"A quiet new day" else demoLyrics
                 lines.forEachIndexed { i,line ->
@@ -429,7 +437,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                     val lineGesture=if(kind==SettingPreviewKind.LYRIC_SEEK && enabled) Modifier.pointerInput(i) {
                         detectTapGestures { selected=i }
                     }.semantics { contentDescription=hint;onClick { selected=i;true } } else Modifier
-                    Box(Modifier.fillMaxWidth().height(24.dp).then(lineGesture),contentAlignment=Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().height(rowHeight).then(lineGesture),contentAlignment=Alignment.CenterStart) {
                         val words=remember(line){line.split(" ")}
                         val sample=buildAnnotatedString {
                             if(style=="SLIDE") {
@@ -470,7 +478,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
                             "ARCHIVE_TUNE" -> .97f+.03f*focus
                             else -> 1f
                         }
-                        Text(sample,fontSize=11.sp,lineHeight=15.sp,fontWeight=FontWeight.SemiBold,
+                        Text(sample,fontSize=textSize,lineHeight=if(kind==SettingPreviewKind.LYRICS) 19.sp else 15.sp,fontWeight=FontWeight.SemiBold,
                             textAlign=alignment,maxLines=1,overflow=TextOverflow.Ellipsis,
                             modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp).graphicsLayer {
                                 scaleX=lineScale;scaleY=lineScale
@@ -481,6 +489,32 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
             }
         }
         if(kind==SettingPreviewKind.LYRIC_SEEK) DemoProgress((pose.focus+1f)/5f,scheme.primary.copy(alpha=.35f+.65f*progress),Modifier.padding(top=5.dp))
+    }
+}
+
+/** Different line lengths make all three physical alignment anchors visible. */
+@Composable
+private fun LyricAlignmentMarker(value:String) {
+    StickerCanvas(Modifier.fillMaxSize(),180f,108f) { ink,_,accent ->
+        val lengths=listOf(82f,120f,94f,64f)
+        val left=18f
+        val right=162f
+        lengths.forEachIndexed { i,length ->
+            val x=lyricAlignmentStart(value,left,right,length)
+            val y=23f+i*20f
+            markerText(if(i==1)ink else ink.copy(alpha=.34f),x,y,length,if(i==1)5f else 3.5f)
+        }
+        val anchor=when(value){"CENTER"->90f;"RIGHT"->right;else->left}
+        markerDash(accent.copy(alpha=.35f),anchor,6f,anchor,14f)
+        markerDash(accent.copy(alpha=.35f),anchor,91f,anchor,100f)
+    }
+}
+internal fun lyricAlignmentStart(value:String,left:Float,right:Float,length:Float):Float {
+    val w=length.coerceIn(0f,(right-left).coerceAtLeast(0f))
+    return when(value) {
+        "CENTER" -> left+(right-left-w)*.5f
+        "RIGHT" -> right-w
+        else -> left
     }
 }
 

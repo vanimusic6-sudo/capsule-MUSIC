@@ -82,22 +82,22 @@ class SettingsModeRegressionTest {
         assertTrue(home.contains(".width(width)"))
         // Not the old grey sketch: toned surface, clear sliding thumb,
         // readable typography and proportional room for the developer label.
-        assertTrue(home.contains("width = if (compactHeader) 144.dp else 160.dp"))
-        assertTrue(home.contains("height(42.dp)"))
-        assertTrue(home.contains("height(36.dp)"))
-        assertTrue(home.contains("scheme.onSurface.copy(alpha = 0.085f)"))
+        assertTrue(home.contains("width = if (compactHeader) 104.dp else 172.dp"))
+        assertTrue(home.contains("height(48.dp)"))
+        assertTrue(home.contains("height(38.dp)"))
+        assertTrue(home.contains("scheme.surfaceContainerHigh"))
         // The basic/developer selection is a single drawing-phase spring.
         // The width and position are sampled from the SAME state: no per-frame
         // layout of the segmented toggle and no mid-gesture angle jump.
         val modeControl = home.substringAfter("private fun SettingsModeSegmentedToggle(")
             .substringBefore("@Composable\\nprivate fun SettingsItemScreenshotStyle(")
         assertTrue(modeControl.contains("val position = animateFloatAsState("))
-        assertTrue(modeControl.contains("dampingRatio = 0.94f"))
-        assertTrue(modeControl.contains("stiffness = 220f"))
+        assertTrue(modeControl.contains("dampingRatio = 0.97f"))
+        assertTrue(modeControl.contains("stiffness = 195f"))
         assertTrue(modeControl.contains("Canvas(Modifier.fillMaxSize())"))
         assertTrue(modeControl.contains("val springPosition = position.value"))
         assertTrue(modeControl.contains("val thumbWidth ="))
-        assertTrue(modeControl.contains("val travelPx = baseWidth * springPosition"))
+        assertTrue(modeControl.contains("val travelPx = baseWidth * (if(rtl) 1f-progress else progress)"))
         assertTrue(modeControl.contains("drawRoundRect("))
         assertFalse(modeControl.contains("rotationZ ="))
         assertTrue(modeControl.contains("indication = null"))
