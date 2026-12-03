@@ -3,6 +3,7 @@ package com.nikhil.yt.ui.menu
 import com.nikhil.yt.constants.LyricsProviderOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CapsuleLyricsSearchSourceTest {
@@ -10,12 +11,12 @@ class CapsuleLyricsSearchSourceTest {
         val titles = LyricsProviderOrder.supportedProviders.map(::lyricsSearchSourceTitle)
         assertEquals(7, titles.size)
         assertEquals(7, titles.distinct().size)
-        assertTrue(titles.none { it.isBlank() || it == "Все источники" })
+        assertTrue(titles.all { !it.isNullOrBlank() })
     }
 
     @Test fun allSourcesArePresentedAsAnExplicitChoice() {
-        assertEquals("Все источники", lyricsSearchSourceTitle(null))
-        assertTrue(lyricsSearchSourceDescription(null).contains("всех"))
+        assertNull(lyricsSearchSourceTitle(null)) // UI uses the localized all-sources resource.
+        assertNull(lyricsSearchSourceTitle("unknown-provider"))
     }
 
     @Test fun youtubeTimedAndUntimedSourcesStayDistinct() {

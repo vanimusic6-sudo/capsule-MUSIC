@@ -26,6 +26,8 @@ class LyricsUiRegressionTest {
         assertTrue(player.contains("scaleX = zoom"))
         assertTrue(player.contains("scaleY = zoom"))
         assertTrue(player.contains("translationY = size.height * capsuleLyricsDockTranslation(p)"))
+        assertTrue(player.contains("capsuleLyricsDockBounds(size.width, size.height, p)"))
+        assertTrue(player.contains("onContentReady = { if (showLyrics) lyricsPrepared = true }"))
         assertFalse(player.contains("clipPath(aperture)"))
     }
     @Test

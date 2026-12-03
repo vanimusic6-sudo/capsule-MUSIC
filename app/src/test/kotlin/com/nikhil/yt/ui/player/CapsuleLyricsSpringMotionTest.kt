@@ -164,20 +164,18 @@ class CapsuleLyricsSpringMotionTest {
         assertEquals(1f, capsuleLyricsRetreatScale(0f), 0f)
         assertEquals(0f, capsuleLyricsRetreatTravel(0f), 0f)
         assertEquals(0f, capsuleLyricsRetreatRadiusDp(0f), 0f)
-        assertTrue(capsuleLyricsRetreatScale(1f) >= 0.76f - 0.0001f)
-        assertTrue(capsuleLyricsRetreatTravel(1f) >= 1f)
+        assertTrue(capsuleLyricsRetreatTravel(1f) >= 0.9999f)
         for (i in 0 until 100) {
             val a = i / 100f
             val b = (i + 1) / 100f
             assertTrue(capsuleLyricsRetreatScale(a) >= capsuleLyricsRetreatScale(b))
             assertTrue(capsuleLyricsRetreatTravel(a) <= capsuleLyricsRetreatTravel(b))
             assertTrue(capsuleLyricsRetreatRadiusDp(a) <= capsuleLyricsRetreatRadiusDp(b))
-            assertTrue(capsuleLyricsRetreatScale(b) in 0.75f..1f)
-            assertTrue(capsuleLyricsRetreatTravel(b) in 0f..1.04f)
+            assertTrue(capsuleLyricsDockHeight(b) <= capsuleLyricsRetreatScale(b))
+            val bounds = capsuleLyricsDockBounds(360f, 880f, b)
+            assertTrue(bounds.width > 0f && bounds.height > 0f)
+            assertEquals(180f, bounds.center.x, 0.001f)
+            assertEquals(bounds.center.y / 880f - 0.5f, capsuleLyricsDockTranslation(b), 0.001f)
         }
-        assertTrue(capsuleLyricsDockTranslation(0.25f) < 0.10f)
-        assertTrue(capsuleLyricsRetreatScale(0.25f) < 0.94f)
-        assertTrue(capsuleLyricsDockTranslation(0.8f) - capsuleLyricsDockTranslation(0.6f) >
-            capsuleLyricsDockTranslation(0.4f) - capsuleLyricsDockTranslation(0.2f))
     }
 }

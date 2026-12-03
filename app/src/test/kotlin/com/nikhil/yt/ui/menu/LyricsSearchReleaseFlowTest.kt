@@ -1,0 +1,35 @@
+package com.nikhil.yt.ui.menu
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class LyricsSearchReleaseFlowTest {
+    private fun source(relative: String): String =
+        listOf(File("src/main/kotlin/com/nikhil/yt/$relative"), File("app/src/main/kotlin/com/nikhil/yt/$relative"))
+            .first { it.isFile }.readText()
+
+    @Test fun oneModalOwnsAllSearchPages() {
+        val dialog = source("ui/menu/CapsuleLyricsSearchDialog.kt")
+        val menu = source("ui/menu/LyricsMenu.kt")
+        assertTrue(Regex("CapsuleMotionDialog\\(").findAll(dialog).count() == 1)
+        assertTrue(dialog.contains("LyricsSearchPage.FORM"))
+        assertTrue(dialog.contains("LyricsSearchPage.SOURCES"))
+        assertTrue(dialog.contains("LyricsSearchPage.RESULTS"))
+        assertTrue(dialog.contains("AnimatedContent("))
+        assertTrue(dialog.contains("target == page && !closing"))
+        assertFalse(menu.contains("ListDialog("))
+        assertTrue(menu.contains("onReturnToForm = {"))
+        assertTrue(menu.contains("viewModel.updateLyrics(searchMediaMetadata, result.lyrics)"))
+    }
+
+    @Test fun previewsAndLateProviderResultsAreBounded() {
+        val dialog = source("ui/menu/CapsuleLyricsSearchDialog.kt")
+        val vm = source("viewmodels/LyricsMenuViewModel.kt")
+        assertTrue(dialog.contains("raw.length > 256_000"))
+        assertTrue(dialog.contains("withContext(Dispatchers.Default)"))
+        assertTrue(vm.contains("synchronized(searchLock)"))
+        assertTrue(vm.contains("generation != searchGeneration"))
+    }
+}

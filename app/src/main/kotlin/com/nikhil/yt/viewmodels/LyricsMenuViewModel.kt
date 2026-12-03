@@ -18,6 +18,7 @@ import com.nikhil.yt.models.MediaMetadata
 import com.nikhil.yt.utils.NetworkConnectivityObserver
 import com.nikhil.yt.utils.reportRecoverableException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,10 +38,11 @@ constructor(
     private val networkConnectivity: NetworkConnectivityObserver,
 ) : ViewModel() {
     private var job: Job? = null
-    @Volatile
+    private val searchLock = Any()
     private var searchGeneration: Long = 0L
     val results = MutableStateFlow(emptyList<LyricsResult>())
     val isLoading = MutableStateFlow(false)
+    val searchFailed = MutableStateFlow(false)
 
     private val _isNetworkAvailable = MutableStateFlow(false)
     val isNetworkAvailable: StateFlow<Boolean> = _isNetworkAvailable.asStateFlow()
@@ -69,9 +71,13 @@ constructor(
         synchronizedOnly: Boolean = false,
     ) {
         job?.cancel()
-        val generation = ++searchGeneration
-        results.value = emptyList()
-        isLoading.value = true
+        val generation = synchronized(searchLock) {
+            ++searchGeneration
+            results.value = emptyList()
+            searchFailed.value = false
+            isLoading.value = true
+            searchGeneration
+        }
         job = viewModelScope.launch(Dispatchers.IO) {
             try {
                 lyricsHelper.getAllLyrics(
@@ -80,7 +86,8 @@ constructor(
                     synchronizedOnly = synchronizedOnly,
                 ) { result ->
                     // Discard an old, late source result if a new track/search is active.
-                    if (generation == searchGeneration) {
+                    synchronized(searchLock) {
+                        if (generation != searchGeneration) return@synchronized
                         results.update { current ->
                             if (current.any {
                                     it.providerName == result.providerName &&
@@ -89,17 +96,28 @@ constructor(
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                synchronized(searchLock) {
+                    if (generation == searchGeneration) searchFailed.value = true
+                }
+                reportRecoverableException("LyricsMenu", "manual lyrics search", error)
             } finally {
-                if (generation == searchGeneration) isLoading.value = false
+                synchronized(searchLock) {
+                    if (generation == searchGeneration) isLoading.value = false
+                }
             }
         }
     }
 
     fun cancelSearch() {
-        ++searchGeneration
+        synchronized(searchLock) {
+            ++searchGeneration
+            isLoading.value = false
+        }
         job?.cancel()
         job = null
-        isLoading.value = false
     }
 
     fun refetchLyrics(

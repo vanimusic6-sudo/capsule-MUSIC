@@ -105,7 +105,6 @@ fun DefaultDialog(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     contentScrollable: Boolean = false,
-    lyricsSearchSurface: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     CapsuleMotionDialog(
@@ -123,9 +122,9 @@ fun DefaultDialog(
         ) {
             Surface(
                 modifier = Modifier.heightIn(max = maxHeight).capsuleDialogEntrance(),
-                shape = if (lyricsSearchSurface) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
-                color = if (lyricsSearchSurface) MaterialTheme.colorScheme.surface else AlertDialogDefaults.containerColor,
-                tonalElevation = if (lyricsSearchSurface) 0.dp else AlertDialogDefaults.TonalElevation,
+                shape = AlertDialogDefaults.shape,
+                color = AlertDialogDefaults.containerColor,
+                tonalElevation = AlertDialogDefaults.TonalElevation,
             ) {
                 Column(
                     modifier = modifier.padding(24.dp),

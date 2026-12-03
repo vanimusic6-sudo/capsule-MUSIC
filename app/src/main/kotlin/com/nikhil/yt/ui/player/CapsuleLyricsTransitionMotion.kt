@@ -115,26 +115,42 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** A bottom-pivoted page: narrow it gently, then travel into the lower dock. */
+/** Continuous, screen-space contour and content movement driven by one position.
+ * The silhouette narrows and compresses vertically into a rounded bottom dock;
+ * the actual glyphs move with it but maintain their aspect ratio.
+ */
 internal fun capsuleLyricsRetreatScale(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    val t = p * (2f - p)
-    return 1f - 0.24f * t
+    return 1f - 0.14f * p - 0.12f * p * p
 }
 
-/** Physical translation of the bottom pivot. No screen-wide alpha layer. */
-internal fun capsuleLyricsDockTranslation(closed: Float): Float {
+internal fun capsuleLyricsDockHeight(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    return 0.12f * p + 0.66f * p * p
+    return 1f - 0.28f * p - 0.48f * p * p
 }
 
-/** Actual top edge of the scaled page; used to unmount only when out of view. */
+internal fun capsuleLyricsDockBottom(closed: Float): Float {
+    val p = closed.coerceIn(0f, 1f)
+    return 1f + 0.24f * p * p
+}
+
 internal fun capsuleLyricsRetreatTravel(closed: Float): Float =
-    1f - capsuleLyricsRetreatScale(closed) + capsuleLyricsDockTranslation(closed)
+    capsuleLyricsDockBottom(closed) - capsuleLyricsDockHeight(closed)
+
+/** The scene's center follows the contour center, so it always covers the crop. */
+internal fun capsuleLyricsDockTranslation(closed: Float): Float =
+    capsuleLyricsDockBottom(closed) - capsuleLyricsDockHeight(closed) * 0.5f - 0.5f
+
+internal fun capsuleLyricsDockBounds(width: Float, height: Float, closed: Float): Rect {
+    val p = closed.coerceIn(0f, 1f)
+    val inset = width * (1f - capsuleLyricsRetreatScale(p)) * 0.5f
+    return Rect(inset, height * capsuleLyricsRetreatTravel(p),
+        width - inset, height * capsuleLyricsDockBottom(p))
+}
 
 internal fun capsuleLyricsRetreatRadiusDp(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    return 32f * (2f * p - p * p)
+    return 34f * (2f * p - p * p)
 }
 
 

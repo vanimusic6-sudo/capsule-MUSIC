@@ -487,7 +487,7 @@ internal fun ArchiveTuneWord(
     isBackground: Boolean,
     lineFocus: State<Float>,
     motionEnabled: Boolean,
-    activeLine: Boolean,
+    activeLine: Boolean = true,
     releaseCompleted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -578,6 +578,7 @@ fun Lyrics(
     // their own drag, seek or selection. Parent Now Playing keeps scrolling.
     allowUserInteraction: Boolean = true,
     inkColor: Color? = null,
+    onContentReady: () -> Unit = {},
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
@@ -700,8 +701,9 @@ fun Lyrics(
         (if (lyrics != null && isTtml(lyrics)) 0L else LyricsWordSyncLeadMs) + userOffsetMs
     }
 
-    var currentLineIndex by remember {
-        mutableIntStateOf(-1)
+    var currentLineIndex by remember(mediaMetadata?.id, lyrics) {
+        mutableIntStateOf(if (isSynced) findCurrentLineIndex(lines, playerConnection.player.currentPosition,
+            leadMs = lineSyncLeadMs, instrumentalLeadMs = userOffsetMs) else -1)
     }
     var deferredCurrentLineIndex by rememberSaveable {
         mutableIntStateOf(0)
@@ -772,6 +774,15 @@ fun Lyrics(
     var showMaxSelectionToast by remember { mutableStateOf(false) }
 
     val lazyListState = rememberLazyListState()
+    val latestContentReady = androidx.compose.runtime.rememberUpdatedState(onContentReady)
+    // Cached lyrics are centered before the first visible page frame. A cache miss
+    // may show the normal loading UI, but must never hold the transition on network.
+    LaunchedEffect(isVisible, lyrics, isSynced, initialScrollDone, currentLineIndex in lines.indices, mediaMetadata?.id) {
+        if (isVisible && (!isSynced || lines.isEmpty() || currentLineIndex !in lines.indices || initialScrollDone)) {
+            withFrameNanos { }
+            latestContentReady.value()
+        }
+    }
 
     BackHandler(enabled = isSelectionModeActive) {
         isSelectionModeActive = false

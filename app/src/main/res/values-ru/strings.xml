@@ -1030,4 +1030,13 @@
     <string name="capsule_preview_replay">Нажмите на превью для повтора</string>
     <string name="capsule_lyrics_all_sources">Все источники</string>
     <string name="capsule_lyrics_synced_only">Только синхронные</string>
+    <string name="capsule_lyrics_sources">Источники</string>
+    <string name="capsule_lyrics_results">Результаты поиска</string>
+    <string name="capsule_lyrics_search_failed">Не удалось выполнить поиск</string>
+    <string name="capsule_lyrics_word_sync">Пословная синхронизация</string>
+    <string name="capsule_lyrics_line_sync">Построчная синхронизация</string>
+    <string name="capsule_lyrics_plain">Обычный текст</string>
+    <string name="capsule_lyrics_preview">Предпросмотр текста</string>
+    <string name="capsule_lyrics_apply">Применить этот текст</string>
+    <string name="capsule_lyrics_preview_unavailable">Предпросмотр недоступен</string>
 </resources>

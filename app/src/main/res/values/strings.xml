@@ -1110,4 +1110,13 @@ Capsule will only extract your token, and everything else is stored locally.</st
     <string name="capsule_preview_replay">Tap the preview to replay</string>
     <string name="capsule_lyrics_all_sources">All sources</string>
     <string name="capsule_lyrics_synced_only">Synced only</string>
+    <string name="capsule_lyrics_sources">Sources</string>
+    <string name="capsule_lyrics_results">Search results</string>
+    <string name="capsule_lyrics_search_failed">Search failed</string>
+    <string name="capsule_lyrics_word_sync">Word sync</string>
+    <string name="capsule_lyrics_line_sync">Line sync</string>
+    <string name="capsule_lyrics_plain">Plain lyrics</string>
+    <string name="capsule_lyrics_preview">Lyrics preview</string>
+    <string name="capsule_lyrics_apply">Use these lyrics</string>
+    <string name="capsule_lyrics_preview_unavailable">Preview unavailable</string>
 </resources>

@@ -7,21 +7,11 @@
 
 
 package com.nikhil.yt.ui.menu
-import com.nikhil.yt.ui.utils.rememberCapsuleFlingBehavior
 
-import com.nikhil.yt.ui.component.VeluneLoader
+import androidx.compose.runtime.DisposableEffect
 import android.app.SearchManager
 import android.content.Intent
-import android.content.res.Configuration
-import android.widget.Toast
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -31,9 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,25 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalConfiguration
 import com.nikhil.yt.utils.reportRecoverableException
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.nikhil.yt.LocalDatabase
 import com.nikhil.yt.R
 import com.nikhil.yt.db.entities.LyricsEntity
-import com.nikhil.yt.lyrics.LyricsUtils.isTtml
-import com.nikhil.yt.lyrics.LyricsUtils.parseLyrics
-import com.nikhil.yt.lyrics.LyricsUtils.parseTtml
 import com.nikhil.yt.models.MediaMetadata
-import com.nikhil.yt.ui.component.DefaultDialog
-import com.nikhil.yt.ui.component.ListDialog
 import com.nikhil.yt.ui.component.NewAction
 import com.nikhil.yt.ui.component.NewActionGrid
 import com.nikhil.yt.ui.component.TextFieldDialog
@@ -82,8 +60,6 @@ fun LyricsMenu(
     viewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
-    val database = LocalDatabase.current
 
     var showEditDialog by rememberSaveable {
         mutableStateOf(false)
@@ -106,16 +82,17 @@ fun LyricsMenu(
     var showSearchDialog by rememberSaveable {
         mutableStateOf(false)
     }
-    var showSearchResultDialog by rememberSaveable {
+    // Search result ownership belongs to the live ViewModel, not a restored flag.
+    var showSearchResultDialog by remember {
         mutableStateOf(false)
     }
 
-    var searchMediaMetadata by remember { mutableStateOf(mediaMetadataProvider()) }
+    var searchMediaMetadata by rememberSaveable { mutableStateOf(mediaMetadataProvider()) }
     val (titleField, onTitleFieldChange) =
         rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
             mutableStateOf(
                 TextFieldValue(
-                    text = mediaMetadataProvider().title,
+                    text = searchMediaMetadata.title,
                 ),
             )
         }
@@ -123,7 +100,7 @@ fun LyricsMenu(
         rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
             mutableStateOf(
                 TextFieldValue(
-                    text = mediaMetadataProvider().artists.joinToString { it.name },
+                    text = searchMediaMetadata.artists.joinToString { it.name },
                 ),
             )
         }
@@ -132,7 +109,13 @@ fun LyricsMenu(
     var searchSourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var synchronizedOnly by rememberSaveable { mutableStateOf(false) }
 
+    DisposableEffect(showSearchDialog, viewModel) {
+        onDispose { if (showSearchDialog) viewModel.cancelSearch() }
+    }
     if (showSearchDialog) {
+        val results by viewModel.results.collectAsState()
+        val isLoading by viewModel.isLoading.collectAsState()
+        val searchFailed by viewModel.searchFailed.collectAsState()
         CapsuleLyricsSearchDialog(
             titleField = titleField,
             onTitleChange = onTitleFieldChange,
@@ -142,34 +125,46 @@ fun LyricsMenu(
             onSourceChange = { searchSourceId = it },
             syncedOnly = synchronizedOnly,
             onSyncedOnlyChange = { synchronizedOnly = it },
-            onDismiss = { showSearchDialog = false },
-            onSearch = {
-                // Dismiss search BEFORE displaying the results; avoid stacked
-                // full-window scrims and stale keyboard/focus owners.
+            showingResults = showSearchResultDialog,
+            results = results,
+            isLoading = isLoading,
+            isNetworkAvailable = isNetworkAvailable,
+            searchFailed = searchFailed,
+            onReturnToForm = {
+                viewModel.cancelSearch()
+                showSearchResultDialog = false
+            },
+            onDismiss = {
+                viewModel.cancelSearch()
+                showSearchResultDialog = false
                 showSearchDialog = false
-                viewModel.search(
-                    searchMediaMetadata.id,
-                    titleField.text.trim(),
-                    artistField.text.trim(),
-                    searchMediaMetadata.duration,
-                    providerId = searchSourceId,
-                    synchronizedOnly = synchronizedOnly,
-                )
-                showSearchResultDialog = true
-                if (!isNetworkAvailable) {
-                    Toast.makeText(context, resources.getString(R.string.error_no_internet), Toast.LENGTH_SHORT).show()
+            },
+            onSearch = {
+                if (titleField.text.isNotBlank() && artistField.text.isNotBlank()) {
+                    viewModel.search(
+                        searchMediaMetadata.id, titleField.text.trim(), artistField.text.trim(),
+                        searchMediaMetadata.duration, providerId = searchSourceId,
+                        synchronizedOnly = synchronizedOnly,
+                    )
+                    showSearchResultDialog = true
                 }
             },
+            onApply = { result ->
+                viewModel.cancelSearch()
+                viewModel.updateLyrics(searchMediaMetadata, result.lyrics)
+                showSearchResultDialog = false
+                showSearchDialog = false
+                onDismiss()
+            },
             onWebSearch = {
+                viewModel.cancelSearch()
+                showSearchResultDialog = false
                 showSearchDialog = false
                 onDismiss()
                 try {
                     context.startActivity(
                         Intent(Intent.ACTION_WEB_SEARCH).apply {
-                            putExtra(
-                                SearchManager.QUERY,
-                                "${artistField.text} ${titleField.text} lyrics"
-                            )
+                            putExtra(SearchManager.QUERY, "${artistField.text} ${titleField.text} lyrics")
                         },
                     )
                 } catch (error: Exception) {
@@ -177,114 +172,6 @@ fun LyricsMenu(
                 }
             },
         )
-    }
-
-    if (showSearchResultDialog) {
-        val results by viewModel.results.collectAsState()
-        val isLoading by viewModel.isLoading.collectAsState()
-
-        var expandedItemIndex by rememberSaveable {
-            mutableStateOf(-1)
-        }
-
-        ListDialog(
-            onDismiss = {
-                showSearchResultDialog = false
-                viewModel.cancelSearch()
-            },
-        ) {
-            itemsIndexed(results) { index, result ->
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showSearchResultDialog = false
-                            viewModel.cancelSearch()
-                            viewModel.updateLyrics(searchMediaMetadata, result.lyrics)
-                        }
-                        .padding(12.dp)
-                        .animateContentSize(),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val displayLyrics = remember(result.lyrics) {
-                            val raw = result.lyrics.trim()
-                            when {
-                                isTtml(raw) -> parseTtml(raw).joinToString("\n") { it.text }.trim()
-                                raw.startsWith("[") -> parseLyrics(raw).joinToString("\n") { it.text }.trim()
-                                else -> raw
-                            }
-                        }
-
-                        Text(
-                            text = displayLyrics,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = if (index == expandedItemIndex) Int.MAX_VALUE else 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = result.providerName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
-                                maxLines = 1,
-                            )
-                            if (result.lyrics.startsWith("[") || isTtml(result.lyrics)) {
-                                Icon(
-                                    painter = painterResource(R.drawable.capsule_soft_sync),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier =
-                                    Modifier
-                                        .padding(start = 4.dp)
-                                        .size(18.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    IconButton(
-                        onClick = {
-                            expandedItemIndex = if (expandedItemIndex == index) -1 else index
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(if (index == expandedItemIndex) R.drawable.expand_less else R.drawable.expand_more),
-                            contentDescription = null,
-                        )
-                    }
-                }
-            }
-
-            if (isLoading) {
-                item {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        VeluneLoader()
-                    }
-                }
-            }
-
-            if (!isLoading && results.isEmpty()) {
-                item {
-                    Text(
-                        text = resources.getString(R.string.lyrics_not_found),
-                        textAlign = TextAlign.Center,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth(),
-                    )
-                }
-            }
-        }
     }
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -339,6 +226,7 @@ fun LyricsMenu(
                         text = stringResource(R.string.search),
                         onClick = {
                             searchMediaMetadata = mediaMetadataProvider()
+                            showSearchResultDialog = false
                             showSearchDialog = true
                         }
                     )

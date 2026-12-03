@@ -321,6 +321,7 @@ fun CapsuleLyricsContent(
     isVisible: Boolean = true,
     motionPosition: () -> Float = { 0f },
     forceLightInk: Boolean = false,
+    onContentReady: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val playerConnection =
@@ -563,6 +564,7 @@ fun CapsuleLyricsContent(
                 isVisible = isVisible,
                 onLineSeek = onLineSeek,
                 inkColor = ink,
+                onContentReady = onContentReady,
             )
         }
 

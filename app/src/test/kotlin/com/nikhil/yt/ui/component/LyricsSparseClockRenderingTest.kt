@@ -40,7 +40,7 @@ class LyricsSparseClockRenderingTest {
         compose.setContent {
             Box(Modifier.size(300.dp, 120.dp).background(Color.Black).testTag("lyrics-sparse-scene")) {
                 ArchiveTuneWord("Capsule", 0L, 2_000L, position, false, 40.sp, Color.White,
-                    false, focus, true)
+                    false, focus, true, activeLine = true)
             }
         }
         repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }

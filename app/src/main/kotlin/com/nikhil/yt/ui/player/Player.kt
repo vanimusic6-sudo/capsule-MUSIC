@@ -9,6 +9,13 @@
 
 package com.nikhil.yt.ui.player
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import android.content.res.Configuration
 import android.net.Uri
 
@@ -60,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -828,10 +834,10 @@ fun BottomSheetPlayer(
 }
 
 /** Lyrics and its backdrop retreat together as one rounded page. */
-private const val LyricsOpenDuration = 350
-private const val LyricsCloseDuration = 250
-private val LyricsOpenEasing = CubicBezierEasing(0.32f, 0.65f, 0.30f, 1f)
-private val LyricsCloseEasing = CubicBezierEasing(0.32f, 0.08f, 0.70f, 1f)
+private const val LyricsOpenDuration = 320
+private const val LyricsCloseDuration = 235
+private val LyricsOpenEasing = CubicBezierEasing(0.22f, 0.74f, 0.26f, 1f)
+private val LyricsCloseEasing = CubicBezierEasing(0.45f, 0.04f, 0.78f, 0.85f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -870,6 +876,7 @@ private fun CapsulePlayerLyricsHost(
     // One bounded-duration transition, started only after the real destination has
     // been laid out. No late-appearing text, blank preview, or long spring tail.
     var lyricsPrepared by remember { mutableStateOf(showLyrics) }
+    val lyricsPageComposed = showLyrics || lyricsPrepared
     val sheetOffset = animateFloatAsState(
         targetValue = if (showLyrics && lyricsPrepared) 0f else 1f,
         animationSpec = tween(
@@ -878,8 +885,6 @@ private fun CapsulePlayerLyricsHost(
         ),
         label = "lyricsDockMotion",
     )
-    // Discrete sub-dp radii avoid constructing a new Shape every rendered frame.
-    val lyricsCornerShapes = remember { List(81) { RoundedCornerShape((it * 0.5f).dp) } }
     var frozenCardPalette by remember(mediaMetadata.id) { mutableStateOf<List<Color>?>(null) }
     // Immersion is painted from its visible crop, not the generic album
     // palette. The latter is sometimes neutral even as the player has a
@@ -945,7 +950,7 @@ private fun CapsulePlayerLyricsHost(
     }
     LaunchedEffect(playerMotionActive) { onPlayerExposureChanged(playerMotionActive) }
     val lyricsLayerMounted by remember(showLyrics) {
-        derivedStateOf { showLyrics || capsuleLyricsRetreatTravel(sheetOffset.value) < 1f }
+        derivedStateOf { showLyrics || sheetOffset.value < 0.9999f }
     }
     val lyricsAtDestination by remember(showLyrics) {
         derivedStateOf { if (showLyrics) sheetOffset.value <= 0.001f else !lyricsLayerMounted }
@@ -954,6 +959,14 @@ private fun CapsulePlayerLyricsHost(
     LaunchedEffect(playerState.isExpandedOrExpanding, scrollToLyrics) {
         if ((!playerState.isExpandedOrExpanding || !scrollToLyrics) && scrollState.value > 0) {
             scrollState.scrollTo(0)
+        }
+    }
+    // A missing/late lyric cache must never leave the UI waiting on a provider.
+    // Normally the content signals readiness after its first centered layout.
+    LaunchedEffect(showLyrics) {
+        if (showLyrics && !lyricsPrepared) {
+            delay(110L)
+            lyricsPrepared = true
         }
     }
     LaunchedEffect(showLyrics, lyricsAtDestination) {
@@ -1179,79 +1192,104 @@ private fun CapsulePlayerLyricsHost(
         }
 
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-            // Bottom-docked morph. The bottom edge is the pivot, not the screen center
-            // or top edge; the page pulls in toward its dock before leaving the screen.
-            val lyricsFrame = Modifier.graphicsLayer {
-                val p = sheetOffset.value.coerceIn(0f, 1f)
-                val zoom = capsuleLyricsRetreatScale(p)
-                transformOrigin = TransformOrigin(0.5f, 1f)
-                scaleX = zoom
-                scaleY = zoom
-                translationY = size.height * capsuleLyricsDockTranslation(p)
-                val cornerIndex = (2f * capsuleLyricsRetreatRadiusDp(p) / zoom).roundToInt()
-                    .coerceIn(0, lyricsCornerShapes.lastIndex)
-                shape = lyricsCornerShapes[cornerIndex]
-                clip = p > 0.001f
+            // The silhouette itself morphs into a low rounded dock. Unlike a
+            // simple zoom or a stationary aperture, the real scene travels with
+            // the changing contour. Text keeps one uniform, modest scale and
+            // its original layout; it is never vertically squashed.
+            val lyricsFrame = Modifier.drawWithCache {
+                val contour = Path()
+                onDrawWithContent {
+                    val p = sheetOffset.value.coerceIn(0f, 1f)
+                    if (p <= 0.001f) {
+                        drawContent()
+                    } else if (p < 0.9999f) {
+                        val bounds = capsuleLyricsDockBounds(size.width, size.height, p)
+                        val radius = capsuleLyricsRetreatRadiusDp(p).dp.toPx()
+                            .coerceAtMost(minOf(bounds.width, bounds.height) * 0.5f)
+                        contour.reset()
+                        contour.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
+                        clipPath(contour) { this@onDrawWithContent.drawContent() }
+                    }
+                }
             }
+            if (lyricsLayerMounted || lyricsPageComposed) {
+                // A clipped/departing page must not accept seeks or tap-through while
+                // the visual surface is moving. Back remains independently reversible.
+                val blockTouches = !showLyrics || !lyricsAtDestination
+                Box(modifier = Modifier.fillMaxSize().then(lyricsFrame)
+                    .pointerInput(blockTouches) {
+                        if (blockTouches) awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }
+                    }) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val p = sheetOffset.value.coerceIn(0f, 1f)
+                            val zoom = capsuleLyricsRetreatScale(p)
+                            transformOrigin = TransformOrigin.Center
+                            scaleX = zoom
+                            scaleY = zoom
+                            translationY = size.height * capsuleLyricsDockTranslation(p)
+                        },
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            if (scrollToLyrics) {
+                                // The compact preview and normal fullscreen Lyrics
+                                // use the SAME cover gradient, with no extra sampler,
+                                // animated wallpaper or independently fading theme.
+                                CapsuleInlineLyricsBackdrop(
+                                    colors = if (design == CapsulePlayerDesign.IMMERSIVE)
+                                        inlineCardColors else transitioningPalette,
+                                    immersive = design == CapsulePlayerDesign.IMMERSIVE,
+                                    immersiveBitmap = immersiveReflection,
+                                    fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else if (design == CapsulePlayerDesign.IMMERSIVE) {
+                                // Reuse the SAME prepared photo-continuation and
+                                // cover-derived palette as the underlying player.
+                                // A second Lyrics-specific gradient was flashing as
+                                // a flat orange/gray canvas on the first frames.
+                                CapsuleInlineLyricsBackdrop(
+                                    colors = inlineCardColors,
+                                    immersive = true,
+                                    immersiveBitmap = immersiveReflection,
+                                    fullscreenImmersion = true,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                CapsuleLyricsBackdropLayer(
+                                    mediaMetadata = mediaMetadata,
+                                    immersiveArtworkTone = immersiveArtworkTone,
+                                    playerArtworkColors = playerArtworkColors,
+                                    playerArtworkField = playerArtworkField,
+                                    backdropAnimationTime = backdropAnimationTime,
+                                    isVisible = lyricsLayerMounted && !queueState.isExpanded,
+                                    instantBackdrop = true,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
 
-            if (lyricsLayerMounted) {
-                Box(modifier = Modifier.fillMaxSize()
-                    .onSizeChanged { if (it.width > 0 && it.height > 0) lyricsPrepared = true }
-                    .then(lyricsFrame)) {
-                    Box(Modifier.fillMaxSize()) {
-                        if (scrollToLyrics) {
-                            // The compact preview and normal fullscreen Lyrics
-                            // use the SAME cover gradient, with no extra sampler,
-                            // animated wallpaper or independently fading theme.
-                            CapsuleInlineLyricsBackdrop(
-                                colors = if (design == CapsulePlayerDesign.IMMERSIVE)
-                                    inlineCardColors else transitioningPalette,
-                                immersive = design == CapsulePlayerDesign.IMMERSIVE,
-                                immersiveBitmap = immersiveReflection,
-                                fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else if (design == CapsulePlayerDesign.IMMERSIVE) {
-                            // Reuse the SAME prepared photo-continuation and
-                            // cover-derived palette as the underlying player.
-                            // A second Lyrics-specific gradient was flashing as
-                            // a flat orange/gray canvas on the first frames.
-                            CapsuleInlineLyricsBackdrop(
-                                colors = inlineCardColors,
-                                immersive = true,
-                                immersiveBitmap = immersiveReflection,
-                                fullscreenImmersion = true,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            CapsuleLyricsBackdropLayer(
+                        Box(Modifier.fillMaxSize()) {
+                            LyricsScreen(
                                 mediaMetadata = mediaMetadata,
-                                immersiveArtworkTone = immersiveArtworkTone,
+                                onBackClick = onHideLyrics,
                                 playerArtworkColors = playerArtworkColors,
-                                playerArtworkField = playerArtworkField,
                                 backdropAnimationTime = backdropAnimationTime,
-                                isVisible = lyricsLayerMounted && !queueState.isExpanded,
-                                instantBackdrop = true,
+                                drawBackdrop = false,
+                                isVisible = (lyricsLayerMounted || lyricsPageComposed) && !queueState.isExpanded,
+                                onContentReady = { if (showLyrics) lyricsPrepared = true },
+                                // No delayed/staggered ink layers. The moving scene carries everything.
+                                motionPosition = { 0f },
+                                forceLightInk = scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE,
+                                backHandlerEnabled =
+                                    showLyrics && playerState.isExpandedOrExpanding,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
-                    }
-
-                    Box(Modifier.fillMaxSize()) {
-                        LyricsScreen(
-                            mediaMetadata = mediaMetadata,
-                            onBackClick = onHideLyrics,
-                            playerArtworkColors = playerArtworkColors,
-                            backdropAnimationTime = backdropAnimationTime,
-                            drawBackdrop = false,
-                            isVisible = lyricsLayerMounted && !queueState.isExpanded,
-                            // The parent owns the only page transition.
-                            motionPosition = { 0f },
-                            forceLightInk = scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE,
-                            backHandlerEnabled =
-                                showLyrics && playerState.isExpandedOrExpanding,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                     }
                 }
             }
