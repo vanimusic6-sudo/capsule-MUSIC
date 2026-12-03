@@ -107,21 +107,6 @@ import kotlin.math.sin
 private val CapsuleLyricsBackground =
     Color(0xFF141414)
 
-/**
- * The heavy Lyrics list keeps its natural layout, fonts and hit targets.
- * Only this small RenderNode is animated; no per-frame composition/layout,
- * no blur/shader work, no independent coroutine per child at 60 Hz.
- */
-private fun Modifier.lyricsInkLayer(
-    motionPosition: () -> Float,
-    zone: LyricsInkZone,
-    density: Float,
-): Modifier = graphicsLayer {
-    val position = motionPosition()
-    alpha = capsuleLyricsZoneOpacity(position, zone)
-    translationY = capsuleLyricsZoneFloatDp(position, zone) * density
-}
-
 
 @Composable
 internal fun CapsuleLyricsBackdropLayer(
@@ -319,7 +304,6 @@ fun CapsuleLyricsContent(
     backdropAnimationTime: State<Long>? = null,
     drawBackdrop: Boolean = true,
     isVisible: Boolean = true,
-    motionPosition: () -> Float = { 0f },
     forceLightInk: Boolean = false,
     onContentReady: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -332,7 +316,6 @@ fun CapsuleLyricsContent(
 
     val onScreen = appIsOnScreen()
     val visualsActive = isVisible && onScreen
-    val motionDensity = LocalDensity.current.density
 
     if (!onScreen) {
         // Background means genuinely invisible. Tear down the expensive lyrics subtree instead of
@@ -469,8 +452,7 @@ fun CapsuleLyricsContent(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .lyricsInkLayer(motionPosition, LyricsInkZone.HEADER, motionDensity),
+                    .height(64.dp),
         ) {
             Box(
                 modifier =
@@ -507,7 +489,7 @@ fun CapsuleLyricsContent(
                         )
                         .padding(
                             horizontal = 60.dp,
-                        ),
+                        ).lyricsModePart(LyricsReflowPart.TITLE),
                 horizontalAlignment =
                     Alignment.CenterHorizontally,
             ) {
@@ -555,7 +537,7 @@ fun CapsuleLyricsContent(
                         top = 6.dp,
                         bottom = 8.dp,
                     )
-                    .lyricsInkLayer(motionPosition, LyricsInkZone.LINES, motionDensity),
+                    .lyricsModeIncoming(16.dp),
         ) {
             Lyrics(
                 sliderPositionProvider = {
@@ -601,13 +583,12 @@ fun CapsuleLyricsContent(
                 Modifier
                     .fillMaxWidth()
                     .height(28.dp)
-                    .lyricsInkLayer(motionPosition, LyricsInkZone.TIMELINE, motionDensity),
+                    .lyricsModePart(LyricsReflowPart.TIMELINE),
         )
 
         Row(
             modifier =
-                Modifier.fillMaxWidth()
-                    .lyricsInkLayer(motionPosition, LyricsInkZone.TIMELINE, motionDensity),
+                Modifier.fillMaxWidth(),
             horizontalArrangement =
                 Arrangement.SpaceBetween,
         ) {
@@ -647,14 +628,14 @@ fun CapsuleLyricsContent(
         )
 
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .lyricsInkLayer(motionPosition, LyricsInkZone.CONTROLS, motionDensity),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             // Volume is a separate capsule, with the same outline and insets as transport.
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = controlsInset)
                     .height(56.dp)
+                    .lyricsModeIncoming(8.dp)
                     .clip(CapsuleLightPanelShape)
                     .background(ink.copy(alpha = 0.035f))
                     .border(1.dp, ink.copy(alpha = 0.16f), CapsuleLightPanelShape)

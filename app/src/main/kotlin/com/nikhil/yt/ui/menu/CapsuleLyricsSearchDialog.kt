@@ -4,16 +4,11 @@
  */
 package com.nikhil.yt.ui.menu
 
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.runtime.key
 import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +46,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -66,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -87,6 +81,7 @@ import com.nikhil.yt.lyrics.LyricsUtils.isTtml
 import com.nikhil.yt.lyrics.LyricsUtils.parseLyrics
 import com.nikhil.yt.lyrics.LyricsUtils.parseTtml
 import com.nikhil.yt.ui.component.CapsuleSoftSwitch
+import com.nikhil.yt.ui.component.VeluneLoader
 import com.nikhil.yt.ui.component.capsulePressClickable
 import com.nikhil.yt.ui.motion.CapsuleMotionDialog
 import com.nikhil.yt.ui.motion.CapsuleStandardEasing
@@ -181,51 +176,44 @@ internal fun CapsuleLyricsSearchDialog(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
             ) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        AnimatedVisibility(page != LyricsSearchPage.FORM,
-                            enter = fadeIn(tween(130)) + expandHorizontally(tween(190, easing = CapsuleStandardEasing)),
-                            exit = fadeOut(tween(100)) + shrinkHorizontally(tween(150, easing = CapsuleStandardEasing))) {
-                            IconButton(onClick = goBack, enabled = !closing) {
-                                Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
+                // The whole inner page has ONE size/slide owner. Header and footer
+                // no longer run competing AnimatedContent transitions.
+                AnimatedContent(
+                    targetState = page,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = {
+                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (fadeIn(tween(180, easing = CapsuleStandardEasing)) +
+                            slideInHorizontally(tween(230, easing = CapsuleStandardEasing)) { direction * it / 10 })
+                            .togetherWith(fadeOut(tween(120)) +
+                                slideOutHorizontally(tween(190, easing = CapsuleStandardEasing)) { -direction * it / 12 })
+                            .using(SizeTransform(clip = true) { _, _ -> tween(240, easing = CapsuleStandardEasing) })
+                    },
+                    label = "lyricsSearchPage",
+                ) { target ->
+                    val pageInteractive = target == page && !closing
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (target != LyricsSearchPage.FORM) {
+                                IconButton(onClick = goBack, enabled = pageInteractive) {
+                                    Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
+                                }
                             }
-                        }
-                        AnimatedContent(
-                            targetState = page,
-                            modifier = Modifier.weight(1f),
-                            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
-                            label = "lyricsSearchTitle",
-                        ) { target ->
                             Text(
                                 stringResource(when (target) {
                                     LyricsSearchPage.FORM -> R.string.search_lyrics
                                     LyricsSearchPage.SOURCES -> R.string.capsule_lyrics_sources
                                     LyricsSearchPage.RESULTS -> R.string.capsule_lyrics_results
                                 }),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                            IconButton(onClick = { close(onDismiss) }, enabled = pageInteractive) {
+                                Icon(painterResource(R.drawable.close), stringResource(R.string.cancel_button))
+                            }
                         }
-                        IconButton(onClick = { close(onDismiss) }, enabled = !closing) {
-                            Icon(painterResource(R.drawable.close), stringResource(R.string.cancel_button))
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    AnimatedContent(
-                        targetState = page,
-                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
-                        transitionSpec = {
-                            val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                            (fadeIn(tween(180, easing = CapsuleStandardEasing)) +
-                                slideInHorizontally(tween(230, easing = CapsuleStandardEasing)) { direction * it / 10 })
-                                .togetherWith(fadeOut(tween(120)) +
-                                    slideOutHorizontally(tween(190, easing = CapsuleStandardEasing)) { -direction * it / 12 })
-                                .using(SizeTransform(clip = true) { _, _ -> tween(240, easing = CapsuleStandardEasing) })
-                        },
-                        label = "lyricsSearchPage",
-                    ) { target ->
-                        val pageInteractive = target == page && !closing
+                        Spacer(Modifier.height(10.dp))
+                        Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                         when (target) {
                             LyricsSearchPage.FORM -> Column(
                                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState(),
@@ -288,65 +276,56 @@ internal fun CapsuleLyricsSearchDialog(
                                     }
                                 }
                             }
-                            LyricsSearchPage.RESULTS -> Column(Modifier.fillMaxWidth()
-                                .heightIn(min = minOf(160.dp, (available - 150.dp).coerceAtLeast(0.dp)))
-                                .animateContentSize(tween(220, easing = CapsuleStandardEasing))) {
-                                AnimatedVisibility(isLoading, enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
-                                    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = ink,
-                                            trackColor = ink.copy(alpha = 0.12f))
-                                        Text(stringResource(R.string.loading), Modifier.padding(top = 6.dp),
-                                            color = ink.copy(alpha = 0.68f), style = MaterialTheme.typography.labelMedium)
+                            LyricsSearchPage.RESULTS -> {
+                                var expandedIndex by remember(results.firstOrNull()) { mutableStateOf(-1) }
+                                // A fixed, bounded viewport prevents incoming provider results,
+                                // loading state and expanded rows from resizing the dialog.
+                                LazyColumn(
+                                    Modifier.fillMaxWidth().height((available - 166.dp).coerceIn(0.dp, 360.dp)),
+                                    flingBehavior = rememberCapsuleFlingBehavior(), overscrollEffect = null,
+                                ) {
+                                    itemsIndexed(results, key = { index, entry -> "${index}:${entry.providerName}" }) { index, entry ->
+                                        LyricsResultRow(
+                                            result = entry, enabled = pageInteractive,
+                                            expanded = expandedIndex == index,
+                                            onExpand = { expandedIndex = if (expandedIndex == index) -1 else index },
+                                            onApply = { close { onApply(entry) } },
+                                        )
                                     }
-                                }
-                                if (results.isEmpty() && !isLoading) {
-                                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(painterResource(R.drawable.search_off), null, Modifier.size(32.dp),
-                                            tint = ink.copy(alpha = 0.65f))
-                                        Spacer(Modifier.height(10.dp))
-                                        Text(stringResource(when {
-                                            !isNetworkAvailable -> R.string.error_no_internet
-                                            searchFailed -> R.string.capsule_lyrics_search_failed
-                                            else -> R.string.lyrics_not_found
-                                        }), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                                        TextButton(onClick = submit, enabled = pageInteractive && isNetworkAvailable) {
-                                            Text(stringResource(R.string.retry), color = ink)
+                                    if (isLoading) item(key = "loading") {
+                                        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                            contentAlignment = Alignment.Center) {
+                                            VeluneLoader()
                                         }
                                     }
-                                } else if (results.isNotEmpty()) {
-                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = (available - 120.dp).coerceAtLeast(48.dp)),
-                                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                                        flingBehavior = rememberCapsuleFlingBehavior(), overscrollEffect = null) {
-                                        itemsIndexed(results, key = { index, result -> "${index}:${result.providerName}" }) { _, result ->
-                                            key(result) {
-                                                LyricsResultRow(result, enabled = pageInteractive, onApply = {
-                                                    close { onApply(result) }
-                                                })
+                                    if (!isLoading && results.isEmpty()) item(key = "empty") {
+                                        Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(stringResource(when {
+                                                !isNetworkAvailable -> R.string.error_no_internet
+                                                searchFailed -> R.string.capsule_lyrics_search_failed
+                                                else -> R.string.lyrics_not_found
+                                            }), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                                            TextButton(onClick = submit, enabled = pageInteractive && isNetworkAvailable) {
+                                                Text(stringResource(R.string.retry), color = ink)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    AnimatedContent(
-                        targetState = page,
-                        modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = { fadeIn(tween(155)) togetherWith fadeOut(tween(100)) },
-                        label = "lyricsSearchFooter",
-                    ) { target ->
+                        }
+                        Spacer(Modifier.height(12.dp))
                         if (target == LyricsSearchPage.FORM) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextButton(onClick = { close(onWebSearch) }, enabled = target == page && !closing,
+                                TextButton(onClick = { close(onWebSearch) }, enabled = pageInteractive,
                                     modifier = Modifier.weight(1f)) {
                                     Text(stringResource(R.string.search_online), color = ink,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                Button(onClick = submit, enabled = canSearch && !isLoading && target == page && !closing,
+                                Button(onClick = submit, enabled = canSearch && !isLoading && pageInteractive,
                                     shape = CapsuleLightPanelShape, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = ink.copy(alpha = 0.13f),
                                         contentColor = ink, disabledContainerColor = ink.copy(alpha = 0.045f),
@@ -355,7 +334,7 @@ internal fun CapsuleLyricsSearchDialog(
                                 }
                             }
                         } else {
-                            TextButton(onClick = goBack, enabled = target == page && !closing,
+                            TextButton(onClick = goBack, enabled = pageInteractive,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text(stringResource(R.string.back), color = ink)
                             }
@@ -399,66 +378,62 @@ private fun SearchLyricsField(
     )
 }
 
-private data class LyricsPreview(val text: String, val quality: LyricsSyncQuality)
-
 @Composable
-private fun LyricsResultRow(result: LyricsResult, enabled: Boolean, onApply: () -> Unit) {
-    var expanded by remember(result) { mutableStateOf(false) }
-    val ink = MaterialTheme.colorScheme.onSurface
-    val rotation = animateFloatAsState(if (expanded) 180f else 0f,
-        tween(220, easing = CapsuleStandardEasing), label = "lyricsPreviewChevron")
-    val preview by produceState<LyricsPreview?>(null, result.lyrics) {
+private fun LyricsResultRow(
+    result: LyricsResult,
+    enabled: Boolean,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onApply: () -> Unit,
+) {
+    // Restore the original compact text-first rows. Parsing still happens off
+    // the UI thread and is bounded; there is no nested size/rotation animation.
+    val preview by produceState<String?>(null, result.lyrics) {
         value = null
         value = withContext(Dispatchers.Default) {
-            // The provider payload is untrusted. Never render raw markup or parse unbounded data.
             val raw = result.lyrics
-            val quality = lyricsSyncQuality(raw.take(256_000))
-            val text = try {
+            try {
                 when {
                     raw.length > 256_000 -> ""
-                    isTtml(raw) -> parseTtml(raw).asSequence().map { it.text }.filter { it.isNotBlank() }.take(24).joinToString("\n")
-                    quality != LyricsSyncQuality.PLAIN -> parseLyrics(raw).asSequence().map { it.text }.filter { it.isNotBlank() }.take(24).joinToString("\n")
-                    else -> raw.lineSequence().filter { it.isNotBlank() }.take(24).joinToString("\n")
-                }.take(2400)
+                    isTtml(raw) -> parseTtml(raw).asSequence().map { it.text }.take(100).joinToString("\n")
+                    lyricsSyncQuality(raw) != LyricsSyncQuality.PLAIN ->
+                        parseLyrics(raw).asSequence().map { it.text }.take(100).joinToString("\n")
+                    else -> raw
+                }.trim().take(16_000)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 ""
             }
-            LyricsPreview(text, quality)
         }
     }
-    Column(Modifier.fillMaxWidth().clip(CapsuleLightPanelShape)
-        .background(ink.copy(alpha = 0.045f)).border(1.dp, ink.copy(alpha = 0.10f), CapsuleLightPanelShape)
-        .animateContentSize(tween(220, easing = CapsuleStandardEasing)).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(result.providerName, style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                preview?.let {
-                    Text(stringResource(when (it.quality) {
-                        LyricsSyncQuality.WORD -> R.string.capsule_lyrics_word_sync
-                        LyricsSyncQuality.LINE -> R.string.capsule_lyrics_line_sync
-                        LyricsSyncQuality.PLAIN -> R.string.capsule_lyrics_plain
-                    }), color = ink.copy(alpha = 0.67f), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            IconButton(onClick = { expanded = !expanded }, enabled = enabled && !preview?.text.isNullOrBlank()) {
-                Icon(painterResource(R.drawable.expand_more),
-                    stringResource(R.string.capsule_lyrics_preview), Modifier.graphicsLayer { rotationZ = rotation.value })
-            }
-            IconButton(onClick = onApply, enabled = enabled) {
-                Icon(painterResource(R.drawable.check), stringResource(R.string.capsule_lyrics_apply))
+    val synced = remember(result.lyrics) {
+        val raw = result.lyrics
+        raw.length <= 256_000 && (isTtml(raw) || raw.startsWith("["))
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onApply).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = preview?.takeIf { it.isNotBlank() } ?: stringResource(
+                    if (preview == null) R.string.loading else R.string.capsule_lyrics_preview_unavailable),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(result.providerName, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (synced) Icon(painterResource(R.drawable.capsule_soft_sync), null,
+                    tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 4.dp).size(18.dp))
             }
         }
-        preview?.let {
-            if (it.text.isNotBlank()) Text(it.text, style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (expanded) 24 else 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().capsulePressClickable(enabled = enabled, inset = 0.dp, radius = 12.dp) {
-                    expanded = !expanded
-                }.padding(vertical = 4.dp))
-            else Text(stringResource(R.string.capsule_lyrics_preview_unavailable),
-                color = ink.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall)
+        IconButton(onClick = onExpand, enabled = enabled && !preview.isNullOrBlank()) {
+            Icon(painterResource(if (expanded) R.drawable.expand_less else R.drawable.expand_more),
+                stringResource(R.string.capsule_lyrics_preview))
         }
     }
 }

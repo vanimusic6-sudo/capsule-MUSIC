@@ -45,7 +45,6 @@ fun LyricsScreen(
     backdropAnimationTime: State<Long>? = null,
     drawBackdrop: Boolean = true,
     isVisible: Boolean = true,
-    motionPosition: () -> Float = { 0f },
     backHandlerEnabled: Boolean = true,
     forceLightInk: Boolean = false,
     onContentReady: () -> Unit = {},
@@ -131,7 +130,6 @@ fun LyricsScreen(
             sliderPosition = null
         },
         isVisible = isVisible,
-        motionPosition = motionPosition,
         forceLightInk = forceLightInk,
         onContentReady = onContentReady,
         modifier = modifier,

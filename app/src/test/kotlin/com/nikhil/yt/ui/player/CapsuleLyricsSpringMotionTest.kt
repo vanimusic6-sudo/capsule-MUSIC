@@ -160,22 +160,14 @@ class CapsuleLyricsSpringMotionTest {
             assertTrue(capsuleInlineMorphContentOpacity(after) >= capsuleInlineMorphContentOpacity(before))
         }
     }
-    @Test fun uniformRetreatShrinksRoundsAndMovesDownWithOneProgress() {
-        assertEquals(1f, capsuleLyricsRetreatScale(0f), 0f)
-        assertEquals(0f, capsuleLyricsRetreatTravel(0f), 0f)
-        assertEquals(0f, capsuleLyricsRetreatRadiusDp(0f), 0f)
-        assertTrue(capsuleLyricsRetreatTravel(1f) >= 0.9999f)
+    @Test fun modeRevealIsBoundedAndReversible() {
+        assertEquals(0f, lyricsModeReveal(1f), 0f)
+        assertEquals(1f, lyricsModeReveal(0f), 0f)
         for (i in 0 until 100) {
-            val a = i / 100f
-            val b = (i + 1) / 100f
-            assertTrue(capsuleLyricsRetreatScale(a) >= capsuleLyricsRetreatScale(b))
-            assertTrue(capsuleLyricsRetreatTravel(a) <= capsuleLyricsRetreatTravel(b))
-            assertTrue(capsuleLyricsRetreatRadiusDp(a) <= capsuleLyricsRetreatRadiusDp(b))
-            assertTrue(capsuleLyricsDockHeight(b) <= capsuleLyricsRetreatScale(b))
-            val bounds = capsuleLyricsDockBounds(360f, 880f, b)
-            assertTrue(bounds.width > 0f && bounds.height > 0f)
-            assertEquals(180f, bounds.center.x, 0.001f)
-            assertEquals(bounds.center.y / 880f - 0.5f, capsuleLyricsDockTranslation(b), 0.001f)
+            val a = lyricsModeReveal(1f - i / 100f)
+            val b = lyricsModeReveal(1f - (i + 1) / 100f)
+            assertTrue(b >= a)
+            assertTrue(b - a < 0.02f)
         }
     }
 }

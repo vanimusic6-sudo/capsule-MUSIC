@@ -154,7 +154,6 @@ fun LyricsMenu(
                 viewModel.updateLyrics(searchMediaMetadata, result.lyrics)
                 showSearchResultDialog = false
                 showSearchDialog = false
-                onDismiss()
             },
             onWebSearch = {
                 viewModel.cancelSearch()

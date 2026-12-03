@@ -414,6 +414,7 @@ internal fun CapsuleLightControls(
                 .fillMaxWidth()
                 .padding(horizontal = outerInset)
                 .height(CapsuleLightTransportHeight)
+                .lyricsModePart(LyricsReflowPart.TRANSPORT)
                 .clip(CapsuleLightPanelShape)
                 .background(transportSurface)
                 .border(1.dp, transportOutline, CapsuleLightPanelShape)
