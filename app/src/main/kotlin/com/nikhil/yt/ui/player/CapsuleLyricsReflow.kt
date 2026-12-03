@@ -30,10 +30,13 @@ internal class CapsuleLyricsReflow(val closed: State<Float>) {
         if (bounds.width <= 0f || bounds.height <= 0f ||
             !bounds.left.isFinite() || !bounds.top.isFinite()) return
         // onPlaced is before graphicsLayer. Capture layout, not animated pixels;
-        // never subscribe the placement phase to the per-frame motion clock.
+        // never subscribe placement to the clock. A late remeasure must not
+        // redirect a moving element halfway through its trajectory.
         Snapshot.withoutReadObservation {
             val positions = if (incoming) destination else source
-            if (positions[part] != bounds) positions[part] = bounds
+            val p = closed.value
+            if ((p <= 0.001f || p >= 0.9999f || positions[part] == null) &&
+                positions[part] != bounds) positions[part] = bounds
         }
     }
 

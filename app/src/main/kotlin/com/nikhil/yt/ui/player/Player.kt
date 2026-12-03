@@ -832,9 +832,11 @@ fun BottomSheetPlayer(
 }
 
 /** In-place player mode transition. No separate page or root zoom. */
-private const val LyricsOpenDuration = 325
-private const val LyricsCloseDuration = 285
-private val LyricsModeEasing = CubicBezierEasing(0.25f, 0.67f, 0.25f, 1f)
+// A moderate initial velocity, a broad middle and a short soft landing.
+// Do not stack another easing on top of the geometry's progress.
+private const val LyricsOpenDuration = 445
+private const val LyricsCloseDuration = 400
+private val LyricsModeEasing = CubicBezierEasing(0.32f, 0.16f, 0.24f, 1f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)

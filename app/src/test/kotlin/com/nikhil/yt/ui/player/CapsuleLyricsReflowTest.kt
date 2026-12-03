@@ -26,6 +26,23 @@ class CapsuleLyricsReflowTest {
         }
     }
 
+    @Test fun lateLayoutCannotRedirectAnActiveHandoff() {
+        val closed = mutableStateOf(1f)
+        val reflow = CapsuleLyricsReflow(closed)
+        reflow.viewport = Rect(0f, 0f, 400f, 900f)
+        val source = Rect(30f, 500f, 370f, 584f)
+        val target = Rect(20f, 700f, 380f, 784f)
+        reflow.measure(LyricsReflowPart.TRANSPORT, false, source)
+        reflow.measure(LyricsReflowPart.TRANSPORT, true, target)
+        closed.value = 0.5f
+        val before = reflow.offset(LyricsReflowPart.TRANSPORT, false)
+        reflow.measure(LyricsReflowPart.TRANSPORT, true, Rect(20f, 600f, 380f, 684f))
+        assertEquals(before, reflow.offset(LyricsReflowPart.TRANSPORT, false))
+        closed.value = 0f
+        reflow.measure(LyricsReflowPart.TRANSPORT, true, Rect(20f, 600f, 380f, 684f))
+        assertEquals(100f, reflow.offset(LyricsReflowPart.TRANSPORT, false).y, 0.001f)
+    }
+
     @Test fun missingAndOffscreenAnchorsDoNotMoveContent() {
         val closed = mutableStateOf(0.5f)
         val reflow = CapsuleLyricsReflow(closed)

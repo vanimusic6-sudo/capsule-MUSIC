@@ -9,6 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -110,6 +114,10 @@ private fun lyricsSourceLabel(id: String?): String =
     lyricsSearchSourceTitle(id) ?: stringResource(R.string.capsule_lyrics_all_sources)
 
 private enum class LyricsSearchPage { FORM, SOURCES, RESULTS }
+
+// Keep the original direction and distance of the page transition. A single
+// easing synchronizes its opacity, slide and container height.
+private val LyricsSearchPageEasing = CubicBezierEasing(0.30f, 0.16f, 0.22f, 1f)
 
 @Composable
 internal fun CapsuleLyricsSearchDialog(
@@ -183,11 +191,11 @@ internal fun CapsuleLyricsSearchDialog(
                     modifier = Modifier.fillMaxWidth(),
                     transitionSpec = {
                         val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                        (fadeIn(tween(180, easing = CapsuleStandardEasing)) +
-                            slideInHorizontally(tween(230, easing = CapsuleStandardEasing)) { direction * it / 10 })
-                            .togetherWith(fadeOut(tween(120)) +
-                                slideOutHorizontally(tween(190, easing = CapsuleStandardEasing)) { -direction * it / 12 })
-                            .using(SizeTransform(clip = true) { _, _ -> tween(240, easing = CapsuleStandardEasing) })
+                        (fadeIn(tween(235, easing = LyricsSearchPageEasing)) +
+                            slideInHorizontally(tween(280, easing = LyricsSearchPageEasing)) { direction * it / 10 })
+                            .togetherWith(fadeOut(tween(185, easing = LyricsSearchPageEasing)) +
+                                slideOutHorizontally(tween(245, easing = LyricsSearchPageEasing)) { -direction * it / 12 })
+                            .using(SizeTransform(clip = true) { _, _ -> tween(280, easing = LyricsSearchPageEasing) })
                     },
                     label = "lyricsSearchPage",
                 ) { target ->
@@ -282,6 +290,7 @@ internal fun CapsuleLyricsSearchDialog(
                                 // loading state and expanded rows from resizing the dialog.
                                 LazyColumn(
                                     Modifier.fillMaxWidth().height((available - 166.dp).coerceIn(0.dp, 360.dp)),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
                                     flingBehavior = rememberCapsuleFlingBehavior(), overscrollEffect = null,
                                 ) {
                                     itemsIndexed(results, key = { index, entry -> "${index}:${entry.providerName}" }) { index, entry ->
@@ -386,8 +395,13 @@ private fun LyricsResultRow(
     onExpand: () -> Unit,
     onApply: () -> Unit,
 ) {
-    // Restore the original compact text-first rows. Parsing still happens off
-    // the UI thread and is bounded; there is no nested size/rotation animation.
+    // Keep the compact text-first layout and its tap-to-apply behavior.
+    // Only this row animates its height; the surrounding list stays fixed.
+    val ink = MaterialTheme.colorScheme.onSurface
+    val chevronRotation = animateFloatAsState(
+        if (expanded) 180f else 0f,
+        tween(240, easing = LyricsSearchPageEasing), label = "lyricsResultChevron",
+    )
     val preview by produceState<String?>(null, result.lyrics) {
         value = null
         value = withContext(Dispatchers.Default) {
@@ -412,7 +426,13 @@ private fun LyricsResultRow(
         raw.length <= 256_000 && (isTtml(raw) || raw.startsWith("["))
     }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onApply).padding(12.dp),
+        modifier = Modifier.fillMaxWidth()
+            .clip(CapsuleLightPanelShape)
+            .background(ink.copy(alpha = 0.045f))
+            .border(1.dp, ink.copy(alpha = 0.10f), CapsuleLightPanelShape)
+            .clickable(enabled = enabled, onClick = onApply)
+            .animateContentSize(tween(260, easing = LyricsSearchPageEasing))
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -420,6 +440,7 @@ private fun LyricsResultRow(
                 text = preview?.takeIf { it.isNotBlank() } ?: stringResource(
                     if (preview == null) R.string.loading else R.string.capsule_lyrics_preview_unavailable),
                 style = MaterialTheme.typography.bodyMedium,
+                minLines = 2,
                 maxLines = if (expanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -432,8 +453,9 @@ private fun LyricsResultRow(
             }
         }
         IconButton(onClick = onExpand, enabled = enabled && !preview.isNullOrBlank()) {
-            Icon(painterResource(if (expanded) R.drawable.expand_less else R.drawable.expand_more),
-                stringResource(R.string.capsule_lyrics_preview))
+            Icon(painterResource(R.drawable.expand_more),
+                stringResource(R.string.capsule_lyrics_preview),
+                Modifier.graphicsLayer { rotationZ = chevronRotation.value })
         }
     }
 }
