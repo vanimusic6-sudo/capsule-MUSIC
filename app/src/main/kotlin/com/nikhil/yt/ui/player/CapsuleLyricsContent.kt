@@ -489,7 +489,7 @@ fun CapsuleLyricsContent(
                         )
                         .padding(
                             horizontal = 60.dp,
-                        ).lyricsModePart(LyricsReflowPart.TITLE),
+                        ),
                 horizontalAlignment =
                     Alignment.CenterHorizontally,
             ) {
@@ -537,7 +537,7 @@ fun CapsuleLyricsContent(
                         top = 6.dp,
                         bottom = 8.dp,
                     )
-                    .lyricsModeIncoming(16.dp),
+                    ,
         ) {
             Lyrics(
                 sliderPositionProvider = {
@@ -583,12 +583,12 @@ fun CapsuleLyricsContent(
                 Modifier
                     .fillMaxWidth()
                     .height(28.dp)
-                    .lyricsModePart(LyricsReflowPart.TIMELINE),
+                    ,
         )
 
         Row(
             modifier =
-                Modifier.fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
+                Modifier.fillMaxWidth(),
             horizontalArrangement =
                 Arrangement.SpaceBetween,
         ) {
@@ -635,7 +635,6 @@ fun CapsuleLyricsContent(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = controlsInset)
                     .height(56.dp)
-                    .lyricsModeIncoming(8.dp)
                     .clip(CapsuleLightPanelShape)
                     .background(ink.copy(alpha = 0.035f))
                     .border(1.dp, ink.copy(alpha = 0.16f), CapsuleLightPanelShape)

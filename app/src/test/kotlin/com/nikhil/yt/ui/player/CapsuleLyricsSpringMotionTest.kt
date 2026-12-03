@@ -160,14 +160,22 @@ class CapsuleLyricsSpringMotionTest {
             assertTrue(capsuleInlineMorphContentOpacity(after) >= capsuleInlineMorphContentOpacity(before))
         }
     }
-    @Test fun modeRevealIsBoundedAndReversible() {
-        assertEquals(0f, lyricsModeReveal(1f), 0f)
-        assertEquals(1f, lyricsModeReveal(0f), 0f)
-        for (i in 0 until 100) {
-            val a = lyricsModeReveal(1f - i / 100f)
-            val b = lyricsModeReveal(1f - (i + 1) / 100f)
-            assertTrue(b >= a)
-            assertTrue(b - a < 0.02f)
+    @Test fun panelHasExactEndpointsAndOneBoundedReversibleTrajectory() {
+        assertEquals(1f, lyricsPanelScale(0f), 0f)
+        assertEquals(0f, lyricsPanelTravel(0f), 0f)
+        assertEquals(1f, lyricsPanelOpacity(0f), 0f)
+        assertEquals(0f, lyricsPanelRadiusDp(0f), 0f)
+        assertEquals(0f, lyricsPanelOpacity(1f), 0f)
+        for (i in 0..99) {
+            val a = i / 100f
+            val b = (i + 1) / 100f
+            assertTrue(lyricsPanelScale(a) >= lyricsPanelScale(b))
+            assertTrue(lyricsPanelTravel(a) <= lyricsPanelTravel(b))
+            assertTrue(lyricsPanelRadiusDp(a) <= lyricsPanelRadiusDp(b))
+            assertTrue(lyricsPanelOpacity(a) >= lyricsPanelOpacity(b))
+            assertTrue(lyricsPanelScale(b) in 0.94f..1f)
         }
+        assertEquals(lyricsPanelOpacity(0f), lyricsPanelOpacity(-0.2f), 0f)
+        assertEquals(lyricsPanelOpacity(1f), lyricsPanelOpacity(1.2f), 0f)
     }
 }

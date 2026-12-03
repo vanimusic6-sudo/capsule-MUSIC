@@ -7,9 +7,8 @@ package com.nikhil.yt.ui.menu
 import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -187,18 +188,21 @@ internal fun CapsuleLyricsSearchDialog(
                 tonalElevation = 0.dp,
             ) {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        AnimatedVisibility(page != LyricsSearchPage.FORM,
-                            enter = fadeIn(tween(130)) + expandHorizontally(tween(190, easing = CapsuleStandardEasing)),
-                            exit = fadeOut(tween(100)) + shrinkHorizontally(tween(150, easing = CapsuleStandardEasing))) {
-                            IconButton(onClick = goBack, enabled = !closing) {
-                                Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
+                    // Fixed, non-overlapping slots for navigation, title and close.
+                    // The text never slides under a button, even on a narrow phone.
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                            if (page != LyricsSearchPage.FORM) {
+                                IconButton(onClick = goBack, enabled = !closing) {
+                                    Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
+                                }
                             }
                         }
-                        AnimatedContent(
+                        Crossfade(
                             targetState = page,
-                            modifier = Modifier.weight(1f),
-                            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
+                            modifier = Modifier.weight(1f).clipToBounds(),
+                            animationSpec = tween(120),
                             label = "lyricsSearchTitle",
                         ) { target ->
                             Text(
@@ -207,8 +211,10 @@ internal fun CapsuleLyricsSearchDialog(
                                     LyricsSearchPage.SOURCES -> R.string.capsule_lyrics_sources
                                     LyricsSearchPage.RESULTS -> R.string.capsule_lyrics_results
                                 }),
+                                modifier = Modifier.fillMaxWidth(),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -222,11 +228,11 @@ internal fun CapsuleLyricsSearchDialog(
                         modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
                         transitionSpec = {
                             val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                            (fadeIn(tween(180, easing = CapsuleStandardEasing)) +
-                                slideInHorizontally(tween(230, easing = CapsuleStandardEasing)) { direction * it / 10 })
-                                .togetherWith(fadeOut(tween(120)) +
-                                    slideOutHorizontally(tween(190, easing = CapsuleStandardEasing)) { -direction * it / 12 })
-                                .using(SizeTransform(clip = true) { _, _ -> tween(240, easing = CapsuleStandardEasing) })
+                            (fadeIn(tween(150, easing = CapsuleStandardEasing)) +
+                                slideInHorizontally(tween(180, easing = CapsuleStandardEasing)) { direction * it / 24 })
+                                .togetherWith(fadeOut(tween(95)) +
+                                    slideOutHorizontally(tween(140, easing = CapsuleStandardEasing)) { -direction * it / 28 })
+                                .using(SizeTransform(clip = true) { _, _ -> tween(180, easing = CapsuleStandardEasing) })
                         },
                         label = "lyricsSearchPage",
                     ) { target ->
@@ -337,12 +343,9 @@ internal fun CapsuleLyricsSearchDialog(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    AnimatedContent(
-                        targetState = page,
-                        modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = { fadeIn(tween(155)) togetherWith fadeOut(tween(100)) },
-                        label = "lyricsSearchFooter",
-                    ) { target ->
+                    // A stable footer: no second animated layout competing with the body.
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        val target = page
                         if (target == LyricsSearchPage.FORM) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +422,7 @@ private fun LyricsResultRow(
     val ink = MaterialTheme.colorScheme.onSurface
     val chevronRotation = animateFloatAsState(
         if (expanded) 180f else 0f,
-        tween(240, easing = LyricsSearchPageEasing), label = "lyricsResultChevron",
+        tween(170, easing = LyricsSearchPageEasing), label = "lyricsResultChevron",
     )
     val preview by produceState<String?>(null, result.lyrics) {
         value = null
@@ -450,7 +453,7 @@ private fun LyricsResultRow(
             .background(ink.copy(alpha = 0.045f))
             .border(1.dp, ink.copy(alpha = 0.10f), CapsuleLightPanelShape)
             .clickable(enabled = enabled, onClick = onApply)
-            .then(if (animateResize) Modifier.animateContentSize(tween(260, easing = LyricsSearchPageEasing), alignment = Alignment.TopStart) else Modifier)
+            .then(if (animateResize) Modifier.animateContentSize(tween(190, easing = LyricsSearchPageEasing), alignment = Alignment.TopStart) else Modifier)
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {

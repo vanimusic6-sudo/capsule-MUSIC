@@ -115,21 +115,20 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** One reversible bounded in-place handoff. */
-internal fun lyricsModeReveal(closed: Float): Float =
-    1f - closed.coerceIn(0f, 1f)
+/** The panel stays a single aspect-correct surface. The closed fraction is
+ * bounded for interrupted springs; both directions sample the same geometry.
+ */
+internal fun lyricsPanelScale(closed: Float): Float =
+    1f - 0.055f * closed.coerceIn(0f, 1f)
 
+internal fun lyricsPanelTravel(closed: Float): Float =
+    0.22f * closed.coerceIn(0f, 1f)
 
-// A straight complementary alpha blend makes identical controls lose 25%
-// of their coverage at the midpoint (source-over, not additive blending).
-// Overlap the optical handoff slightly, without adding another clock.
-internal fun lyricsModeSceneOpacity(closed: Float, incoming: Boolean): Float {
-    val p = lyricsModeReveal(closed)
-    val t = if (incoming) p else 1f - p
-    return t * (1.65f - 0.65f * t)
+internal fun lyricsPanelOpacity(closed: Float): Float {
+    val p = closed.coerceIn(0f, 1f)
+    // Give the moving sheet visual weight; no alpha multiplication with children.
+    return 1f - p * p
 }
 
-internal fun lyricsModeLocalReveal(progress: Float, start: Float, end: Float): Float {
-    val t = ((progress - start) / (end - start)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
+internal fun lyricsPanelRadiusDp(closed: Float): Float =
+    28f * closed.coerceIn(0f, 1f)

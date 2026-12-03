@@ -597,7 +597,6 @@ fun CapsulePlayerContent(
                     transitionKey = mediaMetadata.id,
                     videoSourceSize = videoDisplaySize,
                     fillArtworkSlot = useClayLayout,
-                    modifier = Modifier.lyricsModeArtwork(),
                     artworkCornerRadius = 16.dp,
                     // No late corner pop: keep the same silhouette radius
                     // through the entire artwork ↔ VIDEO transition.
@@ -1153,7 +1152,6 @@ fun CapsulePlayerContent(
                                                         start = if (lightMetadataOrder.firstOrNull() == CapsuleLightMetadataItem.FAVORITE) 12.dp else 0.dp,
                                                         end = if (lightMetadataOrder.firstOrNull() == CapsuleLightMetadataItem.TEXT) 12.dp else 0.dp,
                                                     )
-                                                    .lyricsModePart(LyricsReflowPart.TITLE)
                                                     .clipToBounds()
                                                     .graphicsLayer {
                                                         alpha = trackInkArrival.value
@@ -1216,11 +1214,11 @@ fun CapsulePlayerContent(
                                     onValueChangeFinished = onSeekFinished,
                                     trackHeight = 8.dp,
                                     thumbRadius = 0.dp,
-                                    modifier = Modifier.fillMaxWidth().height(28.dp).lyricsModePart(LyricsReflowPart.TIMELINE),
+                                    modifier = Modifier.fillMaxWidth().height(28.dp),
                                 )
 
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
@@ -1450,7 +1448,6 @@ fun CapsulePlayerContent(
                             Modifier
                                 .weight(1f)
                                 .padding(end = 12.dp)
-                                .lyricsModePart(LyricsReflowPart.TITLE)
                                 .clipToBounds()
                                 .graphicsLayer {
                                     alpha = trackInkArrival.value
@@ -1540,13 +1537,13 @@ fun CapsulePlayerContent(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(28.dp).lyricsModePart(LyricsReflowPart.TIMELINE),
+                            .height(28.dp),
                 )
 
                 Row(
                     modifier =
                         Modifier
-                            .fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
+                            .fillMaxWidth(),
                     horizontalArrangement =
                         Arrangement.SpaceBetween,
                 ) {

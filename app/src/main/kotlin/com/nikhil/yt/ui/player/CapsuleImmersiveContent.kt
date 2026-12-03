@@ -1207,7 +1207,6 @@ internal fun CapsuleImmersiveContent(
                                                 start = if (immersiveMetadataOrder.firstOrNull() == CapsuleLightMetadataItem.FAVORITE) 12.dp else 0.dp,
                                                 end = if (immersiveMetadataOrder.firstOrNull() == CapsuleLightMetadataItem.TEXT) 12.dp else 0.dp,
                                             )
-                                            .lyricsModePart(LyricsReflowPart.TITLE)
                                             .graphicsLayer {
                                                 alpha = trackInkArrival.value
                                             translationY = (1f - trackInkArrival.value) * 4.dp.toPx()
@@ -1306,7 +1305,7 @@ internal fun CapsuleImmersiveContent(
                                 inactiveColor = immersiveInk.copy(alpha = 0.22f),
                                 onValueChange = { onSeekPreview(it.toLong()) },
                                 onValueChangeFinished = onSeekFinished,
-                                modifier = Modifier.fillMaxWidth().height(22.dp).lyricsModePart(LyricsReflowPart.TIMELINE),
+                                modifier = Modifier.fillMaxWidth().height(22.dp),
                                 trackHeight = 8.dp,
                                 thumbRadius = 0.dp,
                             )
@@ -1314,7 +1313,7 @@ internal fun CapsuleImmersiveContent(
                             Row(
                                 modifier =
                                     Modifier
-                                        .fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
+                                        .fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
