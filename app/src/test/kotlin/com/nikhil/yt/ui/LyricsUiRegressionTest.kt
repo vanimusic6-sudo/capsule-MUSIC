@@ -264,8 +264,15 @@ class LyricsUiRegressionTest {
     fun `lyrics controls inherit the selected background instead of opaque black`() {
         val content = source("com/nikhil/yt/ui/player/CapsuleLyricsContent.kt")
         assertFalse(content.contains("Color(0xFF171717)"))
-        assertTrue(content.contains("CapsuleLyricsText.copy(alpha = 0.025f)"))
-        assertTrue(content.contains(".background(\n                        lyricsPanelColor"))
+        val shared = source("com/nikhil/yt/ui/player/CapsuleLightComponents.kt")
+        assertTrue(content.contains("CapsuleLightControls("))
+        assertTrue(content.contains("CapsuleLightTransportOrderKey"))
+        assertTrue(content.contains("CapsuleImmersiveTransportOrderKey"))
+        assertTrue(content.contains("val encodedOrder = if (immersive) immersiveOrder else lightOrder"))
+        assertFalse(content.contains("lyricsPanelColorShape"))
+        assertFalse(content.contains("CapsuleLyricsSideButton("))
+        assertTrue(shared.contains("textColor.copy(alpha = 0.035f)"))
+        assertTrue(shared.contains(".background(transportSurface)"))
     }
 
     @Test
