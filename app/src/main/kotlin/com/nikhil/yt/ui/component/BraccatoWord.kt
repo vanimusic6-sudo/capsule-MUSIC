@@ -35,8 +35,10 @@ private val BraccatoEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
 internal fun braccatoSwipe(elapsedMs: Long, durationMs: Long): Float {
     val duration = durationMs.coerceAtLeast(1L).toFloat()
-    val time = ((elapsedMs.toFloat() + duration * 0.1f) / (duration * 1.6f)).coerceIn(0f, 1f)
-    return -0.2f + 1.6f * time
+    // Start 10% early, end at the timestamp. Soft edge reaches exactly
+    // the completed glyph at endTime instead of jumping at a line boundary.
+    val time = ((elapsedMs.toFloat() + duration * 0.1f) / (duration * 1.1f)).coerceIn(0f, 1f)
+    return -0.1f + 1.2f * time
 }
 
 internal fun braccatoWobble(elapsedMs: Long): Float {
@@ -66,9 +68,10 @@ internal fun BraccatoWord(
     val effectiveSize = if (isBackground) fontSize * 0.82f else fontSize
     val fontPx = with(LocalDensity.current) { effectiveSize.toPx() }
     val duration = (endTime - startTime).coerceAtLeast(1L)
-    val swipeState = remember(playbackPosition, startTime, duration, activeLine, passedLine) {
+    val swipeState = remember(playbackPosition, startTime, endTime, duration, activeLine, passedLine) {
         derivedStateOf(structuralEqualityPolicy()) {
-            if (!activeLine) { if (passedLine) 1.1f else -0.1f }
+            if (!activeLine && !passedLine) -0.1f
+            else if (playbackPosition.value >= endTime) 1.1f
             else braccatoSwipe(playbackPosition.value - startTime, duration).coerceIn(-0.1f, 1.1f)
         }
     }
@@ -99,17 +102,16 @@ internal fun BraccatoWord(
     }) {
         Text(text = text, fontSize = effectiveSize, fontWeight = FontWeight.Bold,
             color = textColor.copy(alpha = when {
-                passedLine -> 1f
                 paintMode == 2 -> if (isBackground) 0.95f else 1f
                 isBackground -> 0.64f
                 else -> 0.79f
             }))
-        if (activeLine && paintMode == 1) {
+        if (paintMode == 1) {
             Text(
                 text = text, fontSize = effectiveSize, fontWeight = FontWeight.Bold,
                 color = textColor,
                 modifier = Modifier.clearAndSetSemantics {}.graphicsLayer {
-                    alpha = if (isBackground) 0.86f else 1f
+                    alpha = if (isBackground) (0.95f - 0.64f) / (1f - 0.64f) else 1f
                     compositingStrategy = CompositingStrategy.Offscreen
                 }.drawWithCache {
                     val edge = (size.width * 0.10f).coerceAtLeast(1f)

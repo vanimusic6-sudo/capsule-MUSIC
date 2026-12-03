@@ -17,6 +17,13 @@ class BraccatoWordTest {
         }
     }
 
+    @Test fun sweepCompletesAtWordBoundary() {
+        for (duration in listOf(1L, 140L, 900L, 2500L)) {
+            assertTrue(braccatoSwipe(duration - 1L, duration) < 1.1f)
+            assertEquals(1.1f, braccatoSwipe(duration, duration), 0.0001f)
+        }
+    }
+
     @Test fun wobbleReturnsExactlyToRest() {
         assertEquals(0f, braccatoWobble(-1L), 0f)
         assertEquals(0f, braccatoWobble(0L), 0f)

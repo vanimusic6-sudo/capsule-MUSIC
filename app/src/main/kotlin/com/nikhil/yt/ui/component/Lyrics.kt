@@ -108,6 +108,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.toArgb
@@ -484,137 +487,78 @@ internal fun ArchiveTuneWord(
     isBackground: Boolean,
     lineFocus: State<Float>,
     motionEnabled: Boolean,
+    activeLine: Boolean,
     releaseCompleted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    // Subscribe inside the word, not its FlowRow, and only while timing can change its paint.
-    val currentTime by remember(playbackPosition, startTime, endTime, releaseCompleted) {
+    val effectiveFontSize = if (isBackground) fontSize * 0.82f else fontSize
+    val duration = (endTime - startTime).coerceAtLeast(1L)
+    // Future words don't observe the position. Completed words clamp to 1;
+    // only the word being sung invalidates its paint on each audio-clock tick.
+    val progressState = remember(playbackPosition, startTime, duration, activeLine, releaseCompleted) {
         derivedStateOf(structuralEqualityPolicy()) {
-            if (releaseCompleted) {
-                Long.MIN_VALUE
-            } else {
-                playbackPosition.value.coerceIn(
-                    minOf(startTime, endTime) - 1L,
-                    maxOf(startTime, endTime),
-                )
-            }
+            if (!activeLine && !releaseCompleted) 0f
+            else ((playbackPosition.value - startTime).toFloat() / duration).coerceIn(0f, 1f)
         }
     }
-    val duration = (endTime - startTime).coerceAtLeast(1L)
-    val isComplete = releaseCompleted || currentTime >= endTime
-    val isActive = !releaseCompleted && currentTime in startTime until endTime
-    val progress =
-        when {
-            isComplete -> 1f
-            currentTime <= startTime -> 0f
-            else -> ((currentTime - startTime).toFloat() / duration).coerceIn(0f, 1f)
+    val paintMode = remember(progressState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            when {
+                progressState.value <= 0f -> 0
+                progressState.value >= 1f -> 2
+                else -> 1
+            }
         }
-    val safeLineFocus = lineFocus.value.coerceIn(0f, 1f)
-    val wave = sin(progress * Math.PI).toFloat()
-    // The word is always measured at its maximum size, so FlowRow never needs to reflow when
-    // focus moves to this line. Only the already-reserved visual layer moves from 96% -> 100%.
-    /*
-     * The previous version fed a new target into two animateFloatAsState instances on every lyric
-     * clock tick. That repeatedly restarted tiny per-word animations and caused occasional frame
-     * spikes on long lines. The wave is already eased, so drawing its sampled value directly is
-     * both smoother under load and much cheaper.
-     */
-    val scale =
-        if (motionEnabled && isActive) {
-            (0.96f + 0.04f * wave * safeLineFocus).coerceIn(0.96f, 1f)
-        } else {
-            0.96f
-        }
-    val lift =
-        if (motionEnabled && isActive) {
-            -3.2f * wave * safeLineFocus
-        } else {
-            0f
-        }
-    val glowProgress = (progress * 2f).coerceAtMost(1f)
-    val glowAlpha =
-        if (motionEnabled && isActive) {
-            glowProgress * 0.34f * safeLineFocus
-        } else {
-            0f
-        }
-    val glowRadius = if (glowAlpha > 0f) glowProgress * 8f else 0f
-    val effectiveFontSize = if (isBackground) fontSize * 0.82f else fontSize
-    // Keep the unfilled layer stable as line focus arrives; only the reveal adds brightness.
-    val restingAlpha = if (isBackground) 0.54f else 0.70f
-    val baseAlpha = restingAlpha
-    val revealAlpha =
-        safeLineFocus * if (isBackground) 0.78f else 1f
+    }.value
+    val restingAlpha = if (isBackground) 0.65f else 0.82f
+    val completedAlpha = if (isBackground) 0.88f else 1f
     val fontWeight = FontWeight.Bold
 
-    Box(
-        modifier =
-            modifier.graphicsLayer {
-                clip = false
-                translationY = lift
-                scaleX = scale
-                scaleY = scale
-            },
-    ) {
+    Box(modifier.graphicsLayer {
+        val progress = progressState.value
+        val wave = sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
+        val safeLineFocus = if (motionEnabled) lineFocus.value.coerceIn(0f, 1f) else 0f
+        val scale = (0.96f + 0.04f * wave * safeLineFocus).coerceIn(0.96f, 1f)
+        scaleX = scale
+        scaleY = scale
+        translationY = -2.dp.toPx() * wave * safeLineFocus
+        clip = false
+    }) {
         Text(
             text = text,
             fontSize = effectiveFontSize,
-            color = textColor.copy(alpha = baseAlpha),
+            color = textColor.copy(alpha = if (paintMode == 2) completedAlpha else restingAlpha),
             fontWeight = fontWeight,
         )
-
-        if (safeLineFocus > 0.001f && (isComplete || isActive)) {
+        if (paintMode == 1) {
+            // Both the mask and final single-layer glyph converge to the same color.
+            // No frame-time gradient/shadow allocation or per-word Animatable.
             Text(
                 text = text,
                 fontSize = effectiveFontSize,
-                color = textColor.copy(alpha = revealAlpha),
+                color = textColor,
                 fontWeight = fontWeight,
-                style =
-                    LocalTextStyle.current.copy(
-                        shadow =
-                            if (glowAlpha > 0f) {
-                                Shadow(
-                                    color = textColor.copy(alpha = glowAlpha),
-                                    offset = Offset.Zero,
-                                    blurRadius = glowRadius.coerceAtLeast(1f),
-                                )
-                            } else {
-                                null
-                            },
-                    ),
-                modifier =
-                    if (isActive && !isComplete) {
-                        Modifier
-                            .graphicsLayer {
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                val edgeWidth = 10.dp.toPx()
-                                val center =
-                                    if (isRtl) {
-                                        size.width - ((size.width + edgeWidth * 2f) * progress - edgeWidth)
-                                    } else {
-                                        (size.width + edgeWidth * 2f) * progress - edgeWidth
-                                    }
-                                drawRect(
-                                    brush =
-                                        Brush.horizontalGradient(
-                                            colors =
-                                                if (isRtl) {
-                                                    listOf(Color.Transparent, Color.Black)
-                                                } else {
-                                                    listOf(Color.Black, Color.Transparent)
-                                                },
-                                            startX = center - edgeWidth,
-                                            endX = center + edgeWidth,
-                                        ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                    } else {
-                        Modifier
-                    },
+                modifier = Modifier.clearAndSetSemantics {}.graphicsLayer {
+                    alpha = ((completedAlpha - restingAlpha) / (1f - restingAlpha)).coerceIn(0f, 1f)
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }.drawWithCache {
+                    val edge = (size.width * 0.16f).coerceIn(1f, 10.dp.toPx().coerceAtLeast(1f))
+                    val mask = Brush.horizontalGradient(
+                        colors = if (isRtl) listOf(Color.Transparent, Color.Black)
+                            else listOf(Color.Black, Color.Transparent),
+                        startX = -edge, endX = edge,
+                    )
+                    onDrawWithContent {
+                        drawContent()
+                        val progress = progressState.value
+                        val sweep = (size.width + 2f * edge) * progress - edge
+                        val shift = if (isRtl) size.width - sweep else sweep
+                        translate(left = shift) {
+                            drawRect(brush = mask, topLeft = Offset(-shift, 0f),
+                                size = size, blendMode = BlendMode.DstIn)
+                        }
+                    }
+                },
             )
         }
     }
@@ -726,10 +670,13 @@ fun Lyrics(
             )
     val lyricsBaseColor =
         inkColor ?: if (useDarkTheme || lyricsUsesDarkSurface) Color.White else Color.Black
-    // Pre-create three small optical filters. No frame-time RenderEffect allocation.
+    // Cached sub-pixel blur levels; no RenderEffect creation during a scroll.
     val lyricSoftBlur = remember(density) {
         if (Build.VERSION.SDK_INT >= 31) with(density) {
-            listOf(0.65.dp, 1.15.dp, 1.7.dp).map { BlurEffect(it.toPx(), it.toPx(), TileMode.Clamp) }
+            (1..14).map { step ->
+                val radius = (step * 0.20f).dp.toPx()
+                BlurEffect(radius, radius, TileMode.Clamp)
+            }
         } else emptyList()
     }
     val lyricsGlowColor = lyricsBaseColor
@@ -893,7 +840,7 @@ fun Lyrics(
     var returnFocusHoldIndex by remember {
         mutableIntStateOf(-1)
     }
-    val returnBridgeShiftPx = with(density) { 30.dp.toPx() }
+    val returnBridgeShiftPx = with(density) { 18.dp.toPx() }
 
     val manualScrollThresholdPx = with(density) { 28.dp.toPx() }
 
@@ -924,7 +871,9 @@ fun Lyrics(
             if (itemInfo == null) {
                 // Opening/restoration may legitimately start far away. This path is not visible
                 // choreography, so position directly, measure, then centre once.
-                lazyListState.scrollToItem(targetIndex)
+                val nearby = lazyListState.layoutInfo.visibleItemsInfo.minOfOrNull { abs(it.index - targetIndex) } ?: Int.MAX_VALUE
+                if (animated && !seek && nearby <= 6) lazyListState.animateScrollToItem(targetIndex)
+                else lazyListState.scrollToItem(targetIndex)
                 withFrameNanos { }
                 itemInfo =
                     lazyListState.layoutInfo.visibleItemsInfo
@@ -977,7 +926,7 @@ fun Lyrics(
             } else {
                 lazyListState.animateScrollBy(
                     value = offset.toFloat(),
-                    animationSpec = spring(dampingRatio = 0.98f, stiffness = 165f, visibilityThreshold = 0.5f),
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 235f, visibilityThreshold = 0.5f),
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1287,29 +1236,12 @@ fun Lyrics(
                     if (indexDistance > 0) -1 else 1
                 returnBridgeProgress.snapTo(0f)
 
-                /*
-                 * One slow-enough bridge to read as motion, not a blink. The physical shift is
-                 * intentionally small: large fake travel looked like the list was being thrown.
-                 * Opacity carries the hand-off; geometry only hints at direction.
-                 */
-                val bridgeJob =
-                    launch {
-                        returnBridgeProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec =
-                                tween(
-                                    durationMillis = 460,
-                                    easing = LinearEasing,
-                                ),
-                        )
-                    }
-
-                while (
-                    bridgeJob.isActive &&
-                    returnBridgeProgress.value < 0.5f
-                ) {
-                    withFrameNanos { }
-                }
+                // Finish the outgoing half before changing list geometry; the former
+                // concurrent midpoint could begin showing the new list before measurement.
+                returnBridgeProgress.animateTo(
+                    targetValue = 0.5f,
+                    animationSpec = tween(150, easing = CapsuleStandardEasing),
+                )
 
                 /*
                  * At the fully hidden midpoint sample playback directly instead of trusting a
@@ -1357,38 +1289,20 @@ fun Lyrics(
                  */
                 returnVisualFocusIndex = targetIndex
 
-                bridgeJob.join()
+                returnBridgeProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(185, easing = CapsuleStandardEasing),
+                )
                 returnBridgeProgress.snapTo(0f)
             } else {
                 val exactOffset =
                     (targetInfo.offset + targetInfo.size / 2) - anchorY
                 if (abs(exactOffset) > 2) {
-                    val settleDuration =
-                        with(density) {
-                            val travelDp = abs(exactOffset).toDp().value
-                            (360f + travelDp * 0.55f)
-                                .toInt()
-                                .coerceIn(380, 620)
-                        }
-
-                    val scrollJob =
-                        launch {
-                            lazyListState.animateScrollBy(
-                                value = exactOffset.toFloat(),
-                                animationSpec =
-                                    tween(
-                                        durationMillis = settleDuration,
-                                        easing = AppleMusicEasing,
-                                    ),
-                            )
-                        }
-
-                    // Let geometry establish direction first; focus then starts arriving while the
-                    // last part of the local settle is still gliding.
-                    delay((settleDuration * 0.58f).toLong())
+                    lazyListState.animateScrollBy(
+                        value = exactOffset.toFloat(),
+                        animationSpec = spring(dampingRatio = 1f, stiffness = 235f, visibilityThreshold = 0.5f),
+                    )
                     returnVisualFocusIndex = targetIndex
-                    scrollJob.join()
-                    withFrameNanos { }
                 } else {
                     returnVisualFocusIndex = targetIndex
                 }
@@ -1497,7 +1411,7 @@ fun Lyrics(
                         alpha = 1f
                     }
                 }
-                .smoothFadingEdge(top = 88.dp, bottom = 72.dp)
+                .smoothFadingEdge(top = 72.dp, bottom = 72.dp)
                 .nestedScroll(
                     remember(
                         allowUserInteraction,
@@ -1687,27 +1601,15 @@ fun Lyrics(
                     val archiveTuneStyle =
                         lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE ||
                             lyricsAnimationStyle == LyricsAnimationStyle.BRACCATO
+                    // Playback emphasis and viewport optics are deliberately independent.
+                    // Manual scrolling never dims a row based on the song's remote live index.
                     val targetAlpha = when {
-                        !isSynced || isSelectionModeActive -> 1f
-                        isReturningToSync && returnBridgeDirection != 0 &&
-                            index == returnVisualFocusIndex -> 1f
-                        isManualScrolling || (isReturningToSync && returnBridgeDirection != 0) -> when (distance) {
-                            0 -> 1f
-                            1 -> 0.90f
-                            2 -> 0.82f
-                            else -> 0.72f
-                        }
-                        hasPausedSeekPreview -> when (distance) {
-                            0 -> 0.94f
-                            1 -> 0.76f
-                            2 -> 0.64f
-                            else -> 0.52f
-                        }
+                        !isSynced || isSelectionModeActive || isManualScrolling || isReturningToSync -> 1f
+                        hasPausedSeekPreview -> if (distance == 0) 1f else 0.88f
                         distance == 0 -> 1f
-                        distance == 1 -> if (index < displayedCurrentLineIndex) 0.87f else 0.80f
-                        distance == 2 -> 0.66f
-                        distance == 3 -> 0.53f
-                        else -> 0.42f
+                        distance == 1 -> 0.92f
+                        distance == 2 -> 0.83f
+                        else -> 0.77f
                     }
 
                     val archiveLineIsFocused =
@@ -1718,11 +1620,11 @@ fun Lyrics(
                     val animatedAlphaState =
                         animateFloatAsState(
                             targetValue = targetAlpha,
-                            animationSpec = if (!isVisible || isAppMinimized || !isPlaying) {
+                            animationSpec = if (!isVisible || isAppMinimized) {
                                 androidx.compose.animation.core.snap()
                             } else spring(
                                 dampingRatio = 1f,
-                                stiffness = if (targetAlpha >= 0.99f) 360f else 200f,
+                                stiffness = 250f,
                                 visibilityThreshold = 0.003f,
                             ),
                             label = "lyricAlpha",
@@ -1822,17 +1724,24 @@ fun Lyrics(
                          * the layer invalidation path instead of recomposing the entire text row.
                          */
                         .graphicsLayer {
-                            alpha = animatedAlphaState.value.coerceIn(0f, 1f)
-                            renderEffect = if (allowUserInteraction && isSynced && !isManualScrolling &&
-                                !isReturningToSync && !hasPausedSeekPreview && !isSelectionModeActive &&
-                                !item.isInstrumental && lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                                distance in 1..2 && lyricSoftBlur.isNotEmpty()) {
-                                when {
-                                    alpha > 0.96f -> null
-                                    alpha > 0.84f -> lyricSoftBlur[0]
-                                    alpha > 0.72f -> lyricSoftBlur[1]
-                                    else -> lyricSoftBlur[2]
-                                }
+                            // Read layout only here, not in composition. Absolute distance from
+                            // the viewport center is symmetric and continuously follows dragging.
+                            // The live row becomes crisp as its actual geometry reaches the center.
+                            val layout = lazyListState.layoutInfo
+                            val viewport = (layout.viewportEndOffset - layout.viewportStartOffset).coerceAtLeast(1)
+                            val center = (layout.viewportStartOffset + layout.viewportEndOffset) * 0.5f
+                            val row = layout.visibleItemsInfo.firstOrNull { it.index == index }
+                            val normalizedDistance = row?.let {
+                                abs(it.offset + it.size * 0.5f - center) / (viewport * 0.5f)
+                            } ?: 0f
+                            val focus = lyricViewportDefocus(normalizedDistance)
+                            val opticalFocus = allowUserInteraction && !isSelectionModeActive && !item.isInstrumental
+                            val useOptics = opticalFocus
+                            alpha = (animatedAlphaState.value * if (useOptics) 1f - 0.29f * focus else 1f)
+                                .coerceIn(0f, 1f)
+                            renderEffect = if (useOptics && lyricSoftBlur.isNotEmpty()) {
+                                val level = (focus * lyricSoftBlur.size + 0.5f).toInt().coerceIn(0, lyricSoftBlur.size)
+                                lyricSoftBlur.getOrNull(level - 1)
                             } else null
                         }
 
@@ -1877,7 +1786,7 @@ fun Lyrics(
                     val archiveLineFocus = animateFloatAsState(
                         targetValue = if (archiveLineIsFocused) 1f else 0f,
                         animationSpec = if (!isVisible || isAppMinimized || !isPlaying) androidx.compose.animation.core.snap()
-                            else spring(dampingRatio = 1f, stiffness = if (archiveLineIsFocused) 340f else 150f,
+                            else spring(dampingRatio = 0.98f, stiffness = if (archiveLineIsFocused) 260f else 210f,
                                 visibilityThreshold = 0.003f),
                         label = "archiveLineFocus",
                     )
@@ -1963,10 +1872,8 @@ fun Lyrics(
                             }
                         val appleVisualScale by animateFloatAsState(
                             targetValue = appleScaleTarget,
-                            animationSpec = tween(
-                                durationMillis = 320,
-                                easing = AppleMusicEasing,
-                            ),
+                            animationSpec = if (!isVisible || isAppMinimized) androidx.compose.animation.core.snap()
+                                else spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.001f),
                             label = "appleLyricScale",
                         )
 
@@ -2104,7 +2011,11 @@ fun Lyrics(
 
                             val horizontalSpacing = 0.dp // Reduced to 0dp, relying on padding and text spaces
                             val karaokeCurrentTimeProvider: () -> Long = {
-                                if (isActiveLine && !reduceMotionDuringScroll) currentPlaybackPosition else Long.MIN_VALUE
+                                when {
+                                    isActiveLine -> currentPlaybackPosition
+                                    index < displayedCurrentLineIndex -> Long.MAX_VALUE
+                                    else -> Long.MIN_VALUE
+                                }
                             }
 
                             FlowRow(
@@ -2188,11 +2099,12 @@ fun Lyrics(
                                             textColor = lyricsBaseColor,
                                             isBackground = word.isBackground,
                                             lineFocus = archiveLineFocus,
+                                            activeLine = isActiveLine,
                                             motionEnabled = isActiveLine && !reduceMotionDuringScroll,
                                             // Keep the old line's reveal layer alive during the
                                             // focus tail without subscribing every visible line to
                                             // the playback clock.
-                                            releaseCompleted = !isActiveLine,
+                                            releaseCompleted = !isActiveLine && index < displayedCurrentLineIndex,
                                         )
                                     }
                                 }

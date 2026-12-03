@@ -115,25 +115,26 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** The page compresses first, without becoming a tiny thumbnail.
- * The top edge then accelerates toward the bottom. Both axes use the same
- * scale and the page remains opaque; its exit is geometric, not a crossfade.
- */
+/** A bottom-pivoted page: narrow it gently, then travel into the lower dock. */
 internal fun capsuleLyricsRetreatScale(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    val rest = 1f - p
-    return 1f - 0.16f * (1f - rest * rest)
+    val t = p * (2f - p)
+    return 1f - 0.24f * t
 }
 
-/** Top-edge travel with a short initial compression and a decisive retreat. */
-internal fun capsuleLyricsRetreatTravel(closed: Float): Float {
+/** Physical translation of the bottom pivot. No screen-wide alpha layer. */
+internal fun capsuleLyricsDockTranslation(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    return 0.10f * p + 0.93f * p * p
+    return 0.12f * p + 0.66f * p * p
 }
+
+/** Actual top edge of the scaled page; used to unmount only when out of view. */
+internal fun capsuleLyricsRetreatTravel(closed: Float): Float =
+    1f - capsuleLyricsRetreatScale(closed) + capsuleLyricsDockTranslation(closed)
 
 internal fun capsuleLyricsRetreatRadiusDp(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    return 30f * (2f * p - p * p)
+    return 32f * (2f * p - p * p)
 }
 
 

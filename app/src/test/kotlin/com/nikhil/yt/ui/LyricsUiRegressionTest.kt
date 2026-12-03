@@ -25,7 +25,7 @@ class LyricsUiRegressionTest {
         // aperture is allowed to move. Once open, the mask is not drawn.
         assertTrue(player.contains("scaleX = zoom"))
         assertTrue(player.contains("scaleY = zoom"))
-        assertTrue(player.contains("translationY = size.height * capsuleLyricsRetreatTravel(p)"))
+        assertTrue(player.contains("translationY = size.height * capsuleLyricsDockTranslation(p)"))
         assertFalse(player.contains("clipPath(aperture)"))
     }
     @Test
@@ -72,7 +72,7 @@ class LyricsUiRegressionTest {
         assertTrue("Fullscreen is a real button", compact.contains("FilledTonalButton(onClick = onFullScreen)"))
         assertTrue("The normal fullscreen lyrics tree stays intact", player.contains("LyricsScreen("))
         assertTrue("The full page retreats downward, rather than revealing a cutout",
-            player.contains("capsuleLyricsRetreatTravel(p)"))
+            player.contains("capsuleLyricsDockTranslation(p)"))
         assertTrue(player.contains("capsuleLyricsRetreatRadiusDp(p)"))
         assertFalse("A centered popup is not a matched-bounds transition",
             player.contains("scaleX = 0.90f + 0.10f * open"))

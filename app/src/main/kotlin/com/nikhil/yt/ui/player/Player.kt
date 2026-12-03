@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -827,8 +828,10 @@ fun BottomSheetPlayer(
 }
 
 /** Lyrics and its backdrop retreat together as one rounded page. */
-private const val LyricsOpenSpringStiffness = 270f
-private const val LyricsCloseSpringStiffness = 580f
+private const val LyricsOpenDuration = 350
+private const val LyricsCloseDuration = 250
+private val LyricsOpenEasing = CubicBezierEasing(0.32f, 0.65f, 0.30f, 1f)
+private val LyricsCloseEasing = CubicBezierEasing(0.32f, 0.08f, 0.70f, 1f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -864,17 +867,16 @@ private fun CapsulePlayerLyricsHost(
     transitionForegroundAlpha: () -> Float,
     onShowMenu: () -> Unit,
 ) {
-    // Retarget the same animation, keeping its position and spring velocity on reversal.
-    // No cancellation/reset of a LaunchedEffect-owned page animation.
+    // One bounded-duration transition, started only after the real destination has
+    // been laid out. No late-appearing text, blank preview, or long spring tail.
+    var lyricsPrepared by remember { mutableStateOf(showLyrics) }
     val sheetOffset = animateFloatAsState(
-        targetValue = if (showLyrics) 0f else 1f,
-        animationSpec = spring(
-            dampingRatio = if (showLyrics) 0.94f else 0.97f,
-            stiffness = if (showLyrics) LyricsOpenSpringStiffness else LyricsCloseSpringStiffness,
-            visibilityThreshold = 0.001f,
+        targetValue = if (showLyrics && lyricsPrepared) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (showLyrics) LyricsOpenDuration else LyricsCloseDuration,
+            easing = if (showLyrics) LyricsOpenEasing else LyricsCloseEasing,
         ),
-        visibilityThreshold = 0.001f,
-        label = "lyricsPageTravel",
+        label = "lyricsDockMotion",
     )
     // Discrete sub-dp radii avoid constructing a new Shape every rendered frame.
     val lyricsCornerShapes = remember { List(81) { RoundedCornerShape((it * 0.5f).dp) } }
@@ -955,7 +957,10 @@ private fun CapsulePlayerLyricsHost(
         }
     }
     LaunchedEffect(showLyrics, lyricsAtDestination) {
-        if (lyricsAtDestination) frozenCardPalette = null
+        if (lyricsAtDestination) {
+            frozenCardPalette = null
+            if (!showLyrics) lyricsPrepared = false
+        }
     }
 
     BoxWithConstraints(
@@ -1174,15 +1179,15 @@ private fun CapsulePlayerLyricsHost(
         }
 
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-            // Top-anchored rounded page: a short compression, then progressively faster
-            // downward travel. The real page stays opaque until it exits the viewport.
+            // Bottom-docked morph. The bottom edge is the pivot, not the screen center
+            // or top edge; the page pulls in toward its dock before leaving the screen.
             val lyricsFrame = Modifier.graphicsLayer {
                 val p = sheetOffset.value.coerceIn(0f, 1f)
                 val zoom = capsuleLyricsRetreatScale(p)
-                transformOrigin = TransformOrigin(0.5f, 0f)
+                transformOrigin = TransformOrigin(0.5f, 1f)
                 scaleX = zoom
                 scaleY = zoom
-                translationY = size.height * capsuleLyricsRetreatTravel(p)
+                translationY = size.height * capsuleLyricsDockTranslation(p)
                 val cornerIndex = (2f * capsuleLyricsRetreatRadiusDp(p) / zoom).roundToInt()
                     .coerceIn(0, lyricsCornerShapes.lastIndex)
                 shape = lyricsCornerShapes[cornerIndex]
@@ -1190,7 +1195,9 @@ private fun CapsulePlayerLyricsHost(
             }
 
             if (lyricsLayerMounted) {
-                Box(modifier = Modifier.fillMaxSize().then(lyricsFrame)) {
+                Box(modifier = Modifier.fillMaxSize()
+                    .onSizeChanged { if (it.width > 0 && it.height > 0) lyricsPrepared = true }
+                    .then(lyricsFrame)) {
                     Box(Modifier.fillMaxSize()) {
                         if (scrollToLyrics) {
                             // The compact preview and normal fullscreen Lyrics
