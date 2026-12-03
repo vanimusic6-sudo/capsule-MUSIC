@@ -289,7 +289,7 @@ fun PlayerSettings(
     val resources = LocalResources.current
     val playerConnection = LocalPlayerConnection.current
 
-    if (advancedSettings && showArtistSeparatorsDialog) {
+    if (showArtistSeparatorsDialog) {
         ArtistSeparatorsDialog(
             currentSeparators = artistSeparators,
             onDismiss = { showArtistSeparatorsDialog = false },
@@ -300,7 +300,7 @@ fun PlayerSettings(
         )
     }
 
-    if (advancedSettings && showTagsManagementDialog) {
+    if (showTagsManagementDialog) {
         TagsManagementDialog(
             database = database,
             onDismiss = { showTagsManagementDialog = false },
@@ -402,7 +402,6 @@ fun PlayerSettings(
             onCheckedChange = onNetworkMeteredChange,
         )
 
-        if (advancedSettings) {
         SliderPreference(
             title = {
                 Text(stringResource(R.string.history_duration))
@@ -416,9 +415,7 @@ fun PlayerSettings(
             value = historyDuration,
             onValueChange = onHistoryDurationChange,
         )
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.CROSSFADE, audioCrossfadeSeconds.toString(), enabled = !audioOffload) {
             CrossfadeSliderPreference(
                 value = audioCrossfadeSeconds,
@@ -426,9 +423,7 @@ fun PlayerSettings(
                 isEnabled = !audioOffload,
             )
         }
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.SILENCE, skipSilence.toString(), enabled = !audioOffload) {
             SwitchPreference(
                 title = {
@@ -445,9 +440,7 @@ fun PlayerSettings(
                 isEnabled = !audioOffload,
             )
         }
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.NORMALIZATION, audioNormalization.toString(), enabled = true) {
             SwitchPreference(
                 title = {
@@ -463,9 +456,9 @@ fun PlayerSettings(
                 onCheckedChange = onAudioNormalizationChange,
             )
         }
-        }
 
-        if (advancedSettings) {
+        // Offload is technical, but users must be able to turn it off when it blocks audio effects.
+        if (advancedSettings || audioOffload) {
         SwitchPreference(
             title = {
                 Text(stringResource(R.string.audio_offload))
@@ -573,13 +566,10 @@ fun PlayerSettings(
             onCheckedChange = onAutoStartOnBluetoothChange,
         )
 
-        if (advancedSettings) {
         PreferenceGroupTitle(
             title = stringResource(R.string.queue),
         )
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.QUEUE_SAVE, persistentQueue.toString()) {
             SwitchPreference(
                 title = {
@@ -596,9 +586,7 @@ fun PlayerSettings(
                 onCheckedChange = onPersistentQueueChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(stringResource(R.string.permanent_shuffle))
@@ -613,7 +601,6 @@ fun PlayerSettings(
             checked = permanentShuffle,
             onCheckedChange = onPermanentShuffleChange,
         )
-        }
 
         SwitchPreference(
             title = {
@@ -630,7 +617,6 @@ fun PlayerSettings(
             onCheckedChange = onAutoDownloadOnLikeChange,
         )
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -649,15 +635,11 @@ fun PlayerSettings(
             checked = autoSkipNextOnError,
             onCheckedChange = onAutoSkipNextOnErrorChange,
         )
-        }
 
-        if (advancedSettings) {
         PreferenceGroupTitle(
             title = stringResource(R.string.misc),
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -675,9 +657,7 @@ fun PlayerSettings(
             checked = stopMusicOnTaskClear,
             onCheckedChange = onStopMusicOnTaskClearChange,
         )
-        }
 
-        if (advancedSettings) {
         PreferenceEntry(
             title = {
                 Text(stringResource(R.string.artist_separators))
@@ -696,9 +676,7 @@ fun PlayerSettings(
                 showArtistSeparatorsDialog = true
             },
         )
-        }
 
-        if (advancedSettings) {
         PreferenceEntry(
             title = {
                 Text(
@@ -718,7 +696,6 @@ fun PlayerSettings(
                 showTagsManagementDialog = true
             },
         )
-        }
     }
 
     CapsuleSettingsTopBar(navController, stringResource(R.string.player_and_audio))

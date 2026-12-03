@@ -277,7 +277,6 @@ fun VeluneSettingsScreen(
                 }
             }
 
-            if (advancedSettings) {
             item(key = "video") {
                 Box(
                     modifier = Modifier
@@ -295,7 +294,6 @@ fun VeluneSettingsScreen(
                 )
             
                 }
-            }
             }
 
             item(key = "content") {
@@ -317,7 +315,6 @@ fun VeluneSettingsScreen(
                 }
             }
 
-            if (advancedSettings) {
             item(key = "integration") {
                 Box(
                     modifier = Modifier
@@ -335,7 +332,6 @@ fun VeluneSettingsScreen(
                 )
             
                 }
-            }
             }
 
             item(key = "privacy") {

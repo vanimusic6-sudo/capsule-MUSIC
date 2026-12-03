@@ -133,17 +133,16 @@ class SettingsModeRegressionTest {
             rows,
         )
         // Account, Listen Together, and About are visible in both modes.
-        val advancedOnly = setOf(
-            "video", "integration", "developer",
-        )
+        val advancedOnly = setOf("developer")
         assertEquals(
             listOf(
                 "appearance", "capsule_customize", "account", "listen_together",
-                "player", "content", "privacy", "storage", "backup", "about",
+                "player", "video", "content", "integration", "privacy", "storage", "backup", "about",
             ),
             rows.filterNot { it in advancedOnly },
         )
-        assertEquals(3, Regex("""(?m)^            if \(advancedSettings\) \{""").findAll(home).count())
+        assertEquals(1, Regex("""(?m)^            if \(advancedSettings\) \{""").findAll(home).count())
+        assertEquals(listOf("developer"), Regex("""if \(advancedSettings\) \{\s*item\(key = "([^"]+)"\)""").findAll(home).map { it.groupValues[1] }.toList())
         assertTrue(home.contains("SettingsAdvancedModeKey, false"))
     }
 
@@ -172,19 +171,65 @@ class SettingsModeRegressionTest {
         }
     }
 
-    @Test fun userScreensGateExtrasWithoutReplacingTheirHandlers() {
+    /** Verify actual gated blocks rather than just checking that a title exists somewhere. */
+    private fun developerBlocks(text: String): List<String> {
+        val lines = text.lines()
+        return lines.indices.mapNotNull { start ->
+            if (!lines[start].trimStart().startsWith("if (advancedSettings") ||
+                !lines[start].trimEnd().endsWith("{")) return@mapNotNull null
+            var depth = 0
+            for (end in start until lines.size) {
+                depth += lines[end].count { it == '{' } - lines[end].count { it == '}' }
+                if (depth == 0) return@mapNotNull lines.subList(start, end + 1).joinToString("\n")
+            }
+            error("Unclosed developer gate")
+        }
+    }
+
+    @Test fun userSettingsExposeFunctionalOptionsAndKeepEngineControlsSeparate() {
         val appearance = source("com/nikhil/yt/ui/screens/settings/AppearanceSettings.kt")
         val player = source("com/nikhil/yt/ui/screens/settings/PlayerSettings.kt")
         val content = source("com/nikhil/yt/ui/screens/settings/ContentSettings.kt")
-        assertTrue(appearance.contains("SettingsAdvancedModeKey, false"))
-        assertTrue(appearance.contains("if (advancedSettings) {"))
-        assertTrue(player.contains("SettingsAdvancedModeKey, false"))
-        assertTrue(player.contains("onAutoStartOnBluetoothChange"))
-        assertTrue(player.contains("onAutoDownloadOnLikeChange"))
-        assertTrue(content.contains("SettingsAdvancedModeKey, false"))
-        assertTrue(content.contains("PreferenceGroupTitle(title = stringResource(R.string.app_language))"))
-        assertTrue(content.contains("onHideExplicitChange"))
-        assertTrue(content.contains("if (advancedSettings && proxyEnabled)"))
+        assertFalse(appearance.contains("SettingsAdvancedModeKey"))
+        assertTrue(developerBlocks(appearance).isEmpty())
+        for (key in listOf("pure_black", "disable_blur", "crop_thumbnail_to_square",
+            "enable_swipe_thumbnail", "lyrics_click_change", "lyrics_auto_scroll",
+            "lyrics_text_size", "lyrics_line_spacing", "slim_navbar", "swipe_song_to_add",
+            "show_tags_in_library", "show_liked_playlist", "show_downloaded_playlist",
+            "show_top_playlist", "show_cached_playlist")) {
+            assertTrue(key, appearance.contains("R.string.$key"))
+        }
+        assertTrue(appearance.contains("if (showLyricsTextSizeDialog)"))
+        assertTrue(appearance.contains("if (showLyricsLineSpacingDialog)"))
+        val playerGates = developerBlocks(player)
+        assertEquals(4, playerGates.size)
+        for (key in listOf("SettingPreviewKind.CROSSFADE", "SettingPreviewKind.SILENCE",
+            "SettingPreviewKind.NORMALIZATION", "SettingPreviewKind.QUEUE_SAVE",
+            "R.string.history_duration", "R.string.permanent_shuffle", "R.string.auto_skip_next_on_error",
+            "R.string.stop_music_on_task_clear", "R.string.artist_separators", "R.string.manage_playlist_tags",
+            "onAutoStartOnBluetoothChange", "onAutoDownloadOnLikeChange")) {
+            assertTrue(key, player.contains(key))
+            assertFalse(key, playerGates.any { it.contains(key) })
+        }
+        assertTrue(player.contains("if (showArtistSeparatorsDialog)"))
+        assertTrue(player.contains("if (showTagsManagementDialog)"))
+        assertTrue(playerGates.any { it.contains("R.string.audio_client_priority_title") })
+        assertTrue(playerGates.any { it.contains("R.string.prefer_aac_audio") })
+        assertTrue(playerGates.any { it.startsWith("        if (advancedSettings || audioOffload)") &&
+            it.contains("R.string.audio_offload") })
+        val contentGates = developerBlocks(content)
+        assertEquals(1, contentGates.size)
+        assertTrue(contentGates.single().contains("advancedSettings || experimentalSourcesEnabled"))
+        for (key in listOf("R.string.content_language", "R.string.content_country", "R.string.enable_proxy",
+            "R.string.proxy_url", "R.string.lyrics_provider_priority_title", "R.string.lyrics_romanize_japanese",
+            "R.string.lyrics_romanize_korean", "R.string.preload_queue_lyrics", "R.string.queue_lyrics_preload_count",
+            "R.string.top_length", "R.string.set_quick_picks", "onHideExplicitChange")) {
+            assertTrue(key, content.contains(key))
+            assertFalse(key, contentGates.any { it.contains(key) })
+        }
+        assertTrue(content.contains("if (proxyEnabled)"))
+        assertTrue(content.contains("if (preloadQueueLyricsEnabled)"))
+        assertTrue(content.contains("if (showLyricsProviderPriorityDialog)"))
     }
 
     @Test fun obsoletePreferenceIdentifiersAreNoLongerReadBySettingsOrService() {

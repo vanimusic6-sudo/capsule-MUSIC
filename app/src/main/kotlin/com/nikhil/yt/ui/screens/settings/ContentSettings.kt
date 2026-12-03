@@ -127,7 +127,6 @@ fun ContentSettings(
     ) {
 
         PreferenceGroupTitle(title = stringResource(R.string.general))
-        if (advancedSettings) {
         ListPreference(
             title = { Text(stringResource(R.string.content_language)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
@@ -150,8 +149,6 @@ fun ContentSettings(
                 onContentLanguageChange(newValue)
             }
         )
-        }
-        if (advancedSettings) {
         ListPreference(
             title = { Text(stringResource(R.string.content_country)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_language), null) },
@@ -172,7 +169,6 @@ fun ContentSettings(
                 onContentCountryChange(newValue)
            }
         )
-        }
 
         SwitchPreference(
             title = { Text(stringResource(R.string.hide_explicit)) },
@@ -182,13 +178,15 @@ fun ContentSettings(
         )
 
 
-        PreferenceGroupTitle(title = stringResource(R.string.capsule_discovery_experimental))
-        SwitchPreference(
-            title = { Text(stringResource(R.string.capsule_discovery_toggle)) },
-            icon = { Icon(painterResource(R.drawable.capsule_setting_music), null) },
-            checked = experimentalSourcesEnabled,
-            onCheckedChange = setExperimentalSourcesEnabled,
-        )
+        if (advancedSettings || experimentalSourcesEnabled) {
+            PreferenceGroupTitle(title = stringResource(R.string.capsule_discovery_experimental))
+            SwitchPreference(
+                title = { Text(stringResource(R.string.capsule_discovery_toggle)) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_music), null) },
+                checked = experimentalSourcesEnabled,
+                onCheckedChange = setExperimentalSourcesEnabled,
+            )
+        }
 
         PreferenceGroupTitle(title = stringResource(R.string.app_language))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -228,18 +226,14 @@ fun ContentSettings(
             )
         }
 
-        if (advancedSettings) {
             PreferenceGroupTitle(title = stringResource(R.string.proxy))
-        }
-        if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.enable_proxy)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_network), null) },
             checked = proxyEnabled,
             onCheckedChange = onProxyEnabledChange,
         )
-        }
-        if (advancedSettings && proxyEnabled) {
+        if (proxyEnabled) {
             Column {
                 ListPreference(
                     icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.capsule_setting_network), contentDescription = null) },
@@ -268,7 +262,6 @@ fun ContentSettings(
             }
         }
 
-        if (advancedSettings) {
 
         PreferenceGroupTitle(title = stringResource(R.string.lyrics))
             SwitchPreference(
@@ -329,34 +322,27 @@ fun ContentSettings(
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
                 onClick = { showLyricsProviderPriorityDialog = true },
             )
-        }
-        if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
             checked = lyricsRomanizeJapanese,
             onCheckedChange = onLyricsRomanizeJapaneseChange,
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_romanize_korean)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
             checked = lyricsRomanizeKorean,
             onCheckedChange = onLyricsRomanizeKoreanChange,
         )
-        }
         // Queue lyrics pre-load settings
-        if (advancedSettings) {
         SwitchPreference(
             title = { Text(stringResource(R.string.preload_queue_lyrics)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
             checked = preloadQueueLyricsEnabled,
             onCheckedChange = onPreloadQueueLyricsEnabledChange,
         )
-        }
-        if (advancedSettings && preloadQueueLyricsEnabled) {
+        if (preloadQueueLyricsEnabled) {
             NumberPickerPreference(
                 title = { Text(stringResource(R.string.queue_lyrics_preload_count)) },
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
@@ -368,10 +354,7 @@ fun ContentSettings(
             )
         }
 
-        if (advancedSettings) {
             PreferenceGroupTitle(title = stringResource(R.string.misc))
-        }
-        if (advancedSettings) {
         EditTextPreference(
             title = { Text(stringResource(R.string.top_length)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_trend), null) },
@@ -379,8 +362,6 @@ fun ContentSettings(
             isInputValid = { it.toIntOrNull()?.let { num -> num > 0 } == true },
             onValueChange = onLengthTopChange,
         )
-        }
-        if (advancedSettings) {
         ListPreference(
             title = { Text(stringResource(R.string.set_quick_picks)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_home), null) },
@@ -394,10 +375,9 @@ fun ContentSettings(
             },
             onValueSelected = onQuickPicksChange,
         )
-        }
     }
 
-    if (advancedSettings && showLyricsProviderPriorityDialog) {
+    if (showLyricsProviderPriorityDialog) {
         LyricsProviderPriorityDialog(
             currentOrder = lyricsProviderOrder,
             onDismiss = { showLyricsProviderPriorityDialog = false },

@@ -51,7 +51,6 @@ import com.nikhil.yt.R
 import com.nikhil.yt.constants.CapsuleLightLyricLineKey
 import com.nikhil.yt.constants.CapsulePlayerDesign
 import com.nikhil.yt.constants.ReleaseAppearanceDefaults
-import com.nikhil.yt.constants.SettingsAdvancedModeKey
 import com.nikhil.yt.constants.CapsulePlayerDesignKey
 import com.nikhil.yt.constants.ChipSortTypeKey
 import com.nikhil.yt.constants.CropThumbnailToSquareKey
@@ -106,7 +105,6 @@ fun AppearanceSettings(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    val (advancedSettings, _) = rememberPreference(SettingsAdvancedModeKey, false)
     val (playerDesign, onPlayerDesignChange) = rememberEnumPreference(
         CapsulePlayerDesignKey,
         defaultValue = ReleaseAppearanceDefaults.playerDesign,
@@ -569,7 +567,6 @@ fun AppearanceSettings(
             },
         )
 
-        if (advancedSettings) {
         AnimatedVisibility(
             visible =
                 useDarkTheme ||
@@ -596,9 +593,7 @@ fun AppearanceSettings(
                     onPureBlackChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.BLUR, disableBlur.toString()) {
             SwitchPreference(
                 title = {
@@ -622,7 +617,6 @@ fun AppearanceSettings(
                     onDisableBlurChange,
             )
         }
-        }
 
 
         /*
@@ -631,16 +625,13 @@ fun AppearanceSettings(
          * =========================
          */
 
-        if (advancedSettings) {
         PreferenceGroupTitle(
             title =
                 stringResource(
                     R.string.filter_library,
                 ),
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -662,7 +653,6 @@ fun AppearanceSettings(
             onCheckedChange =
                 onUseNewLibraryDesignChange,
         )
-        }
 
         /*
          * =========================
@@ -823,7 +813,6 @@ fun AppearanceSettings(
             )
         }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -846,9 +835,7 @@ fun AppearanceSettings(
             onCheckedChange =
                 onHidePlayerThumbnailChange,
         )
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.CROP, cropThumbnailToSquare.toString(), enabled = true) {
             SwitchPreference(
                 title = {
@@ -873,9 +860,7 @@ fun AppearanceSettings(
                     onCropThumbnailToSquareChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.SWIPE, swipeThumbnail.toString(), enabled = true) {
             SwitchPreference(
                 title = {
@@ -898,9 +883,7 @@ fun AppearanceSettings(
                     onSwipeThumbnailChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         AnimatedVisibility(
             swipeThumbnail,
         ) {
@@ -1055,7 +1038,6 @@ fun AppearanceSettings(
                 },
             )
         }
-        }
 
         /*
          * =========================
@@ -1193,7 +1175,6 @@ fun AppearanceSettings(
             )
         }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.LYRIC_SEEK, lyricsClick.toString(), enabled = true) {
             SwitchPreference(
                 title = {
@@ -1216,9 +1197,7 @@ fun AppearanceSettings(
                     onLyricsClickChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.LYRIC_SCROLL, lyricsScroll.toString(), enabled = true) {
             SwitchPreference(
                 title = {
@@ -1241,14 +1220,13 @@ fun AppearanceSettings(
                     onLyricsScrollChange,
             )
         }
-        }
 
         var showLyricsTextSizeDialog by
             rememberSaveable {
                 mutableStateOf(false)
             }
 
-        if (advancedSettings && showLyricsTextSizeDialog) {
+        if (showLyricsTextSizeDialog) {
             var tempTextSize by
                 remember {
                     mutableFloatStateOf(
@@ -1363,7 +1341,6 @@ fun AppearanceSettings(
             }
         }
 
-        if (advancedSettings) {
         PreferenceEntry(
             title = {
                 Text(
@@ -1386,14 +1363,13 @@ fun AppearanceSettings(
                 showLyricsTextSizeDialog = true
             },
         )
-        }
 
         var showLyricsLineSpacingDialog by
             rememberSaveable {
                 mutableStateOf(false)
             }
 
-        if (advancedSettings && showLyricsLineSpacingDialog) {
+        if (showLyricsLineSpacingDialog) {
             var tempLineSpacing by
                 remember {
                     mutableFloatStateOf(
@@ -1513,7 +1489,6 @@ fun AppearanceSettings(
             }
         }
 
-        if (advancedSettings) {
         PreferenceEntry(
             title = {
                 Text(
@@ -1541,7 +1516,6 @@ fun AppearanceSettings(
                 showLyricsLineSpacingDialog = true
             },
         )
-        }
 
         /*
          * =========================
@@ -1549,16 +1523,13 @@ fun AppearanceSettings(
          * =========================
          */
 
-        if (advancedSettings) {
         PreferenceGroupTitle(
             title =
                 stringResource(
                     R.string.misc,
                 ),
         )
-        }
 
-        if (advancedSettings) {
         EnumListPreference(
             title = {
                 Text(
@@ -1598,9 +1569,7 @@ fun AppearanceSettings(
                 }
             },
         )
-        }
 
-        if (advancedSettings) {
         ListPreference(
             title = {
                 Text(
@@ -1657,9 +1626,7 @@ fun AppearanceSettings(
             onValueSelected =
                 onDefaultChipChange,
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -1682,9 +1649,7 @@ fun AppearanceSettings(
             onCheckedChange =
                 onShowTagsInLibraryChange,
         )
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.QUEUE_SWIPE, swipeToSong.toString()) {
             SwitchPreference(
                 title = {
@@ -1707,9 +1672,7 @@ fun AppearanceSettings(
                     onSwipeToSongChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         CapsulePreviewPreference(SettingPreviewKind.NAVIGATION, slimNav.toString(), enabled = true) {
             SwitchPreference(
                 title = {
@@ -1732,9 +1695,7 @@ fun AppearanceSettings(
                     onSlimNavChange,
             )
         }
-        }
 
-        if (advancedSettings) {
         EnumListPreference(
             title = {
                 Text(
@@ -1768,7 +1729,6 @@ fun AppearanceSettings(
                 }
             },
         )
-        }
 
         /*
          * =========================
@@ -1776,16 +1736,13 @@ fun AppearanceSettings(
          * =========================
          */
 
-        if (advancedSettings) {
         PreferenceGroupTitle(
             title =
                 stringResource(
                     R.string.auto_playlists,
                 ),
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -1807,9 +1764,7 @@ fun AppearanceSettings(
             onCheckedChange =
                 onShowLikedPlaylistChange,
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -1831,9 +1786,7 @@ fun AppearanceSettings(
             onCheckedChange =
                 onShowDownloadedPlaylistChange,
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -1855,9 +1808,7 @@ fun AppearanceSettings(
             onCheckedChange =
                 onShowTopPlaylistChange,
         )
-        }
 
-        if (advancedSettings) {
         SwitchPreference(
             title = {
                 Text(
@@ -1879,7 +1830,6 @@ fun AppearanceSettings(
             onCheckedChange =
                 onShowCachedPlaylistChange,
         )
-        }
 
         // Preserve the old safe scroll range without cutting the backdrop off above the player.
         Spacer(Modifier.height(playerAwareBottomPadding))
