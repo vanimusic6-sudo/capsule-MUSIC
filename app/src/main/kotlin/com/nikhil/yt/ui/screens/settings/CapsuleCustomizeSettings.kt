@@ -454,7 +454,6 @@ fun CapsuleCustomizeSettings(
             title = {
                 Text(stringResource(R.string.capsule_customize_import))
             },
-            description = stringResource(R.string.capsule_customize_import_entry_description),
             icon = {
                 Icon(
                     painterResource(R.drawable.capsule_setting_backup),
@@ -466,17 +465,6 @@ fun CapsuleCustomizeSettings(
             },
         )
 
-        Text(
-            text = stringResource(R.string.capsule_customize_hint),
-            modifier = Modifier
-                .windowInsetsPadding(
-                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
-                ),
-            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(96.dp))
     }
 
     CapsuleSettingsTopBar(navController, stringResource(R.string.capsule_customize_title))

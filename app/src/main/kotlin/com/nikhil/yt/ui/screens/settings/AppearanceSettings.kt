@@ -464,8 +464,6 @@ fun AppearanceSettings(
                     stringResource(R.string.capsule_theme),
                 )
             },
-            description =
-                stringResource(R.string.capsule_theme_description),
             icon = {
                 Icon(
                     painterResource(
@@ -516,10 +514,6 @@ fun AppearanceSettings(
                         ),
                     )
                 },
-                description =
-                    stringResource(
-                        R.string.customize_theme_colors,
-                    ),
                 icon = {
                     Icon(
                         painterResource(
@@ -655,10 +649,6 @@ fun AppearanceSettings(
                     ),
                 )
             },
-            description =
-                stringResource(
-                    R.string.new_library_design_description,
-                ),
             icon = {
                 Icon(
                     painterResource(

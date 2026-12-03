@@ -109,7 +109,7 @@ internal fun CapsuleVisualSettingPreview(kind: SettingPreviewKind, value: String
     LaunchedEffect(visible, value, temporal, motionEnabled, activePage) {
         if (visible && activePage && temporal && motionEnabled && !demonstrated) {
             time.snapTo(0f)
-            time.animateTo(1f, if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_SCROLL) tween(2900,easing=LinearEasing) else PreviewStyle.tween(1500))
+            time.animateTo(1f, if(kind==SettingPreviewKind.LYRICS || kind==SettingPreviewKind.LYRIC_SCROLL) tween(2200,easing=LinearEasing) else PreviewStyle.tween(1100))
             demonstrated = true
         } else if (!temporal || !motionEnabled) {
             time.animateTo(0f, PreviewStyle.tween(enabled=motionEnabled))
@@ -406,7 +406,7 @@ private fun DemoLyrics(kind:SettingPreviewKind,value:String,enabled:Boolean,prog
     val scheme=MaterialTheme.colorScheme
     var selected by remember { mutableIntStateOf(1) }
     val seekPosition by animateFloatAsState(if(enabled)selected.toFloat() else 1f,
-        PreviewStyle.tween(540,motionEnabled),label="lyric-preview-seek")
+        PreviewStyle.tween(330,motionEnabled),label="lyric-preview-seek")
     val pose=lyricPreviewPose(kind,if(value=="NONE" && kind==SettingPreviewKind.LYRICS)0f else phase,progress,seekPosition)
     val hint=stringResource(R.string.capsule_preview_tap)
     val alignment=if(kind==SettingPreviewKind.LYRIC_ALIGNMENT) when(value) {
@@ -642,7 +642,7 @@ private fun DemoQueueSwipe(enabled:Boolean,state:Float,motionEnabled:Boolean) {
                 settling=scope.launch {
                     offset.snapTo(start)
                     settlingNow=true
-                    if(motionEnabled) offset.animateTo(1f,PreviewStyle.tween(320)) else offset.snapTo(1f)
+                    if(motionEnabled) offset.animateTo(1f,PreviewStyle.tween(220)) else offset.snapTo(1f)
                     interacting=false
                     settlingNow=false
                     offset.snapTo(0f)
@@ -654,7 +654,7 @@ private fun DemoQueueSwipe(enabled:Boolean,state:Float,motionEnabled:Boolean) {
                 settling=scope.launch {
                     offset.snapTo(start)
                     settlingNow=true
-                    if(motionEnabled) offset.animateTo(1f,PreviewStyle.tween(320)) else offset.snapTo(1f)
+                    if(motionEnabled) offset.animateTo(1f,PreviewStyle.tween(220)) else offset.snapTo(1f)
                     interacting=false
                     settlingNow=false
                 }

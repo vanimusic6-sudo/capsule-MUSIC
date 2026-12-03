@@ -22,6 +22,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import com.nikhil.yt.ui.motion.CapsuleStandardEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -209,11 +211,11 @@ fun <T> ListPreference(
                 val pressed by touch.collectIsPressedAsState()
                 val pressedScale = animateFloatAsState(
                     targetValue = if (pressed) 0.984f else 1f,
-                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 260f),
+                    animationSpec = spring(dampingRatio = 0.94f, stiffness = 470f),
                     label = "choiceRowPress",
                 )
                 val selected=value==visibleChoice.value
-                val choiceBackground by animateColorAsState(if(settingsStyle && selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha=.72f) else androidx.compose.ui.graphics.Color.Transparent,label="settingsChoiceFill")
+                val choiceBackground by animateColorAsState(if(settingsStyle && selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha=.72f) else androidx.compose.ui.graphics.Color.Transparent,animationSpec=tween(150,easing=CapsuleStandardEasing),label="settingsChoiceFill")
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier

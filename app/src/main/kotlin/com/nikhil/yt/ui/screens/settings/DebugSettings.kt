@@ -201,7 +201,6 @@ fun DebugSettings(
 
             SwitchPreference(
                 title = { Text(stringResource(R.string.enable_debug_logging)) },
-                description = stringResource(R.string.enable_debug_logging_desc),
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lab), null) },
                 checked = debugLoggingEnabled,
                 onCheckedChange = onDebugLoggingEnabledChange
@@ -233,7 +232,6 @@ fun DebugSettings(
 
             SwitchPreference(
                 title = { Text(stringResource(R.string.dev_force_sabr_audio)) },
-                description = stringResource(R.string.dev_force_sabr_audio_description),
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lab), null) },
                 checked = forceSabrAudio,
                 onCheckedChange = onForceSabrAudioChange
@@ -299,7 +297,6 @@ private fun VideoTimeoutSettings() {
                 else stringResource(R.string.video_timeout_inactive),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(stringResource(R.string.video_timeout_description), style = MaterialTheme.typography.bodySmall)
             FilledTonalButton(onClick = {
                 val service = connection?.service
                 if (service != null) service.resetYouTubeVideoTimeout() else CapsuleVideoGuardStore.reset(context)

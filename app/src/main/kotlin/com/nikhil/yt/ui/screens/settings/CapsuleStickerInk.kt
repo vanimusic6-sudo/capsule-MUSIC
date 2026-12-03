@@ -147,12 +147,12 @@ internal fun DrawScope.markerDots(ink:Color,x:Float,y:Float) {
 internal object PreviewStyle {
     const val CardRadius=12f
     const val CoverRadius=9f
-    const val MotionMs=460
-    val Ease=CubicBezierEasing(.2f,.0f,.25f,1f)
+    const val MotionMs=300
+    val Ease=CubicBezierEasing(.26f,0f,.72f,1f)
     fun tween(duration:Int=MotionMs,enabled:Boolean=true)=
         androidx.compose.animation.core.tween<Float>(if(enabled)duration else 0,easing=Ease)
-    fun settle()=spring<Float>(dampingRatio=.94f,stiffness=245f)
-    fun deckTween()=androidx.compose.animation.core.tween<Float>(560,easing=CubicBezierEasing(.40f,0f,.60f,1f))
+    fun settle()=spring<Float>(dampingRatio=.94f,stiffness=400f)
+    fun deckTween()=androidx.compose.animation.core.tween<Float>(400,easing=CubicBezierEasing(.32f,0f,.68f,1f))
 }
 private val softCoverColors=listOf(
     listOf(Color(0xFFAC9EBF),Color(0xFF7D91A6),Color(0xFFDDD0C4)),

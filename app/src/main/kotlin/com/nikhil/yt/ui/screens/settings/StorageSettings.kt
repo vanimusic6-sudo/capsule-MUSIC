@@ -225,27 +225,12 @@ fun StorageSettings(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Normal,
                         )
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.smart_trimmer_description,
-                                ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color =
-                                MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier =
-                                Modifier.padding(
-                                    top = 4.dp,
-                                    end = 16.dp,
-                                ),
-                        )
                     }
 
-                    Switch(
-                        checked =
-                            smartTrimmer && isSmartTrimmerAvailable,
+                    com.nikhil.yt.ui.component.CapsuleSoftSwitch(
+                        checked = smartTrimmer && isSmartTrimmerAvailable,
                         onCheckedChange = onSmartTrimmerChange,
-                        enabled = isSmartTrimmerAvailable,
+                        isEnabled = isSmartTrimmerAvailable,
                     )
                 }
             }

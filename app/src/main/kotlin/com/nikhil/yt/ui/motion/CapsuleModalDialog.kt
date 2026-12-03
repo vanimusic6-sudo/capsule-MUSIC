@@ -69,7 +69,7 @@ internal fun CapsuleMotionDialog(
             // running on a different clock or transient full-screen blur.
             exitProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = if(softSettings) tween(durationMillis=240,easing=CapsuleStandardEasing)
+                animationSpec = if(softSettings) tween(durationMillis=180,easing=CapsuleStandardEasing)
                     else tween(durationMillis = 185, easing = CapsuleExitEasing),
             )
             (afterClose ?: onDismissRequest).invoke()
@@ -79,8 +79,8 @@ internal fun CapsuleMotionDialog(
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = if(softSettings) .97f else 0.93f,
-                    stiffness = if(softSettings) 235f else 290f,
+                    dampingRatio = if(softSettings) .94f else 0.93f,
+                    stiffness = if(softSettings) 425f else 290f,
                     visibilityThreshold = 0.001f,
                 ),
             )

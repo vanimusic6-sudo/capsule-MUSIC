@@ -92,8 +92,8 @@ class SettingsModeRegressionTest {
         val modeControl = home.substringAfter("private fun SettingsModeSegmentedToggle(")
             .substringBefore("@Composable\\nprivate fun SettingsItemScreenshotStyle(")
         assertTrue(modeControl.contains("val position = animateFloatAsState("))
-        assertTrue(modeControl.contains("dampingRatio = 0.97f"))
-        assertTrue(modeControl.contains("stiffness = 195f"))
+        assertTrue(modeControl.contains("dampingRatio = 0.94f"))
+        assertTrue(modeControl.contains("stiffness = 390f"))
         assertTrue(modeControl.contains("Canvas(Modifier.fillMaxSize())"))
         assertTrue(modeControl.contains("val springPosition = position.value"))
         assertTrue(modeControl.contains("val thumbWidth ="))
@@ -113,28 +113,28 @@ class SettingsModeRegressionTest {
         assertTrue(home.contains("SettingsAdvancedWarningSeenKey"))
         assertTrue(home.contains("shouldShowAdvancedModeWarning("))
         assertTrue(home.contains("showAdvancedWarning"))
-        assertEquals(14, home.split(".animateItem(").size - 1)
+        assertEquals(13, home.split(".animateItem(").size - 1)
         // All rows share one critically damped placement spring. A mode change must not
         // reallocate a spring for each item or bounce rows past their new positions.
         assertTrue(home.contains("placementSpec = SettingsRowPlacement"))
         assertTrue(home.contains("private val SettingsRowPlacement = spring<IntOffset>("))
         assertTrue(home.contains("dampingRatio = Spring.DampingRatioNoBouncy"))
         assertEquals(1, home.split("spring<IntOffset>(").size - 1)
-        assertEquals(14, home.split("fadeInSpec = SettingsRowFadeIn").size - 1)
-        assertEquals(14, home.split("fadeOutSpec = SettingsRowFadeOut").size - 1)
+        assertEquals(13, home.split("fadeInSpec = SettingsRowFadeIn").size - 1)
+        assertEquals(13, home.split("fadeOutSpec = SettingsRowFadeOut").size - 1)
         assertTrue(home.contains("listState.scrollToTopIfIdle()"))
         assertFalse(home.contains("Switch("))
         assertEquals(
             listOf(
                 "appearance", "capsule_customize", "account", "listen_together",
-                "player", "video", "content", "discord", "integration", "privacy",
+                "player", "video", "content", "integration", "privacy",
                 "storage", "backup", "developer", "about",
             ),
             rows,
         )
         // Account, Listen Together, and About are visible in both modes.
         val advancedOnly = setOf(
-            "video", "discord", "integration", "developer",
+            "video", "integration", "developer",
         )
         assertEquals(
             listOf(

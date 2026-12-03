@@ -91,8 +91,6 @@ import com.nikhil.yt.constants.ForceSabrAudioKey
 import com.nikhil.yt.constants.ReleasePlaybackDefaults
 import com.nikhil.yt.constants.AudioCrossfadeDurationKey
 import com.nikhil.yt.constants.AudioNormalizationKey
-import com.nikhil.yt.constants.SafeListeningEnabledKey
-import com.nikhil.yt.constants.SafeListeningOverrideUntilMsKey
 import com.nikhil.yt.constants.AudioOffload
 import com.nikhil.yt.constants.AudioQuality
 import com.nikhil.yt.constants.AudioStreamPolicy
@@ -1145,7 +1143,6 @@ class MusicService :
     private var soundStudioNeedsPcm = false
     // This is a relative SOFTWARE player-volume ceiling, never measured dBA.
     private val hearingCareMaxAppVolume = MutableStateFlow(1f)
-    private val hearingCarePreference = MutableStateFlow(true to 0L)
     private var videoRequestedAtMs = 0L
     val videoRenderPlayer: Player?
         get() = videoCompanion?.player
@@ -2443,29 +2440,20 @@ class MusicService :
             }
         }
 
-        dataStore.data.map { prefs ->
-            (prefs[SafeListeningEnabledKey] ?: true) to
-                (prefs[SafeListeningOverrideUntilMsKey] ?: 0L)
-        }.distinctUntilChanged().collect(scope) { config ->
-            hearingCarePreference.value = config
-        }
-
         // The OS volume can change through the hardware buttons while this
         // app is playing. Check only occasionally and ramp gain changes to
         // avoid zipper clicks; no microphone/network/health-data collection.
         scope.launch {
             while (isActive) {
-                val (enabled, overrideUntilMs) = hearingCarePreference.value
                 // Keep the cap up to date even while paused: resuming must not
                 // briefly play at an unguarded volume before the next poll.
-                val target = if (enabled) {
-                    runCatching {
-                        CapsuleHeadphoneRouting.appVolumeCeiling(
-                            audioManager, enabled, overrideUntilMs,
-                            System.currentTimeMillis(),
-                        )
-                    }.getOrDefault(SAFE_LISTENING_RELATIVE_CEILING)
-                } else 1f
+                // Always on, including after restoring legacy disabled/override preferences.
+                val target = runCatching {
+                    CapsuleHeadphoneRouting.appVolumeCeiling(
+                        audioManager, enabled = true, overrideUntilMs = 0L,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                }.getOrDefault(SAFE_LISTENING_RELATIVE_CEILING)
                 val from = hearingCareMaxAppVolume.value
                 if (kotlin.math.abs(from - target) > 0.002f) {
                     for (step in 1..8) {

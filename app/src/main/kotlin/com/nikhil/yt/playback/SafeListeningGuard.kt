@@ -27,8 +27,10 @@ internal fun safeListeningOverrideActive(untilMs: Long, nowMs: Long): Boolean =
  * Sound-pressure limits cannot be enforced without headphone calibration.
  *
  * No attenuation occurs at moderate hardware volume or when the current
- * player's signal is below this cap. A timeout override restores unity.
+ * player's signal is below this cap. The guard is always enabled; legacy
+ * enable/override arguments are intentionally ignored for compatibility.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun safeListeningAppVolumeCeiling(
     headphoneRoute: Boolean,
     enabled: Boolean,
@@ -36,9 +38,7 @@ internal fun safeListeningAppVolumeCeiling(
     nowMs: Long,
     deviceOutputAmplitude: Float,
 ): Float {
-    if (!enabled || !headphoneRoute ||
-        safeListeningOverrideActive(overrideUntilMs, nowMs)
-    ) return 1f
+    if (!headphoneRoute) return 1f
     if (!deviceOutputAmplitude.isFinite() || deviceOutputAmplitude <= 0f)
         return SAFE_LISTENING_RELATIVE_CEILING
     return (SAFE_LISTENING_RELATIVE_CEILING /
@@ -57,7 +57,6 @@ internal object CapsuleHeadphoneRouting {
         overrideUntilMs: Long,
         nowMs: Long,
     ): Float {
-        if (!enabled || safeListeningOverrideActive(overrideUntilMs, nowMs)) return 1f
         // Some OEMs restrict routing lookups even when the platform level
         // includes this public API. Fall back to connected outputs, but never
         // claim that a connected device is proof of a calibrated dBA level.

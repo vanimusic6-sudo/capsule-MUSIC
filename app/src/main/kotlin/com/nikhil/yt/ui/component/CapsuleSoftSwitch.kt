@@ -46,8 +46,8 @@ internal fun CapsuleSoftSwitch(
     val motion = animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.92f,
-            stiffness = 310f,
+            dampingRatio = 0.90f,
+            stiffness = 540f,
             visibilityThreshold = 0.001f,
         ),
         label = "capsuleSwitchSlide",

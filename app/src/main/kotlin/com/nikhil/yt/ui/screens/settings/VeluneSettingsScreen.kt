@@ -86,11 +86,11 @@ import com.nikhil.yt.constants.SettingsAdvancedWarningSeenKey
  * Keep the entrance/exit independent: fading out clears promptly, while the placement spring
  * remains interruptible if the user switches modes again before it settles.
  */
-private val SettingsRowFadeIn = tween<Float>(durationMillis = 260, easing = CapsuleEnterEasing)
-private val SettingsRowFadeOut = tween<Float>(durationMillis = 180, easing = CapsuleExitEasing)
+private val SettingsRowFadeIn = tween<Float>(durationMillis = 190, easing = CapsuleEnterEasing)
+private val SettingsRowFadeOut = tween<Float>(durationMillis = 140, easing = CapsuleExitEasing)
 private val SettingsRowPlacement = spring<IntOffset>(
     dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMediumLow,
+    stiffness = 420f,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -318,25 +318,6 @@ fun VeluneSettingsScreen(
             }
 
             if (advancedSettings) {
-            item(key = "discord") {
-                Box(
-                    modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = SettingsRowFadeIn,
-                        fadeOutSpec = SettingsRowFadeOut,
-                        placementSpec = SettingsRowPlacement,
-                    ),
-                ) {
-                SettingsItemScreenshotStyle(
-                    icon = painterResource(R.drawable.discord),
-                    title = stringResource(R.string.capsule_settings_discord),
-                    onClick = { navController.navigate("settings/discord") }
-                )
-            
-                }
-            }
-
             item(key = "integration") {
                 Box(
                     modifier = Modifier
@@ -546,8 +527,8 @@ private fun SettingsModeSegmentedToggle(
         animationSpec = spring(
             // Same soft, near-critically damped feel as the small switches:
             // one draw-only spring handles the indicator's width and position.
-            dampingRatio = 0.97f,
-            stiffness = 195f,
+            dampingRatio = 0.94f,
+            stiffness = 390f,
             visibilityThreshold = 0.001f,
         ),
         label = "settingsModeRoll",
@@ -656,7 +637,7 @@ private fun SettingsModeSegment(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(1.dp), modifier=Modifier.padding(horizontal=2.dp)) {
-            val ink by animateColorAsState(if(selected)selectedTextColor else unselectedTextColor,label="settingsModeInk")
+            val ink by animateColorAsState(if(selected)selectedTextColor else unselectedTextColor,animationSpec=tween(150,easing=CapsuleEnterEasing),label="settingsModeInk")
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(if(compact)20.dp else 14.dp), tint = ink)
             if(!compact) Text(
                 text = title,

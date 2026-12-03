@@ -188,7 +188,6 @@ fun PrivacySettings(
 
         SwitchPreference(
             title = { Text(stringResource(R.string.disable_screenshot)) },
-            description = stringResource(R.string.disable_screenshot_desc),
             icon = { Icon(painterResource(R.drawable.capsule_setting_shield), null) },
             checked = disableScreenshot,
             onCheckedChange = onDisableScreenshotChange,

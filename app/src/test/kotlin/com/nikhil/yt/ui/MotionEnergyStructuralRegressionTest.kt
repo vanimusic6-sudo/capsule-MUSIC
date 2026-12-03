@@ -32,12 +32,12 @@ class MotionEnergyStructuralRegressionTest {
     @Test
     fun settingsModeReorderReusesSpecsAndCannotBounce() {
         val content = source("screens/settings/VeluneSettingsScreen.kt")
-        assertEquals(14, content.split(".animateItem(").size - 1)
-        assertEquals(14, content.split("placementSpec = SettingsRowPlacement").size - 1)
+        assertEquals(13, content.split(".animateItem(").size - 1)
+        assertEquals(13, content.split("placementSpec = SettingsRowPlacement").size - 1)
         assertEquals(1, content.split("private val SettingsRowPlacement = spring<IntOffset>(").size - 1)
         assertTrue(content.contains("dampingRatio = Spring.DampingRatioNoBouncy"))
-        assertEquals(14, content.split("fadeInSpec = SettingsRowFadeIn").size - 1)
-        assertEquals(14, content.split("fadeOutSpec = SettingsRowFadeOut").size - 1)
+        assertEquals(13, content.split("fadeInSpec = SettingsRowFadeIn").size - 1)
+        assertEquals(13, content.split("fadeOutSpec = SettingsRowFadeOut").size - 1)
     }
 
     @Test
@@ -72,8 +72,8 @@ class MotionEnergyStructuralRegressionTest {
         assertTrue(preference.contains("CapsuleSoftSwitch("))
         assertFalse(preference.contains("thumbContent = if (checked)"))
         assertFalse(preference.contains("R.drawable.check"))
-        assertTrue(softSwitch.contains("dampingRatio = 0.92f"))
-        assertTrue(softSwitch.contains("stiffness = 310f"))
+        assertTrue(softSwitch.contains("dampingRatio = 0.90f"))
+        assertTrue(softSwitch.contains("stiffness = 540f"))
         assertTrue(softSwitch.contains("val motion = animateFloatAsState("))
         assertTrue(softSwitch.contains("val amount = motion.value.coerceIn(0f, 1f)"))
         assertTrue(softSwitch.contains("role = Role.Switch"))

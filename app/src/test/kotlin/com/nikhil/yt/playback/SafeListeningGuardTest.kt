@@ -30,13 +30,14 @@ class SafeListeningGuardTest {
         assertEquals(0f, hearingCareOutputVolume(1f, Float.NaN), 0.001f)
     }
 
-    @Test fun accessibilityOverridesArePossibleAndTimeBound() {
+    @Test fun legacyOverridesCannotDisableGuard() {
         assertTrue(safeListeningOverrideActive(100000L + SAFE_LISTENING_OVERRIDE_MS, 100000L))
         assertFalse(safeListeningOverrideActive(100000L, 100000L))
         assertFalse(safeListeningOverrideActive(100000L + SAFE_LISTENING_OVERRIDE_MS + 1, 100000L))
-        assertEquals(1f,
+        assertEquals(0.6f,
             cap(override = 100000L + SAFE_LISTENING_OVERRIDE_MS), 0.0001f)
-        assertEquals(1f, cap(enabled = false), 0.0001f)
+        assertEquals(0.6f, cap(enabled = false), 0.0001f)
+        assertEquals(0.6f, cap(enabled = false, override = Long.MAX_VALUE), 0.0001f)
         assertEquals(0.6f, cap(now = 100000L + SAFE_LISTENING_OVERRIDE_MS + 1,
             override = 100000L + SAFE_LISTENING_OVERRIDE_MS), 0.0001f)
     }

@@ -9,7 +9,9 @@ import com.nikhil.yt.ui.component.StandardChrome
 import com.nikhil.yt.ui.component.capsuleTopBarHairline
 import com.nikhil.yt.ui.utils.rememberCapsuleFlingBehavior
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,7 +78,7 @@ fun VideoPlaybackSettings(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            Column {
+            Column(Modifier.selectableGroup()) {
                 CapsuleVideoQuality.entries.forEachIndexed { index, quality ->
                     VideoQualityRow(
                         quality = quality,
@@ -95,42 +97,6 @@ fun VideoPlaybackSettings(
             }
         }
 
-        Text(
-            text =
-                stringResource(R.string.capsule_video_quality_explanation),
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        PreferenceGroupTitle(title = stringResource(R.string.capsule_video_mode_title))
-
-        Surface(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(
-                Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.capsule_video_follow_switch),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text =
-                        stringResource(R.string.capsule_video_follow_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(96.dp))
     }
 
     CapsuleSettingsTopBar(navController, stringResource(R.string.capsule_video_settings_title))
@@ -146,7 +112,7 @@ private fun VideoQualityRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .selectable(selected=selected,role=Role.RadioButton,onClick=onClick)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -168,18 +134,7 @@ private fun VideoQualityRow(
                     },
                 style = MaterialTheme.typography.titleMedium,
             )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text =
-                    when (quality) {
-                        CapsuleVideoQuality.AUTO -> stringResource(R.string.capsule_video_best_quality)
-                        CapsuleVideoQuality.P360 -> stringResource(R.string.capsule_video_low_data)
-                        CapsuleVideoQuality.P480 -> stringResource(R.string.capsule_video_balanced)
-                        CapsuleVideoQuality.P720 -> stringResource(R.string.capsule_video_high_quality)
-                    },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+
         }
     }
 }

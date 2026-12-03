@@ -211,7 +211,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
     }
     val moving = target > 0f
     val motionEnabled = LocalCapsuleBackgroundMotionEnabled.current
-    val effect = animateFloatAsState(target, PreviewStyle.tween(520,motionEnabled), label = "audio-preview-state")
+    val effect = animateFloatAsState(target, PreviewStyle.tween(320,motionEnabled), label = "audio-preview-state")
     val phase = remember(kind) { Animatable(0f) }
     var visible by remember { mutableStateOf(false) }
     var played by remember(kind) { mutableStateOf(false) }
@@ -222,7 +222,7 @@ private fun AudioSettingDemonstration(kind: SettingPreviewKind, value: String, e
             phase.animateTo(1f, PreviewStyle.tween(1100))
             played = true
         } else if(!moving || !motionEnabled) {
-            phase.animateTo(0f,PreviewStyle.tween(320,motionEnabled))
+            phase.animateTo(0f,PreviewStyle.tween(220,motionEnabled))
             played=false
         }
     }

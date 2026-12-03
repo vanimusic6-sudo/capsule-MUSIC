@@ -185,7 +185,6 @@ fun ContentSettings(
         PreferenceGroupTitle(title = stringResource(R.string.capsule_discovery_experimental))
         SwitchPreference(
             title = { Text(stringResource(R.string.capsule_discovery_toggle)) },
-            description = stringResource(R.string.capsule_discovery_toggle_desc),
             icon = { Icon(painterResource(R.drawable.capsule_setting_music), null) },
             checked = experimentalSourcesEnabled,
             onCheckedChange = setExperimentalSourcesEnabled,
