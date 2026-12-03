@@ -24,7 +24,8 @@ class LyricsUiRegressionTest {
         // Full text always has final pixel coordinates; only the rounded
         // aperture is allowed to move. Once open, the mask is not drawn.
         assertTrue(player.contains("val scale = lyricsPanelScale(p)"))
-        assertTrue(player.contains("alpha = lyricsPanelOpacity(p)"))
+        assertFalse(player.contains("alpha = lyricsPanelOpacity(p)"))
+        assertTrue(player.contains("translationY = size.height * lyricsPanelTravel(p)"))
         assertFalse(player.contains("scaleX = zoom"))
         assertTrue(player.contains("onContentReady = { if (showLyrics) lyricsPrepared = true }"))
         assertFalse(player.contains("clipPath(aperture)"))

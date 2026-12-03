@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
@@ -827,8 +828,11 @@ fun BottomSheetPlayer(
     }
 }
 
-/** A modal surface with one critically damped motion clock. */
-private const val LyricsPanelStiffness = 420f
+/** One short navigation transition with exact end points, no spring tail. */
+private const val LyricsPanelOpenMs = 390
+private const val LyricsPanelCloseMs = 320
+private val LyricsPanelOpenEasing = CubicBezierEasing(0.22f, 0.05f, 0.18f, 1f)
+private val LyricsPanelCloseEasing = CubicBezierEasing(0.30f, 0.04f, 0.78f, 0.84f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -864,15 +868,14 @@ private fun CapsulePlayerLyricsHost(
     transitionForegroundAlpha: () -> Float,
     onShowMenu: () -> Unit,
 ) {
-    // Prepare the destination layout before moving any shared element.
+    // Mount the complete opaque page before starting the navigation motion.
     var lyricsPrepared by remember { mutableStateOf(showLyrics) }
     val lyricsPageComposed = showLyrics || lyricsPrepared
     val sheetOffset = animateFloatAsState(
         targetValue = if (showLyrics && lyricsPrepared) 0f else 1f,
-        animationSpec = spring(
-            dampingRatio = 1f,
-            stiffness = LyricsPanelStiffness,
-            visibilityThreshold = 0.001f,
+        animationSpec = tween(
+            durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs,
+            easing = if (showLyrics) LyricsPanelOpenEasing else LyricsPanelCloseEasing,
         ),
         label = "lyricsPanelMotion",
     )
@@ -955,7 +958,7 @@ private fun CapsulePlayerLyricsHost(
     // Normally the content signals readiness after its first centered layout.
     LaunchedEffect(showLyrics) {
         if (showLyrics && !lyricsPrepared) {
-            delay(110L)
+            delay(80L)
             lyricsPrepared = true
         }
     }
@@ -967,7 +970,7 @@ private fun CapsulePlayerLyricsHost(
     }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
     ) {
         // Capture constraints before entering the nested BoxScope/ColumnScope.
         val viewportHeight = maxHeight
@@ -1074,7 +1077,11 @@ private fun CapsulePlayerLyricsHost(
         // The previous player remains stationary and completely opaque beneath
         // the modal. Once covered, skip drawing it and stop its decorative work.
         Box(Modifier.fillMaxSize().drawWithContent {
-            if (sheetOffset.value != 0f || !showLyrics) drawContent()
+            if (sheetOffset.value != 0f || !showLyrics) {
+                drawContent()
+                val shade = lyricsPanelUnderlayShade(sheetOffset.value)
+                if (shade > 0f) drawRect(Color.Black.copy(alpha = shade))
+            }
         }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
@@ -1188,8 +1195,8 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // One opaque surface, one render layer and one spring. No separate
-        // title/controls transforms, no stencil, no independently fading backdrop.
+        // A real opaque modal slides from outside the viewport. The old player
+        // is never blended through its glyphs; no double-exposed controls.
         if (lyricsLayerMounted || lyricsPageComposed) {
             val blockTouches = !showLyrics || !lyricsAtDestination
             Box(
@@ -1207,10 +1214,10 @@ private fun CapsulePlayerLyricsHost(
                         scaleX = scale
                         scaleY = scale
                         translationY = size.height * lyricsPanelTravel(p)
-                        alpha = lyricsPanelOpacity(p)
                         clip = p > 0f
                         shape = RoundedCornerShape(lyricsPanelRadiusDp(p).dp)
-                    },
+                    }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
+                        Color(0xFF141414) else MaterialTheme.colorScheme.surface),
                 ) {
                     if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
                         CapsuleInlineLyricsBackdrop(

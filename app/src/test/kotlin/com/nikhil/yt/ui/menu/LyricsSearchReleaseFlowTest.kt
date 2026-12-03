@@ -26,6 +26,8 @@ class LyricsSearchReleaseFlowTest {
         assertTrue(dialog.substringAfter("private fun LyricsResultRow(").contains("verticalAlignment = Alignment.Top"))
         assertFalse(dialog.substringBefore("private fun LyricsResultRow(").contains(".animateContentSize("))
         assertTrue(dialog.substringAfter("private fun LyricsResultRow(").contains(".animateContentSize("))
+        assertTrue(dialog.contains("else snap()"))
+        assertTrue(dialog.contains("Box(Modifier.size(24.dp)"))
         assertTrue(dialog.substringAfter("private fun LyricsResultRow(").contains(".background(ink.copy(alpha = 0.045f))"))
         assertTrue(dialog.contains("verticalArrangement = Arrangement.spacedBy(7.dp)"))
         assertTrue(dialog.contains("maxLines = if (expanded) Int.MAX_VALUE else 2"))

@@ -116,19 +116,16 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /** The panel stays a single aspect-correct surface. The closed fraction is
- * bounded for interrupted springs; both directions sample the same geometry.
+ * bounded for interrupted motion; both directions sample the same geometry.
  */
 internal fun lyricsPanelScale(closed: Float): Float =
-    1f - 0.055f * closed.coerceIn(0f, 1f)
+    1f - 0.025f * closed.coerceIn(0f, 1f)
 
 internal fun lyricsPanelTravel(closed: Float): Float =
-    0.22f * closed.coerceIn(0f, 1f)
+    closed.coerceIn(0f, 1f)
 
-internal fun lyricsPanelOpacity(closed: Float): Float {
-    val p = closed.coerceIn(0f, 1f)
-    // Give the moving sheet visual weight; no alpha multiplication with children.
-    return 1f - p * p
-}
+internal fun lyricsPanelUnderlayShade(closed: Float): Float =
+    0.12f * (1f - closed.coerceIn(0f, 1f))
 
 internal fun lyricsPanelRadiusDp(closed: Float): Float =
     28f * closed.coerceIn(0f, 1f)

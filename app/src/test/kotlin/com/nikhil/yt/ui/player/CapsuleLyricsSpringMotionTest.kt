@@ -163,19 +163,20 @@ class CapsuleLyricsSpringMotionTest {
     @Test fun panelHasExactEndpointsAndOneBoundedReversibleTrajectory() {
         assertEquals(1f, lyricsPanelScale(0f), 0f)
         assertEquals(0f, lyricsPanelTravel(0f), 0f)
-        assertEquals(1f, lyricsPanelOpacity(0f), 0f)
+        assertEquals(0.12f, lyricsPanelUnderlayShade(0f), 0f)
         assertEquals(0f, lyricsPanelRadiusDp(0f), 0f)
-        assertEquals(0f, lyricsPanelOpacity(1f), 0f)
+        assertEquals(0f, lyricsPanelUnderlayShade(1f), 0f)
+        assertEquals(1f, lyricsPanelTravel(1f), 0f)
         for (i in 0..99) {
             val a = i / 100f
             val b = (i + 1) / 100f
             assertTrue(lyricsPanelScale(a) >= lyricsPanelScale(b))
             assertTrue(lyricsPanelTravel(a) <= lyricsPanelTravel(b))
             assertTrue(lyricsPanelRadiusDp(a) <= lyricsPanelRadiusDp(b))
-            assertTrue(lyricsPanelOpacity(a) >= lyricsPanelOpacity(b))
+            assertTrue(lyricsPanelUnderlayShade(a) >= lyricsPanelUnderlayShade(b))
             assertTrue(lyricsPanelScale(b) in 0.94f..1f)
         }
-        assertEquals(lyricsPanelOpacity(0f), lyricsPanelOpacity(-0.2f), 0f)
-        assertEquals(lyricsPanelOpacity(1f), lyricsPanelOpacity(1.2f), 0f)
+        assertEquals(lyricsPanelUnderlayShade(0f), lyricsPanelUnderlayShade(-0.2f), 0f)
+        assertEquals(lyricsPanelUnderlayShade(1f), lyricsPanelUnderlayShade(1.2f), 0f)
     }
 }
