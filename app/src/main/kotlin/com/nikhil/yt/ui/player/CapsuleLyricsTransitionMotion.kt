@@ -115,19 +115,25 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** One uniform optical pose for the real page. The closed endpoint is below the viewport. */
-internal fun capsuleLyricsRetreatScale(closed: Float): Float =
-    1f - 0.56f * closed.coerceIn(0f, 1f)
+/** The page compresses first, without becoming a tiny thumbnail.
+ * The top edge then accelerates toward the bottom. Both axes use the same
+ * scale and the page remains opaque; its exit is geometric, not a crossfade.
+ */
+internal fun capsuleLyricsRetreatScale(closed: Float): Float {
+    val p = closed.coerceIn(0f, 1f)
+    val rest = 1f - p
+    return 1f - 0.16f * (1f - rest * rest)
+}
 
+/** Top-edge travel with a short initial compression and a decisive retreat. */
 internal fun capsuleLyricsRetreatTravel(closed: Float): Float {
     val p = closed.coerceIn(0f, 1f)
-    return 0.28f * p + 0.36f * p * p
+    return 0.10f * p + 0.93f * p * p
 }
 
-internal fun capsuleLyricsRetreatRadiusDp(closed: Float): Float =
-    30f * closed.coerceIn(0f, 1f)
-
-internal fun capsuleLyricsRetreatAlpha(closed: Float): Float {
-    val t = ((closed.coerceIn(0f, 1f) - 0.55f) / 0.45f).coerceIn(0f, 1f)
-    return 1f - t * t * (3f - 2f * t)
+internal fun capsuleLyricsRetreatRadiusDp(closed: Float): Float {
+    val p = closed.coerceIn(0f, 1f)
+    return 30f * (2f * p - p * p)
 }
+
+

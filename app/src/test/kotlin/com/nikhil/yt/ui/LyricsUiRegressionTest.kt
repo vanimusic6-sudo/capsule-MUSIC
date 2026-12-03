@@ -127,7 +127,7 @@ class LyricsUiRegressionTest {
             player.contains("if (scrollToLyrics) {\n                            // The compact preview"))
         assertTrue(player.contains("CapsuleInlineLyricsBackdrop("))
         assertTrue("One spring governs the inline transition",
-            player.contains("sheetOffset.animateTo(0f, spring(") && !player.contains("sheetEdge.animateTo("))
+            player.contains("val sheetOffset = animateFloatAsState(") && !player.contains("sheetEdge.animateTo("))
         assertTrue("Ink zones must not run independent staged animations in inline mode",
             player.contains("motionPosition = { 0f }"))
         assertTrue("The hidden regular wallpaper clock must stop in inline-fullscreen mode",

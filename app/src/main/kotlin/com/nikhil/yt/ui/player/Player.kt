@@ -14,6 +14,7 @@ import android.net.Uri
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import com.nikhil.yt.ui.motion.CapsuleStandardEasing
 import androidx.compose.animation.core.CubicBezierEasing
@@ -58,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -112,7 +114,6 @@ import com.nikhil.yt.ui.utils.ShowMediaInfo
 import com.nikhil.yt.utils.rememberEnumPreference
 import com.nikhil.yt.utils.rememberPreference
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -683,7 +684,7 @@ fun BottomSheetPlayer(
                                 else playerBackdropContentAlpha(state.visualProgress, state.contentHandoffPoint)
                         }
                         .background(playerSurfaceColor(useBlackBackground))
-                        .drawWithContent { if (playerSceneExposed) drawContent() },
+                        .drawWithContent { if (!showInlineLyrics || playerSceneExposed) drawContent() },
                 ) {
                     // Keep the original artwork backdrop alive under the
                     // temporary video ambience. Both entry and exit crossfade
@@ -691,7 +692,7 @@ fun BottomSheetPlayer(
                     // Keep the prepared artwork scene for reversal, but do not
                     // shade another full-page layer beneath opaque video light.
                     Box(Modifier.fillMaxSize().drawWithContent {
-                        if (playerSceneExposed &&
+                        if ((!showInlineLyrics || playerSceneExposed) &&
                             (!videoAmbientOverlayMounted || effectivePlayerDesign == CapsulePlayerDesign.IMMERSIVE || retainedVideoAmbientBands == null ||
                                 videoAmbientOverlayAlpha.value < 0.999f)) drawContent()
                     }) {
@@ -826,8 +827,8 @@ fun BottomSheetPlayer(
 }
 
 /** Lyrics and its backdrop retreat together as one rounded page. */
-private const val LyricsOpenSpringStiffness = 295f
-private const val LyricsCloseSpringStiffness = 490f
+private const val LyricsOpenSpringStiffness = 270f
+private const val LyricsCloseSpringStiffness = 580f
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -863,10 +864,20 @@ private fun CapsulePlayerLyricsHost(
     transitionForegroundAlpha: () -> Float,
     onShowMenu: () -> Unit,
 ) {
-    // Each property keeps its current value on cancellation. A quick reverse therefore starts
-    // from the pixels already on screen, rather than switching to another geometry formula.
-    val sheetOffset = remember { Animatable(if (showLyrics) 0f else 1f) }
-    // All visual properties are sampled from the same spring. There is no second edge clock.
+    // Retarget the same animation, keeping its position and spring velocity on reversal.
+    // No cancellation/reset of a LaunchedEffect-owned page animation.
+    val sheetOffset = animateFloatAsState(
+        targetValue = if (showLyrics) 0f else 1f,
+        animationSpec = spring(
+            dampingRatio = if (showLyrics) 0.94f else 0.97f,
+            stiffness = if (showLyrics) LyricsOpenSpringStiffness else LyricsCloseSpringStiffness,
+            visibilityThreshold = 0.001f,
+        ),
+        visibilityThreshold = 0.001f,
+        label = "lyricsPageTravel",
+    )
+    // Discrete sub-dp radii avoid constructing a new Shape every rendered frame.
+    val lyricsCornerShapes = remember { List(81) { RoundedCornerShape((it * 0.5f).dp) } }
     var frozenCardPalette by remember(mediaMetadata.id) { mutableStateOf<List<Color>?>(null) }
     // Immersion is painted from its visible crop, not the generic album
     // palette. The latter is sometimes neutral even as the player has a
@@ -925,46 +936,26 @@ private fun CapsulePlayerLyricsHost(
     } else {
         inlineTarget
     }
-    // Opacity derives directly from sheet position: no third coroutine, no
-    // arbitrary millisecond delay and no de-synchronised close/reopen fade.
-    // The outgoing player stays fully present while Lyrics travels across it. Once the page has
-    // covered the last pixel, its lyric row and decorative orbit can sleep until closing starts.
+    // Keep the underlying scene visible while any part of it is exposed.
+    // Once the opaque page covers the screen, its decorative clocks can sleep.
     val playerMotionActive by remember(showLyrics) {
         derivedStateOf { (!showLyrics || sheetOffset.value > 0.001f) && !queueState.isExpanded }
     }
     LaunchedEffect(playerMotionActive) { onPlayerExposureChanged(playerMotionActive) }
-    var lyricsLayerMounted by remember { mutableStateOf(showLyrics) }
-    var lyricsRuntimeActive by remember { mutableStateOf(showLyrics) }
-    // When ink is 100% transparent, drop its expensive LazyColumn and
-    // interactive controls. Match the ACTUAL optical curve, not an unrelated
-    // hard-coded threshold: the old 0.80 cutoff caused a visible sudden
-    // disappearance while alpha was still > 0 at closing.
+    val lyricsLayerMounted by remember(showLyrics) {
+        derivedStateOf { showLyrics || capsuleLyricsRetreatTravel(sheetOffset.value) < 1f }
+    }
+    val lyricsAtDestination by remember(showLyrics) {
+        derivedStateOf { if (showLyrics) sheetOffset.value <= 0.001f else !lyricsLayerMounted }
+    }
+    // Only unmount the lyrics once its actual top edge leaves the viewport.
     LaunchedEffect(playerState.isExpandedOrExpanding, scrollToLyrics) {
         if ((!playerState.isExpandedOrExpanding || !scrollToLyrics) && scrollState.value > 0) {
             scrollState.scrollTo(0)
         }
     }
-    LaunchedEffect(showLyrics) {
-        if (showLyrics) {
-            if (!lyricsLayerMounted) sheetOffset.snapTo(1f)
-            lyricsLayerMounted = true
-            lyricsRuntimeActive = true
-            sheetOffset.animateTo(0f, spring(
-                dampingRatio = 0.94f, stiffness = LyricsOpenSpringStiffness,
-                visibilityThreshold = 0.001f,
-            ))
-            frozenCardPalette = null
-        } else if (lyricsLayerMounted) {
-            // Keep the actual backdrop and text together all the way down.
-            // No empty placeholder, intermediate mask, or independent ink fade.
-            sheetOffset.animateTo(1f, spring(
-                dampingRatio = 0.92f, stiffness = LyricsCloseSpringStiffness,
-                visibilityThreshold = 0.001f,
-            ))
-            lyricsRuntimeActive = false
-            lyricsLayerMounted = false
-            frozenCardPalette = null
-        }
+    LaunchedEffect(showLyrics, lyricsAtDestination) {
+        if (lyricsAtDestination) frozenCardPalette = null
     }
 
     BoxWithConstraints(
@@ -1182,19 +1173,19 @@ private fun CapsulePlayerLyricsHost(
             renderPlayer()
         }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            // Scale the *entire* lyrics page uniformly, preserving glyph proportions.
-            // As it shrinks, its centre is pulled below the bottom edge. Only the
-            // last part of the retreat is faded, revealing the stationary player.
+        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            // Top-anchored rounded page: a short compression, then progressively faster
+            // downward travel. The real page stays opaque until it exits the viewport.
             val lyricsFrame = Modifier.graphicsLayer {
                 val p = sheetOffset.value.coerceIn(0f, 1f)
                 val zoom = capsuleLyricsRetreatScale(p)
-                transformOrigin = TransformOrigin.Center
+                transformOrigin = TransformOrigin(0.5f, 0f)
                 scaleX = zoom
                 scaleY = zoom
                 translationY = size.height * capsuleLyricsRetreatTravel(p)
-                alpha = capsuleLyricsRetreatAlpha(p)
-                shape = RoundedCornerShape((capsuleLyricsRetreatRadiusDp(p) / zoom).dp)
+                val cornerIndex = (2f * capsuleLyricsRetreatRadiusDp(p) / zoom).roundToInt()
+                    .coerceIn(0, lyricsCornerShapes.lastIndex)
+                shape = lyricsCornerShapes[cornerIndex]
                 clip = p > 0.001f
             }
 
@@ -1232,7 +1223,7 @@ private fun CapsulePlayerLyricsHost(
                                 playerArtworkColors = playerArtworkColors,
                                 playerArtworkField = playerArtworkField,
                                 backdropAnimationTime = backdropAnimationTime,
-                                isVisible = showLyrics && !queueState.isExpanded,
+                                isVisible = lyricsLayerMounted && !queueState.isExpanded,
                                 instantBackdrop = true,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -1246,7 +1237,7 @@ private fun CapsulePlayerLyricsHost(
                             playerArtworkColors = playerArtworkColors,
                             backdropAnimationTime = backdropAnimationTime,
                             drawBackdrop = false,
-                            isVisible = lyricsRuntimeActive && !queueState.isExpanded,
+                            isVisible = lyricsLayerMounted && !queueState.isExpanded,
                             // The parent owns the only page transition.
                             motionPosition = { 0f },
                             forceLightInk = scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE,

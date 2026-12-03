@@ -77,6 +77,18 @@ internal fun BraccatoWord(
             if (motionEnabled) braccatoWobble(playbackPosition.value - startTime) else 0f
         }
     }
+    // Only the words with a moving fill need two glyph layers and DstIn.
+    // derivedStateOf prevents recomposition on every clock tick: each word
+    // changes its paint mode only at the two boundaries (also handles seek).
+    val paintMode = remember(swipeState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            when {
+                swipeState.value <= -0.1f -> 0
+                swipeState.value >= 1.1f -> 2
+                else -> 1
+            }
+        }
+    }.value
     Box(Modifier.graphicsLayer {
         val wobble = if (motionEnabled) wobbleState.value else 0f
         scaleX = 1f + 0.025f * wobble
@@ -86,16 +98,20 @@ internal fun BraccatoWord(
         clip = false
     }) {
         Text(text = text, fontSize = effectiveSize, fontWeight = FontWeight.Bold,
-            color = textColor.copy(alpha = if (passedLine) 1f else if (isBackground) 0.64f else 0.79f))
-        if (activeLine) {
+            color = textColor.copy(alpha = when {
+                passedLine -> 1f
+                paintMode == 2 -> if (isBackground) 0.95f else 1f
+                isBackground -> 0.64f
+                else -> 0.79f
+            }))
+        if (activeLine && paintMode == 1) {
             Text(
                 text = text, fontSize = effectiveSize, fontWeight = FontWeight.Bold,
                 color = textColor,
                 modifier = Modifier.clearAndSetSemantics {}.graphicsLayer {
                     alpha = if (isBackground) 0.86f else 1f
-                    compositingStrategy = if (activeLine) CompositingStrategy.Offscreen
-                        else CompositingStrategy.Auto
-                }.then(if (activeLine) Modifier.drawWithCache {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }.drawWithCache {
                     val edge = (size.width * 0.10f).coerceAtLeast(1f)
                     val mask = Brush.horizontalGradient(
                         colors = if (isRtl) listOf(Color.Transparent, Color.Black)
@@ -115,7 +131,7 @@ internal fun BraccatoWord(
                             }
                         }
                     }
-                } else Modifier),
+                },
             )
         }
     }

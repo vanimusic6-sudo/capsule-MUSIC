@@ -3053,16 +3053,16 @@ fun Lyrics(
                         !isSelectionModeActive &&
                         !isReturningToSync,
                 enter = slideInVertically(
-                    animationSpec = tween(durationMillis = 300, easing = CapsuleStandardEasing),
-                    initialOffsetY = { it / 3 }
+                    animationSpec = tween(durationMillis = 220, easing = CapsuleStandardEasing),
+                    initialOffsetY = { it / 6 }
                 ) + fadeIn(
-                    animationSpec = tween(durationMillis = 300, easing = CapsuleStandardEasing)
+                    animationSpec = tween(durationMillis = 180, easing = CapsuleStandardEasing)
                 ),
                 exit = slideOutVertically(
-                    animationSpec = tween(durationMillis = 200, easing = CapsuleStandardEasing),
-                    targetOffsetY = { it / 3 }
+                    animationSpec = tween(durationMillis = 160, easing = CapsuleStandardEasing),
+                    targetOffsetY = { it / 6 }
                 ) + fadeOut(
-                    animationSpec = tween(durationMillis = 200, easing = CapsuleStandardEasing)
+                    animationSpec = tween(durationMillis = 145, easing = CapsuleStandardEasing)
                 ),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

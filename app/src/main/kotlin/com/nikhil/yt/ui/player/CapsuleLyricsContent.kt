@@ -656,11 +656,12 @@ fun CapsuleLyricsContent(
                     .clip(CapsuleLightPanelShape)
                     .background(ink.copy(alpha = 0.035f))
                     .border(1.dp, ink.copy(alpha = 0.16f), CapsuleLightPanelShape)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CapsuleLyricsVolumeIcon(
                     muted = true,
+                    modifier = Modifier.size(48.dp),
                     inkColor = ink,
                     onClick = { playerConnection.service.playerVolume.value = 0f },
                 )
@@ -672,6 +673,7 @@ fun CapsuleLyricsContent(
                 )
                 CapsuleLyricsVolumeIcon(
                     muted = false,
+                    modifier = Modifier.size(48.dp),
                     inkColor = ink,
                     onClick = { playerConnection.service.playerVolume.value = 1f },
                 )
