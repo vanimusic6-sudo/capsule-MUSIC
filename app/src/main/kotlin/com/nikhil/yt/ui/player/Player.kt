@@ -987,9 +987,10 @@ private fun CapsulePlayerLyricsHost(
             scrollState.scrollTo(0)
         }
     }
-    val lyricsInkMounted by remember(showLyrics) {
+    val lyricsInkMounted by remember(showLyrics, matchedMorph) {
         derivedStateOf {
-            showLyrics || capsuleLyricsForegroundOpacity(sheetOffset.value) > 0.0001f
+            showLyrics || if (matchedMorph) capsuleInlineMorphContentOpacity(1f - sheetOffset.value) > 0.0001f
+                else capsuleLyricsForegroundOpacity(sheetOffset.value) > 0.0001f
         }
     }
 
@@ -1311,6 +1312,7 @@ private fun CapsulePlayerLyricsHost(
             // provides the physical feeling; none of the text flies upward.
             //
             // No compose/layout state reads per frame. Only RenderNode work.
+            val aperture = remember { Path() }
             val lyricsFrame = Modifier.graphicsLayer {
                 if (matchedMorph) {
                     // The FULLSCREEN renderer stays at its final screen coordinates.
@@ -1371,9 +1373,8 @@ private fun CapsulePlayerLyricsHost(
                         frozenCardBounds ?: fallback, widthPx, heightPx, open,
                     )
                     val radius = (if (scrollToLyrics) 28.dp else if (design == CapsulePlayerDesign.IMMERSIVE) 0.dp else 16.dp).toPx() * (1f - open)
-                    val aperture = Path().apply {
-                        addRoundRect(RoundRect(bounds, CornerRadius(radius)))
-                    }
+                    aperture.reset()
+                    aperture.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
                     clipPath(aperture) { this@drawWithContent.drawContent() }
                 } else {
                     drawContent()

@@ -241,6 +241,21 @@ internal fun CapsuleInlineLyricsBackdrop(
             capsuleInlineLyricsImmersivePanelStops(colors) else emptyList()
     }
     val density = LocalDensity.current
+    // Sample a tiny grid of the already prepared bitmap once per artwork, not per frame.
+    // Blur is not a contrast guarantee: constrain the veil only if the source is too bright.
+    val lightness = remember(immersiveBitmap, colors, fullscreenImmersion) {
+        if (!fullscreenImmersion) 0f else if (immersiveBitmap != null) {
+            val bitmap = immersiveBitmap.asAndroidBitmap()
+            var maximum = 0f
+            for (y in 0..6) for (x in 0..4) {
+                maximum = maxOf(maximum, Color(bitmap.getPixel(
+                    (bitmap.width - 1) * x / 4, (bitmap.height - 1) * y / 6,
+                )).luminance())
+            }
+            maximum
+        } else colors.maxOfOrNull { it.luminance() } ?: 0f
+    }
+    val contrastVeil = if (lightness > 0.18f) (1f - 0.18f / lightness).coerceIn(0f, 0.82f) else 0f
     val blur = remember(density, immersiveBitmap, fullscreenImmersion) {
         if (Build.VERSION.SDK_INT >= 31 && fullscreenImmersion && immersiveBitmap != null) {
             val radius = with(density) { 8.dp.toPx() }
@@ -253,8 +268,8 @@ internal fun CapsuleInlineLyricsBackdrop(
         val panel = if (immersive && !fullscreenImmersion)
             Brush.verticalGradient(panelStops) else null
         val inkVeil = if (fullscreenImmersion) Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_TOP),
-            1f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_BOTTOM),
+            0f to Color.Black.copy(alpha = maxOf(FULLSCREEN_LYRICS_VEIL_TOP, contrastVeil)),
+            1f to Color.Black.copy(alpha = maxOf(FULLSCREEN_LYRICS_VEIL_BOTTOM, contrastVeil)),
         ) else null
         onDrawBehind {
             if (immersive && immersiveBitmap != null && fullscreenImmersion) {

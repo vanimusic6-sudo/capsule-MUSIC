@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,11 +94,13 @@ internal fun CapsuleLyricsSearchDialog(
             val close = LocalCapsuleModalClose.current
             CapsuleLyricsPill(
                 label = stringResource(R.string.cancel_button), ink = ink,
+                modifier = Modifier.weight(1f),
                 onClick = { close(onDismiss) },
             )
             Spacer(Modifier.width(8.dp))
             CapsuleLyricsPill(
                 label = stringResource(R.string.search), ink = ink,
+                modifier = Modifier.weight(1f),
                 enabled = titleField.text.isNotBlank() && artistField.text.isNotBlank(),
                 onClick = { close(onSearch) },
             )
@@ -195,8 +196,7 @@ internal fun CapsuleLyricsSearchDialog(
             CapsuleSoftSwitch(checked = syncedOnly, onCheckedChange = onSyncedOnlyChange)
         }
         val close = LocalCapsuleModalClose.current
-        TextButton(onClick = { close(onWebSearch) }) {
-            Text(stringResource(R.string.search_online), style = MaterialTheme.typography.labelMedium)
-        }
+        CapsuleLyricsPill(label = stringResource(R.string.search_online), ink = ink,
+            modifier = Modifier.fillMaxWidth(), onClick = { close(onWebSearch) })
     }
 }

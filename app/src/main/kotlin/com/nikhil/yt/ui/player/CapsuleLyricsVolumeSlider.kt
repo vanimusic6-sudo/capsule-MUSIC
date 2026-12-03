@@ -52,6 +52,7 @@ internal fun CapsuleLyricsVolumeSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    inkColor: Color = Color(0xFFB0AFB8),
 ) {
     val volume = value.coerceIn(0f, 1f)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
@@ -106,7 +107,7 @@ internal fun CapsuleLyricsVolumeSlider(
         // The card underneath is always visible through this matte graphite, with no
         // bright white border, gradient, glass, or pulse animation.
         drawRoundRect(
-            color = Color(0xFF46474D).copy(alpha = 0.76f),
+            color = inkColor.copy(alpha = 0.16f),
             topLeft = Offset(0f, top),
             size = Size(size.width, trackHeight),
             cornerRadius = corner,
@@ -114,7 +115,7 @@ internal fun CapsuleLyricsVolumeSlider(
         clipPath(contour) {
             if (fill > 0f) {
                 drawRoundRect(
-                    color = Color(0xFFA9A8B0).copy(alpha = 0.76f),
+                    color = inkColor.copy(alpha = 0.68f),
                     topLeft = Offset(0f, top),
                     size = Size(fill, trackHeight),
                     cornerRadius = corner,
@@ -136,15 +137,15 @@ internal fun CapsuleLyricsVolumeSlider(
             val x = tickX + index * tickStride
             val passed = x + tickWidth / 2f <= fill
             drawRoundRect(
-                color = if (passed) Color(0xFF505158).copy(alpha = 0.82f)
-                    else Color(0xFFA0A0A9).copy(alpha = 0.39f),
+                color = if (passed) (if (inkColor.red > 0.5f) Color.Black else Color.White).copy(alpha = 0.62f)
+                    else inkColor.copy(alpha = 0.39f),
                 topLeft = Offset(x, top + (trackHeight - tickHeight) / 2f),
                 size = Size(tickWidth, tickHeight),
                 cornerRadius = CornerRadius(min(0.65.dp.toPx(), tickWidth / 2f)),
             )
         }
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.11f),
+            color = inkColor.copy(alpha = 0.12f),
             topLeft = Offset(0f, top),
             size = Size(size.width, trackHeight),
             cornerRadius = corner,
@@ -159,6 +160,7 @@ internal fun CapsuleLyricsVolumeIcon(
     muted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    inkColor: Color = Color(0xFFB0AFB8),
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -185,7 +187,7 @@ internal fun CapsuleLyricsVolumeIcon(
     ) {
         Canvas(Modifier.size(25.dp)) {
             val unit = size.minDimension / 24f
-            val ink = Color(0xFFB0AFB8)
+            val ink = inkColor.copy(alpha = 0.78f)
             // A small, gently padded speaker — not the sharp platform glyph.
             val speaker = Path().apply {
                 moveTo(3.8f * unit, 9.4f * unit)

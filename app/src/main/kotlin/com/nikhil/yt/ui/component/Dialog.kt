@@ -276,6 +276,7 @@ fun ActionPromptDialog(
 fun ListDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    capsuleLyricsStyle: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val settingsStyle=LocalSettingsCards.current
@@ -304,9 +305,13 @@ fun ListDialog(
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
                     .capsuleDialogEntrance(),
-                shape = if(settingsStyle) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
+                shape = when {
+                    capsuleLyricsStyle -> RoundedCornerShape(22.dp)
+                    settingsStyle -> RoundedCornerShape(26.dp)
+                    else -> AlertDialogDefaults.shape
+                },
+                color = if (capsuleLyricsStyle) MaterialTheme.colorScheme.surface else AlertDialogDefaults.containerColor,
+                tonalElevation = if (capsuleLyricsStyle) 0.dp else AlertDialogDefaults.TonalElevation,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

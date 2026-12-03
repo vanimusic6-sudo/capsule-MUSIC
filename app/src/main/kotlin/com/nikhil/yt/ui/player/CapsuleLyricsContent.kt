@@ -6,6 +6,8 @@
 
 package com.nikhil.yt.ui.player
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -334,6 +336,7 @@ fun CapsuleLyricsContent(
     val onScreen = appIsOnScreen()
     val visualsActive = isVisible && onScreen
     val motionDensity = LocalDensity.current.density
+    val latestClose by rememberUpdatedState(onClose)
 
     if (!onScreen) {
         // Background means genuinely invisible. Tear down the expensive lyrics subtree instead of
@@ -471,6 +474,18 @@ fun CapsuleLyricsContent(
                 Modifier
                     .fillMaxWidth()
                     .height(64.dp)
+                    .pointerInput(Unit) {
+                        var drag = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { drag = 0f },
+                            onDragEnd = { if (drag > 48.dp.toPx()) latestClose() },
+                            onDragCancel = { drag = 0f },
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                drag += amount
+                            },
+                        )
+                    }
                     .lyricsInkLayer(motionPosition, LyricsInkZone.HEADER, motionDensity),
         ) {
             Box(
@@ -492,7 +507,7 @@ fun CapsuleLyricsContent(
                         painterResource(
                             R.drawable.expand_more,
                         ),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.close_dialog),
                     tint =
                         lyricsInk,
                     modifier =
@@ -692,15 +707,18 @@ fun CapsuleLyricsContent(
             ) {
                 CapsuleLyricsVolumeIcon(
                     muted = true,
+                    inkColor = lyricsInk,
                     onClick = { playerConnection.service.playerVolume.value = 0f },
                 )
                 CapsuleLyricsVolumeSlider(
                     value = volumeState.value,
+                    inkColor = lyricsInk,
                     onValueChange = { playerConnection.service.playerVolume.value = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
                 CapsuleLyricsVolumeIcon(
                     muted = false,
+                    inkColor = lyricsInk,
                     onClick = { playerConnection.service.playerVolume.value = 1f },
                 )
             }
