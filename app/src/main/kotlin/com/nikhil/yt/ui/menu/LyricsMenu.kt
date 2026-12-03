@@ -110,10 +110,7 @@ fun LyricsMenu(
         mutableStateOf(false)
     }
 
-    val searchMediaMetadata =
-        remember(showSearchDialog) {
-            mediaMetadataProvider()
-        }
+    var searchMediaMetadata by remember { mutableStateOf(mediaMetadataProvider()) }
     val (titleField, onTitleFieldChange) =
         rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
             mutableStateOf(
@@ -340,7 +337,10 @@ fun LyricsMenu(
                             )
                         },
                         text = stringResource(R.string.search),
-                        onClick = { showSearchDialog = true }
+                        onClick = {
+                            searchMediaMetadata = mediaMetadataProvider()
+                            showSearchDialog = true
+                        }
                     )
                 ),
                 modifier = Modifier.padding(vertical = 4.dp),

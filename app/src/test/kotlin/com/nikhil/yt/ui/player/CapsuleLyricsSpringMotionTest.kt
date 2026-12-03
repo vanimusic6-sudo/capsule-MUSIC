@@ -160,4 +160,20 @@ class CapsuleLyricsSpringMotionTest {
             assertTrue(capsuleInlineMorphContentOpacity(after) >= capsuleInlineMorphContentOpacity(before))
         }
     }
+    @Test fun uniformRetreatShrinksRoundsAndMovesDownWithOneProgress() {
+        assertEquals(1f, capsuleLyricsRetreatScale(0f), 0f)
+        assertEquals(0f, capsuleLyricsRetreatTravel(0f), 0f)
+        assertEquals(0f, capsuleLyricsRetreatRadiusDp(0f), 0f)
+        assertEquals(1f, capsuleLyricsRetreatAlpha(0f), 0f)
+        assertEquals(0f, capsuleLyricsRetreatAlpha(1f), 0f)
+        for (i in 0 until 100) {
+            val a = i / 100f
+            val b = (i + 1) / 100f
+            assertTrue(capsuleLyricsRetreatScale(a) >= capsuleLyricsRetreatScale(b))
+            assertTrue(capsuleLyricsRetreatTravel(a) <= capsuleLyricsRetreatTravel(b))
+            assertTrue(capsuleLyricsRetreatRadiusDp(a) <= capsuleLyricsRetreatRadiusDp(b))
+            assertTrue(capsuleLyricsRetreatAlpha(a) >= capsuleLyricsRetreatAlpha(b))
+        }
+        assertTrue(capsuleLyricsRetreatTravel(1f) > 0.5f)
+    }
 }

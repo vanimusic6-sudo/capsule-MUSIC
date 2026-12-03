@@ -47,6 +47,7 @@ fun LyricsScreen(
     isVisible: Boolean = true,
     motionPosition: () -> Float = { 0f },
     backHandlerEnabled: Boolean = true,
+    forceLightInk: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -130,6 +131,7 @@ fun LyricsScreen(
         },
         isVisible = isVisible,
         motionPosition = motionPosition,
+        forceLightInk = forceLightInk,
         modifier = modifier,
     )
 }

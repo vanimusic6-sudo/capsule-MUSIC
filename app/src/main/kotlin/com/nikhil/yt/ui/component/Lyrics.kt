@@ -102,6 +102,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
@@ -631,6 +633,7 @@ fun Lyrics(
     // Compact lyrics below the player show synced lines but never accept
     // their own drag, seek or selection. Parent Now Playing keeps scrolling.
     allowUserInteraction: Boolean = true,
+    inkColor: Color? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
@@ -722,7 +725,13 @@ fun Lyrics(
                     playerBackground != PlayerBackgroundStyle.DEFAULT
             )
     val lyricsBaseColor =
-        if (useDarkTheme || lyricsUsesDarkSurface) Color.White else Color.Black
+        inkColor ?: if (useDarkTheme || lyricsUsesDarkSurface) Color.White else Color.Black
+    // Pre-create three small optical filters. No frame-time RenderEffect allocation.
+    val lyricSoftBlur = remember(density) {
+        if (Build.VERSION.SDK_INT >= 31) with(density) {
+            listOf(0.65.dp, 1.15.dp, 1.7.dp).map { BlurEffect(it.toPx(), it.toPx(), TileMode.Clamp) }
+        } else emptyList()
+    }
     val lyricsGlowColor = lyricsBaseColor
     val textColor = lyricsBaseColor
 
@@ -966,20 +975,9 @@ fun Lyrics(
                         ),
                 )
             } else {
-                val durationMs =
-                    with(density) {
-                        val travelDp = abs(offset).toDp().value
-                        (460f + travelDp * 1.35f)
-                            .toInt()
-                            .coerceIn(520, 1_300)
-                    }
                 lazyListState.animateScrollBy(
                     value = offset.toFloat(),
-                    animationSpec =
-                        tween(
-                            durationMillis = durationMs,
-                            easing = AppleMusicEasing,
-                        ),
+                    animationSpec = spring(dampingRatio = 0.98f, stiffness = 165f, visibilityThreshold = 0.5f),
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1499,7 +1497,7 @@ fun Lyrics(
                         alpha = 1f
                     }
                 }
-                .smoothFadingEdge(top = 128.dp, bottom = 104.dp)
+                .smoothFadingEdge(top = 88.dp, bottom = 72.dp)
                 .nestedScroll(
                     remember(
                         allowUserInteraction,
@@ -1687,88 +1685,29 @@ fun Lyrics(
                     val distance = abs(index - displayedCurrentLineIndex)
 
                     val archiveTuneStyle =
-                        lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE
+                        lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE ||
+                            lyricsAnimationStyle == LyricsAnimationStyle.BRACCATO
                     val targetAlpha = when {
-                        !isSynced || (isSelectionModeActive && isSelected) -> 1f
-                        hasPausedSeekPreview -> when {
-                            index == pausedSeekLineIndex -> 0.78f
-                            distance == 1 -> 0.36f
-                            distance == 2 -> 0.22f
-                            else -> 0.10f
-                        }
+                        !isSynced || isSelectionModeActive -> 1f
                         isReturningToSync && returnBridgeDirection != 0 &&
                             index == returnVisualFocusIndex -> 1f
-                        isReturningToSync && returnBridgeDirection != 0 -> 0.56f
-                        isManualScrolling && archiveTuneStyle -> when {
-                            index == displayedCurrentLineIndex -> 1f
-                            distance == 1 -> 0.72f
-                            distance == 2 -> 0.56f
-                            distance == 3 -> 0.40f
-                            else -> 0.28f
+                        isManualScrolling || (isReturningToSync && returnBridgeDirection != 0) -> when (distance) {
+                            0 -> 1f
+                            1 -> 0.90f
+                            2 -> 0.82f
+                            else -> 0.72f
                         }
-                        isManualScrolling -> when {
-                            index == displayedCurrentLineIndex -> 1f
-                            distance == 1 -> 0.85f
-                            distance == 2 -> 0.70f
-                            distance == 3 -> 0.55f
-                            else -> 0.45f
+                        hasPausedSeekPreview -> when (distance) {
+                            0 -> 0.94f
+                            1 -> 0.76f
+                            2 -> 0.64f
+                            else -> 0.52f
                         }
-                        archiveTuneStyle && index == displayedCurrentLineIndex -> 1f
-
-                        // Do not let already-passed lines turn into empty layout space while they
-                        // are still physically crossing the viewport. Two tall outgoing rows can
-                        // occupy a large amount of height; if both are dimmed by logical index
-                        // distance first, the eye reads the resulting blank band as a frame hitch.
-                        // Keep the trailing side alive and let the actual top fading edge perform
-                        // the final disappearance.
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 1 -> 0.70f
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 2 -> 0.50f
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 3 -> 0.30f
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex -> 0.12f
-
-                        // Incoming lines remain quieter so focus still clearly travels forward.
-                        archiveTuneStyle && distance == 1 -> 0.46f
-                        archiveTuneStyle && distance == 2 -> 0.22f
-                        archiveTuneStyle && distance == 3 -> 0.08f
-                        archiveTuneStyle -> 0.02f
-
-                        // Every animated style now keeps the outgoing side physically present until
-                        // the list itself carries it into the edge fade. Previously Fade/Glow/Slide
-                        // dimmed two tall rows by logical index first, which looked like a light
-                        // snap and could expose a large blank band during scroll.
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index == displayedCurrentLineIndex -> 1f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 1 -> 0.68f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 2 -> 0.48f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 3 -> 0.28f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex -> 0.10f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            distance == 1 -> 0.55f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            distance == 2 -> 0.28f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            distance == 3 -> 0.10f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE -> 0.03f
-
-                        index == displayedCurrentLineIndex -> 1f
-                        distance == 1 -> 0.58f
-                        distance == 2 -> 0.30f
-                        distance == 3 -> 0.12f
-                        else -> 0.04f
+                        distance == 0 -> 1f
+                        distance == 1 -> if (index < displayedCurrentLineIndex) 0.87f else 0.80f
+                        distance == 2 -> 0.66f
+                        distance == 3 -> 0.53f
+                        else -> 0.42f
                     }
 
                     val archiveLineIsFocused =
@@ -1776,39 +1715,16 @@ fun Lyrics(
                             isSynced &&
                             !hasPausedSeekPreview &&
                             index == displayedCurrentLineIndex
-                    val animatedLineIsFocused =
-                        !archiveTuneStyle &&
-                            lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            isSynced &&
-                            !hasPausedSeekPreview &&
-                            index == displayedCurrentLineIndex
-
                     val animatedAlphaState =
                         animateFloatAsState(
                             targetValue = targetAlpha,
-                            animationSpec =
-                                tween(
-                                    durationMillis =
-                                        when {
-                                            hasPausedSeekPreview -> 180
-                                            isReturningToSync && returnBridgeDirection != 0 ->
-                                                if (index == returnVisualFocusIndex) 520 else 260
-                                            archiveTuneStyle ->
-                                                if (archiveLineIsFocused) 500 else 1_100
-                                            lyricsAnimationStyle != LyricsAnimationStyle.NONE ->
-                                                if (animatedLineIsFocused) 500 else 1_050
-                                            else ->
-                                                520
-                                        },
-                                    easing =
-                                        if (isReturningToSync && returnBridgeDirection != 0) {
-                                            AppleMusicEasing
-                                        } else if (lyricsAnimationStyle != LyricsAnimationStyle.NONE) {
-                                            AppleMusicEasing
-                                        } else {
-                                            SmoothDecelerateEasing
-                                        },
-                                ),
+                            animationSpec = if (!isVisible || isAppMinimized || !isPlaying) {
+                                androidx.compose.animation.core.snap()
+                            } else spring(
+                                dampingRatio = 1f,
+                                stiffness = if (targetAlpha >= 0.99f) 360f else 200f,
+                                visibilityThreshold = 0.003f,
+                            ),
                             label = "lyricAlpha",
                         )
 
@@ -1906,7 +1822,18 @@ fun Lyrics(
                          * the layer invalidation path instead of recomposing the entire text row.
                          */
                         .graphicsLayer {
-                            alpha = animatedAlphaState.value
+                            alpha = animatedAlphaState.value.coerceIn(0f, 1f)
+                            renderEffect = if (allowUserInteraction && isSynced && !isManualScrolling &&
+                                !isReturningToSync && !hasPausedSeekPreview && !isSelectionModeActive &&
+                                !item.isInstrumental && lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
+                                distance in 1..2 && lyricSoftBlur.isNotEmpty()) {
+                                when {
+                                    alpha > 0.96f -> null
+                                    alpha > 0.84f -> lyricSoftBlur[0]
+                                    alpha > 0.72f -> lyricSoftBlur[1]
+                                    else -> lyricSoftBlur[2]
+                                }
+                            } else null
                         }
 
                     if (item.isInstrumental) {
@@ -1949,15 +1876,9 @@ fun Lyrics(
                     // quickly, while the old one leaves a long soft tail.
                     val archiveLineFocus = animateFloatAsState(
                         targetValue = if (archiveLineIsFocused) 1f else 0f,
-                        animationSpec =
-                            tween(
-                                durationMillis = when {
-                                    hasPausedSeekPreview -> 180
-                                    archiveLineIsFocused -> 500
-                                    else -> 1_100
-                                },
-                                easing = AppleMusicEasing,
-                            ),
+                        animationSpec = if (!isVisible || isAppMinimized || !isPlaying) androidx.compose.animation.core.snap()
+                            else spring(dampingRatio = 1f, stiffness = if (archiveLineIsFocused) 340f else 150f,
+                                visibilityThreshold = 0.003f),
                         label = "archiveLineFocus",
                     )
 
@@ -2016,7 +1937,7 @@ fun Lyrics(
                             isSelectionModeActive ||
                                 isManualScrolling ||
                                 isReturningToSync ||
-                                hasPausedSeekPreview
+                                hasPausedSeekPreview || !isVisible || isAppMinimized || !isPlaying
 
                         /*
                          * Apple-style emphasis used to measure the glyphs at 96% and then enlarge
@@ -2215,7 +2136,7 @@ fun Lyrics(
                                     )
                                 }
                             }
-                        } else if (effectiveAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE) {
+                        } else if (effectiveAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE || effectiveAnimationStyle == LyricsAnimationStyle.BRACCATO) {
                             if (hasWordTimings && item.words != null) {
                                 val archiveTuneMaxFontSize = lyricsTextSize.sp
                                 FlowRow(
@@ -2243,7 +2164,21 @@ fun Lyrics(
                                                 word.text
                                             }
 
-                                        ArchiveTuneWord(
+                                        if (effectiveAnimationStyle == LyricsAnimationStyle.BRACCATO) {
+                                            BraccatoWord(
+                                                text = displayText,
+                                                startTime = (word.startTime * 1000).toLong(),
+                                                endTime = (word.endTime * 1000).toLong(),
+                                                playbackPosition = playbackPositionState,
+                                                isRtl = lineIsRtl,
+                                                fontSize = archiveTuneMaxFontSize,
+                                                textColor = lyricsBaseColor,
+                                                isBackground = word.isBackground,
+                                                activeLine = isActiveLine,
+                                                motionEnabled = isActiveLine && !reduceMotionDuringScroll,
+                                                passedLine = index < displayedCurrentLineIndex,
+                                            )
+                                        } else ArchiveTuneWord(
                                             text = displayText,
                                             startTime = (word.startTime * 1000).toLong(),
                                             endTime = (word.endTime * 1000).toLong(),
@@ -2926,7 +2861,8 @@ fun Lyrics(
                                                 when (effectiveAnimationStyle) {
                                                     LyricsAnimationStyle.APPLE,
                                                     LyricsAnimationStyle.KARAOKE,
-                                                    LyricsAnimationStyle.ARCHIVE_TUNE -> {
+                                                    LyricsAnimationStyle.ARCHIVE_TUNE,
+                                                    LyricsAnimationStyle.BRACCATO -> {
                                                         val rawProgress = if (isWordActive && wordDuration > 0) {
                                                             val elapsed = currentPlaybackPosition - wordStartMs
                                                             (elapsed.toFloat() / wordDuration).coerceIn(0f, 1f)
@@ -3118,13 +3054,13 @@ fun Lyrics(
                         !isReturningToSync,
                 enter = slideInVertically(
                     animationSpec = tween(durationMillis = 300, easing = CapsuleStandardEasing),
-                    initialOffsetY = { it * 2 }
+                    initialOffsetY = { it / 3 }
                 ) + fadeIn(
                     animationSpec = tween(durationMillis = 300, easing = CapsuleStandardEasing)
                 ),
                 exit = slideOutVertically(
                     animationSpec = tween(durationMillis = 200, easing = CapsuleStandardEasing),
-                    targetOffsetY = { it * 2 }
+                    targetOffsetY = { it / 3 }
                 ) + fadeOut(
                     animationSpec = tween(durationMillis = 200, easing = CapsuleStandardEasing)
                 ),
@@ -3132,68 +3068,17 @@ fun Lyrics(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
             ) {
-                val glassShape = RoundedCornerShape(26.dp)
-                val pressInteraction = remember { MutableInteractionSource() }
-                val isPressed by pressInteraction.collectIsPressedAsState()
-                val pressScale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.976f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "matteAutoscrollPress",
+                CapsuleResumeLyricsButton(
+                    label = stringResource(R.string.resume_autoscroll),
+                    running = isVisible && !isAppMinimized && isPlaying,
+                    onClick = {
+                        if (!isReturningToSync && currentLineIndex in lines.indices) {
+                            deferredCurrentLineIndex = currentLineIndex
+                            lastPreviewTime = 0L
+                            isReturningToSync = true
+                        }
+                    },
                 )
-                Row(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = pressScale
-                            scaleY = pressScale
-                        }
-                        .clip(glassShape)
-                        .background(Color(0xFF27252A).copy(alpha = 0.88f), glassShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color.White.copy(alpha = 0.025f),
-                                    Color.Black.copy(alpha = 0.11f),
-                                )
-                            ),
-                            glassShape,
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.20f), glassShape)
-                        .clickable(
-                            interactionSource = pressInteraction,
-                            indication = null,
-                        ) {
-                            if (
-                                !isReturningToSync &&
-                                currentLineIndex in lines.indices
-                            ) {
-                                /*
-                                 * Keep manual mode set during the flight. That prevents the normal
-                                 * auto-scroll path from becoming a second owner before the live row
-                                 * is actually centered.
-                                 */
-                                deferredCurrentLineIndex = currentLineIndex
-                                lastPreviewTime = 0L
-                                isReturningToSync = true
-                            }
-                        }
-                        .padding(horizontal = 22.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.capsule_soft_sync),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.94f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.resume_autoscroll),
-                        color = Color.White.copy(alpha = 0.94f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
 
         if (isSelectionModeActive) {

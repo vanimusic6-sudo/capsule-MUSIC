@@ -23,9 +23,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -292,7 +289,6 @@ internal fun CapsuleInlineLyricsCard(
     immersive: Boolean = false,
     sliderPosition: Long?,
     onFullScreen: () -> Unit,
-    onBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -301,8 +297,7 @@ internal fun CapsuleInlineLyricsCard(
             .clip(RoundedCornerShape(28.dp))
             .then(if (immersive) Modifier.border(
                 1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(28.dp),
-            ) else Modifier)
-            .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) },
+            ) else Modifier),
     ) {
         if (immersive) {
             // Restore the distinct rounded lyrics card. The reflected photo
@@ -354,6 +349,7 @@ internal fun CapsuleInlineLyricsCard(
                             isVisible = true,
                             modifier = Modifier.fillMaxSize(),
                             allowUserInteraction = false,
+                            inkColor = Color.White,
                         )
                     }
                 }

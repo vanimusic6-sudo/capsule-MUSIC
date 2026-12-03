@@ -59,25 +59,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -480,6 +472,7 @@ fun BottomSheetPlayer(
                 // Even a THEME mini-player needs an artwork palette for the
                 // compact lyrics gradient; it must not fall back to flat ink.
                 (scrollToLyricsPreference && !isLandscape && inlineArtworkIntent) ||
+                (showInlineLyrics && lyricsUsePlayerTheme) ||
                 (effectivePlayerDesign != CapsulePlayerDesign.IMMERSIVE &&
                     playerBackground != PlayerBackgroundStyle.DEFAULT))
     val artworkScene =
@@ -832,25 +825,9 @@ fun BottomSheetPlayer(
     }
 }
 
-/**
- * Lyrics / player shared spatial aperture.
- *
- * The old animation translated a fully painted Lyrics page across the entire
- * display. Its text and buttons flew 800–1000px even though the user was
- * simply changing views, making both directions feel heavy and jerky on 60Hz.
- *
- * Keep the TWO actual pages at their final pixel coordinates. Morph only a
- * bounded upper aperture edge, revealing/covering Lyrics as one sheet. Its
- * content is inverse-translated by exactly the edge displacement, so text,
- * slider and palette never drift. No page zoom, global fade, timed stage, or
- * extra list-layout pass. The player stays stable underneath the aperture.
- *
- * Spring velocity survives mid-flight reversals. A small second lip spring
- * adds video-like edge softness without animating the lyrics glyphs.
- */
-private const val LyricsOpenSpringStiffness = 144f
-private const val LyricsCloseSpringStiffness = 255f
-private val LyricsFrameCornerRadius = 18.dp
+/** Lyrics and its backdrop retreat together as one rounded page. */
+private const val LyricsOpenSpringStiffness = 295f
+private const val LyricsCloseSpringStiffness = 490f
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -889,14 +866,7 @@ private fun CapsulePlayerLyricsHost(
     // Each property keeps its current value on cancellation. A quick reverse therefore starts
     // from the pixels already on screen, rather than switching to another geometry formula.
     val sheetOffset = remember { Animatable(if (showLyrics) 0f else 1f) }
-    // A subtle contour-only leading edge shares a single physical target
-    // with the aperture. It never stretches the heavy LyricsScreen subtree.
-    val sheetEdge = remember { Animatable(if (showLyrics) 0f else 1f) }
-    // Geometry holders do not recompose on scroll. Only the button snapshots
-    // the exact real compact-card rectangle before the spring starts.
-    val hostBoundsInRoot = remember { arrayOf<Rect?>(null) }
-    val cardBoundsInRoot = remember { arrayOf<Rect?>(null) }
-    var frozenCardBounds by remember(mediaMetadata.id) { mutableStateOf<Rect?>(null) }
+    // All visual properties are sampled from the same spring. There is no second edge clock.
     var frozenCardPalette by remember(mediaMetadata.id) { mutableStateOf<List<Color>?>(null) }
     // Immersion is painted from its visible crop, not the generic album
     // palette. The latter is sometimes neutral even as the player has a
@@ -974,93 +944,31 @@ private fun CapsulePlayerLyricsHost(
             scrollState.scrollTo(0)
         }
     }
-    val lyricsInkMounted by remember(showLyrics) {
-        derivedStateOf {
-            showLyrics || capsuleLyricsForegroundOpacity(sheetOffset.value) > 0.0001f
-        }
-    }
-
     LaunchedEffect(showLyrics) {
         if (showLyrics) {
-            if (!lyricsLayerMounted) {
-                sheetOffset.snapTo(1f)
-                sheetEdge.snapTo(1f)
-            }
+            if (!lyricsLayerMounted) sheetOffset.snapTo(1f)
             lyricsLayerMounted = true
-            // Pre-compose and measure text before the optical threshold,
-            // keeping its first visible frame in exactly the right position.
             lyricsRuntimeActive = true
-            coroutineScope {
-                launch {
-                    sheetOffset.animateTo(
-                        0f,
-                        spring(
-                            dampingRatio = 0.95f,
-                            stiffness = LyricsOpenSpringStiffness,
-                            visibilityThreshold = 0.001f,
-                        ),
-                    )
-                }
-                // The compact-to-fullscreen mode uses ONLY the page spring.
-                // The ordinary lyrics sheet retains its contour spring.
-                if (!scrollToLyrics) {
-                    launch {
-                        sheetEdge.animateTo(
-                            0f,
-                            spring(
-                                dampingRatio = 0.87f,
-                                stiffness = 183f,
-                                visibilityThreshold = 0.001f,
-                            ),
-                        )
-                    }
-                }
-            }
-            // Freeze only the geometrical expansion, not the whole lyrics session.
-            // Leaving this snapshot pinned until Back caused late artwork responses
-            // to have no effect until Lyrics was closed and reopened.
+            sheetOffset.animateTo(0f, spring(
+                dampingRatio = 0.94f, stiffness = LyricsOpenSpringStiffness,
+                visibilityThreshold = 0.001f,
+            ))
             frozenCardPalette = null
         } else if (lyricsLayerMounted) {
-            // Keep the text rendering stable until its position-coupled fade
-            // finishes. Disabling lyrics on the first closing frame used to
-            // snap the live list before the physical sheet could carry it away.
-            // Two Animatables retain *their current velocity* after an
-            // interruption. Both geometry and optical reveal derive from
-            // these two values, so a mid-open BACK never pops or flashes.
-            coroutineScope {
-                launch {
-                    sheetOffset.animateTo(
-                        1f,
-                        spring(
-                            dampingRatio = 0.99f,
-                            stiffness = LyricsCloseSpringStiffness,
-                            visibilityThreshold = 0.001f,
-                        ),
-                    )
-                }
-                if (!scrollToLyrics) {
-                    launch {
-                        sheetEdge.animateTo(
-                            1f,
-                            spring(
-                                dampingRatio = 0.99f,
-                                stiffness = LyricsCloseSpringStiffness,
-                                visibilityThreshold = 0.001f,
-                            ),
-                        )
-                    }
-                }
-            }
+            // Keep the actual backdrop and text together all the way down.
+            // No empty placeholder, intermediate mask, or independent ink fade.
+            sheetOffset.animateTo(1f, spring(
+                dampingRatio = 0.92f, stiffness = LyricsCloseSpringStiffness,
+                visibilityThreshold = 0.001f,
+            ))
             lyricsRuntimeActive = false
             lyricsLayerMounted = false
             frozenCardPalette = null
-            frozenCardBounds = null
         }
     }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize()
-            .onGloballyPositioned { hostBoundsInRoot[0] = it.boundsInRoot() },
+        modifier = Modifier.fillMaxSize(),
     ) {
         // Both surfaces consume one sample of the player's actual visible cover crop.
         // Hoisting it also avoids a second decode/extraction when Lyrics opens.
@@ -1260,16 +1168,7 @@ private fun CapsulePlayerLyricsHost(
                     visible = onScreen && playerState.isExpandedOrExpanding &&
                         lyricsCardReady && compactPreviewActive,
                     sliderPosition = sliderPosition,
-                    onBoundsChanged = { cardBoundsInRoot[0] = it },
                     onFullScreen = {
-                        val card = cardBoundsInRoot[0]
-                        val host = hostBoundsInRoot[0]
-                        frozenCardBounds = if (card != null && host != null) {
-                            Rect(
-                                card.left - host.left, card.top - host.top,
-                                card.right - host.left, card.bottom - host.top,
-                            )
-                        } else null
                         // Prevent late artwork extraction from changing either
                         // side of an active expansion independently.
                         frozenCardPalette = transitioningPalette.toList()
@@ -1284,102 +1183,24 @@ private fun CapsulePlayerLyricsHost(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val fullHeightPx = constraints.maxHeight.toFloat()
-            val density = LocalDensity.current
-            val systemBars = WindowInsets.systemBarsIgnoringVisibility
-            val safeTopPx = systemBars.getTop(density).toFloat()
-            val safeBottomPx = systemBars.getBottom(density).toFloat()
-            val lipBudgetPx = with(density) { 18.dp.toPx() }
-            // One GPU clip = the revealed portion of Lyrics. The entire page
-            // is NOT translated visually: both children counter-translate by
-            // the exact aperture displacement. The moving rounded top edge
-            // provides the physical feeling; none of the text flies upward.
-            //
-            // No compose/layout state reads per frame. Only RenderNode work.
+            // Scale the *entire* lyrics page uniformly, preserving glyph proportions.
+            // As it shrinks, its centre is pulled below the bottom edge. Only the
+            // last part of the retreat is faded, revealing the stationary player.
             val lyricsFrame = Modifier.graphicsLayer {
-                if (scrollToLyrics) {
-                    // The FULLSCREEN renderer stays at its final screen coordinates.
-                    // Only a single measured rounded aperture grows from the card;
-                    // scaling the whole Lyrics tree distorted text and made it pop.
-                    val open = (1f - sheetOffset.value).coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin.Center
-                    translationX = 0f
-                    translationY = 0f
-                    scaleX = 1f
-                    scaleY = 1f
-                    alpha = capsuleInlineMorphSurfaceOpacity(open)
-                    clip = false
-                } else {
-                // The same host survives a live settings change. Never carry
-                // the inline morph's opacity, X offset or top-left pivot into
-                // the ordinary (non-scroll) lyrics sheet.
-                // Do not flash an opaque flat intermediate page while the
-                // off-main prepared artwork and lyrics ink are still settling.
-                alpha = capsuleLyricsSheetBackdropOpacity(sheetOffset.value)
-                translationX = 0f
+                val p = sheetOffset.value.coerceIn(0f, 1f)
+                val zoom = capsuleLyricsRetreatScale(p)
                 transformOrigin = TransformOrigin.Center
-                val displacement = capsuleLyricsTranslation(
-                    sheetOffset.value,
-                    capsuleLyricsEdgeRecoil(sheetOffset.value, sheetEdge.value),
-                    fullHeightPx,
-                    lipBudgetPx,
-                )
-                translationY = displacement
-                scaleX = 1f
-                scaleY = 1f
-                shape = RoundedCornerShape(
-                    topStart = LyricsFrameCornerRadius *
-                        sheetOffset.value.coerceIn(0f, 1f),
-                    topEnd = LyricsFrameCornerRadius *
-                        sheetOffset.value.coerceIn(0f, 1f),
-                    bottomStart = 0.dp,
-                    bottomEnd = 0.dp,
-                )
-                // The full-open settled view doesn't need an always-on
-                // offscreen mask; suspend clipping after both springs rest.
-                // During every actual move, keep the stencil on.
-                clip = sheetOffset.value > 0.0001f || sheetEdge.value > 0.0001f
-                }
-            }.drawWithContent {
-                if (scrollToLyrics && sheetOffset.value > 0.0001f) {
-                    // One cheap GPU scissor/stencil instead of a full-screen
-                    // rescale. Gradient and text remain upright and pixel-sharp
-                    // while the real card contour expands to the viewport.
-                    val open = (1f - sheetOffset.value).coerceIn(0f, 1f)
-                    val widthPx = size.width.coerceAtLeast(1f)
-                    val heightPx = size.height.coerceAtLeast(1f)
-                    val fallback = Rect(
-                        widthPx * 0.04f, heightPx * 0.13f,
-                        widthPx * 0.96f, heightPx * 0.92f,
-                    )
-                    val bounds = capsuleInlineLyricsMorphBounds(
-                        frozenCardBounds ?: fallback, widthPx, heightPx, open,
-                    )
-                    val radius = 28.dp.toPx() * (1f - open)
-                    val aperture = Path().apply {
-                        addRoundRect(RoundRect(bounds, CornerRadius(radius)))
-                    }
-                    clipPath(aperture) { this@drawWithContent.drawContent() }
-                } else {
-                    drawContent()
-                }
+                scaleX = zoom
+                scaleY = zoom
+                translationY = size.height * capsuleLyricsRetreatTravel(p)
+                alpha = capsuleLyricsRetreatAlpha(p)
+                shape = RoundedCornerShape((capsuleLyricsRetreatRadiusDp(p) / zoom).dp)
+                clip = p > 0.001f
             }
 
             if (lyricsLayerMounted) {
                 Box(modifier = Modifier.fillMaxSize().then(lyricsFrame)) {
-                    Box(
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            val displacement = capsuleLyricsTranslation(
-                                sheetOffset.value,
-                                capsuleLyricsEdgeRecoil(
-                                    sheetOffset.value, sheetEdge.value,
-                                ),
-                                fullHeightPx,
-                                lipBudgetPx,
-                            )
-                            translationY = if (scrollToLyrics) 0f else -displacement
-                        },
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
                         if (scrollToLyrics) {
                             // The compact preview and normal fullscreen Lyrics
                             // use the SAME cover gradient, with no extra sampler,
@@ -1418,47 +1239,7 @@ private fun CapsulePlayerLyricsHost(
                         }
                     }
 
-                    // No extra translucent edge scrim: on bright artwork,
-                    // that colour layer was seen as haze above the aperture.
-                    // Shape, clip and two physical springs supply the edge
-                    // depth without another GPU blend pass.
-
-                    // The Lyrics foreground is ALREADY painted at its
-                    // final full-screen coordinates, then the same aperture
-                    // reveals it. Only a subtle optical handoff prevents
-                    // hard clipping of bright lyric glyphs at the moving edge.
-                    if (lyricsInkMounted) Box(
-                        modifier = Modifier.fillMaxSize()
-                            .graphicsLayer {
-                                val displacement = capsuleLyricsTranslation(
-                                    sheetOffset.value,
-                                    capsuleLyricsEdgeRecoil(
-                                        sheetOffset.value, sheetEdge.value,
-                                    ),
-                                    fullHeightPx,
-                                    lipBudgetPx,
-                                )
-                                // Do not fade one full-screen Lyrics
-                                // RenderNode independently of the incoming
-                                // header/line/transport layers. Each ink zone
-                                // now reads the SAME physical sheet position
-                                // below and fades naturally as the aperture
-                                // reaches its resting coordinates.
-                                translationY = if (scrollToLyrics) 0f else -displacement
-                                // One spring also controls all fullscreen ink.
-                                // No second screen-wide popup or staged zones.
-                                if (scrollToLyrics) {
-                                    alpha = capsuleInlineMorphContentOpacity(
-                                        1f - sheetOffset.value,
-                                    )
-                                }
-                            }
-                            .drawWithContent {
-                                clipRect(top = safeTopPx, bottom = size.height - safeBottomPx) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            },
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
                         LyricsScreen(
                             mediaMetadata = mediaMetadata,
                             onBackClick = onHideLyrics,
@@ -1466,10 +1247,9 @@ private fun CapsulePlayerLyricsHost(
                             backdropAnimationTime = backdropAnimationTime,
                             drawBackdrop = false,
                             isVisible = lyricsRuntimeActive && !queueState.isExpanded,
-                            // In inline mode, one parent layer owns alpha and
-                            // expansion. Do not animate header, lyric lines and
-                            // controls independently as four separate screens.
-                            motionPosition = { if (scrollToLyrics) 0f else sheetOffset.value },
+                            // The parent owns the only page transition.
+                            motionPosition = { 0f },
+                            forceLightInk = scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE,
                             backHandlerEnabled =
                                 showLyrics && playerState.isExpandedOrExpanding,
                             modifier = Modifier.fillMaxSize(),

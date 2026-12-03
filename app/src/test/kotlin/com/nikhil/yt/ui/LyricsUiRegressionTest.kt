@@ -10,7 +10,7 @@ import org.junit.Test
 
 class LyricsUiRegressionTest {
     @Test
-    fun `lyrics renderer keeps current-track colors and does not zoom fullscreen glyphs`() {
+    fun `lyrics renderer keeps current-track colors and uniformly scales the real page`() {
         val backdrop = source("com/nikhil/yt/ui/player/CapsuleLyricsContent.kt")
         val card = source("com/nikhil/yt/ui/player/CapsuleInlineLyricsCard.kt")
         val player = source("com/nikhil/yt/ui/player/Player.kt")
@@ -23,10 +23,10 @@ class LyricsUiRegressionTest {
         assertFalse(card.contains("Color(0xFF35506C)"))
         // Full text always has final pixel coordinates; only the rounded
         // aperture is allowed to move. Once open, the mask is not drawn.
-        assertTrue(player.contains("clipPath(aperture) { this@drawWithContent.drawContent() }"))
-        assertTrue(player.contains("scrollToLyrics && sheetOffset.value > 0.0001f"))
-        assertFalse(player.contains("scaleX = (bounds.width / widthPx)"))
-        assertFalse(player.contains("scaleY = (bounds.height / heightPx)"))
+        assertTrue(player.contains("scaleX = zoom"))
+        assertTrue(player.contains("scaleY = zoom"))
+        assertTrue(player.contains("translationY = size.height * capsuleLyricsRetreatTravel(p)"))
+        assertFalse(player.contains("clipPath(aperture)"))
     }
     @Test
     fun `compact lyrics gradient never dims into a fixed black floor`() {
@@ -71,10 +71,9 @@ class LyricsUiRegressionTest {
             compact.contains("MiniPlayerSurface("))
         assertTrue("Fullscreen is a real button", compact.contains("FilledTonalButton(onClick = onFullScreen)"))
         assertTrue("The normal fullscreen lyrics tree stays intact", player.contains("LyricsScreen("))
-        assertTrue("Real card coordinates anchor the fullscreen morph",
-            player.contains("frozenCardBounds ?: fallback"))
-        assertTrue(player.contains("onBoundsChanged = { cardBoundsInRoot[0] = it }"))
-        assertTrue(player.contains("capsuleInlineLyricsMorphBounds("))
+        assertTrue("The full page retreats downward, rather than revealing a cutout",
+            player.contains("capsuleLyricsRetreatTravel(p)"))
+        assertTrue(player.contains("capsuleLyricsRetreatRadiusDp(p)"))
         assertFalse("A centered popup is not a matched-bounds transition",
             player.contains("scaleX = 0.90f + 0.10f * open"))
     }
@@ -128,9 +127,9 @@ class LyricsUiRegressionTest {
             player.contains("if (scrollToLyrics) {\n                            // The compact preview"))
         assertTrue(player.contains("CapsuleInlineLyricsBackdrop("))
         assertTrue("One spring governs the inline transition",
-            player.contains("if (!scrollToLyrics) {\n                    launch {\n                        sheetEdge.animateTo("))
+            player.contains("sheetOffset.animateTo(0f, spring(") && !player.contains("sheetEdge.animateTo("))
         assertTrue("Ink zones must not run independent staged animations in inline mode",
-            player.contains("motionPosition = { if (scrollToLyrics) 0f else sheetOffset.value }"))
+            player.contains("motionPosition = { 0f }"))
         assertTrue("The hidden regular wallpaper clock must stop in inline-fullscreen mode",
             player.contains("!(scrollToLyricsPreference && !isLandscape)"))
         assertTrue("Compact text sleeps after being covered",
@@ -264,8 +263,10 @@ class LyricsUiRegressionTest {
     fun `lyrics controls inherit the selected background instead of opaque black`() {
         val content = source("com/nikhil/yt/ui/player/CapsuleLyricsContent.kt")
         assertFalse(content.contains("Color(0xFF171717)"))
-        assertTrue(content.contains("CapsuleLyricsText.copy(alpha = 0.025f)"))
-        assertTrue(content.contains(".background(\n                        lyricsPanelColor"))
+        assertTrue(content.contains("CapsuleLightControls("))
+        assertTrue(content.contains(".background(ink.copy(alpha = 0.035f))"))
+        assertTrue(content.indexOf("CapsuleLyricsVolumeSlider(") < content.indexOf("CapsuleLightControls("))
+        assertFalse(content.contains("lyricsPanelColorShape"))
     }
 
     @Test

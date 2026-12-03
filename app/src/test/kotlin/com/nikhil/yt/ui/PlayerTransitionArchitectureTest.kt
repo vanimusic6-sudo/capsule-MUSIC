@@ -166,15 +166,12 @@ class PlayerTransitionArchitectureTest {
     @Test fun lyricsMovesOneContiguousCanvasAndOpticsFollowPosition() {
         val player = source("com/nikhil/yt/ui/player/Player.kt")
         assertEquals(1, Regex("then\\(lyricsFrame\\)").findAll(player).count())
-        assertTrue(player.contains("capsuleLyricsForegroundOpacity(sheetOffset.value)"))
-        assertTrue(player.contains("scaleX = 1f"))
-        assertTrue(player.contains("scaleY = 1f"))
-        assertEquals(
-            "Both heavy composables must stay screen-fixed beneath ONE mask",
-            2,
-            Regex("translationY = if \\(scrollToLyrics\\) 0f else -displacement").findAll(player).count(),
-        )
-        assertTrue(player.contains("topStart = LyricsFrameCornerRadius"))
+        assertTrue(player.contains("scaleX = zoom"))
+        assertTrue(player.contains("scaleY = zoom"))
+        assertTrue(player.contains("capsuleLyricsRetreatTravel(p)"))
+        assertTrue(player.contains("capsuleLyricsRetreatAlpha(p)"))
+        assertTrue(player.contains("capsuleLyricsRetreatRadiusDp(p)"))
+        assertFalse(player.contains("sheetEdge.animateTo("))
         assertTrue(player.contains("instantBackdrop = true"))
         assertFalse(player.contains("lipShade"))
         val backdrop = source("com/nikhil/yt/ui/player/CapsuleLyricsContent.kt")
@@ -186,7 +183,7 @@ class PlayerTransitionArchitectureTest {
         assertTrue(backdrop.contains("fieldBlend.snapTo(0f)"))
         assertTrue(backdrop.contains("renderBackdrop(lyricsBackdrop)"))
         assertFalse(player.contains("val recoil = if (showLyrics)"))
-        assertFalse(player.contains("capsuleLyricsRetreat("))
+        assertFalse(player.contains("clipPath(aperture)"))
         assertFalse(player.contains("foregroundOpacity.animateTo"))
         assertFalse(player.contains("LyricsForegroundOpenDelayMillis"))
     }
