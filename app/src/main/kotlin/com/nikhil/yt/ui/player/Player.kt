@@ -981,6 +981,9 @@ private fun CapsulePlayerLyricsHost(
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().onGloballyPositioned { lyricsReflow.viewport = it.boundsInRoot() },
     ) {
+        // Capture constraints before entering the nested BoxScope/ColumnScope.
+        val viewportHeight = maxHeight
+        val viewportHeightPx = constraints.maxHeight.toFloat()
         // Both surfaces consume one sample of the player's actual visible cover crop.
         // Hoisting it also avoids a second decode/extraction when Lyrics opens.
         val onScreen = appIsOnScreen()
@@ -1114,8 +1117,6 @@ private fun CapsulePlayerLyricsHost(
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
             // This reuses the SAME player, with its normal measurements and touch targets.
             // Only the card below the viewport is mounted when the user approaches it.
-            val viewportHeight = maxHeight
-            val viewportHeightPx = constraints.maxHeight.toFloat()
             // Predict only a *real* downward gesture. Sitting in the normal
             // player (scroll=0) does not start a lyrics network request. Once
             // the page moves ~2.5% towards its card, prepare the CURRENT song;
