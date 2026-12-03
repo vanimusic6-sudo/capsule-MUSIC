@@ -588,7 +588,7 @@ fun CapsuleLyricsContent(
 
         Row(
             modifier =
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
             horizontalArrangement =
                 Arrangement.SpaceBetween,
         ) {

@@ -169,7 +169,7 @@ class PlayerTransitionArchitectureTest {
         assertFalse(player.contains("scaleX = zoom"))
         assertFalse(player.contains("clipPath(contour)"))
         assertTrue(player.contains("LocalLyricsReflowSide provides sourceReflow"))
-        assertTrue(player.contains("lyricsModeReveal(sheetOffset.value)"))
+        assertTrue(player.contains("lyricsModeSceneOpacity(sheetOffset.value, incoming = true)"))
         assertTrue(player.contains("sharePlayerBackdrop"))
         assertFalse(player.contains("alpha = capsuleLyricsRetreatAlpha(p)"))
         assertTrue(player.contains("onContentReady = { if (showLyrics) lyricsPrepared = true }"))

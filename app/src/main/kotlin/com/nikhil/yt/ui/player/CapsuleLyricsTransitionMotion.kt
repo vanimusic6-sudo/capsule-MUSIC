@@ -118,3 +118,18 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 /** One reversible bounded in-place handoff. */
 internal fun lyricsModeReveal(closed: Float): Float =
     1f - closed.coerceIn(0f, 1f)
+
+
+// A straight complementary alpha blend makes identical controls lose 25%
+// of their coverage at the midpoint (source-over, not additive blending).
+// Overlap the optical handoff slightly, without adding another clock.
+internal fun lyricsModeSceneOpacity(closed: Float, incoming: Boolean): Float {
+    val p = lyricsModeReveal(closed)
+    val t = if (incoming) p else 1f - p
+    return t * (1.65f - 0.65f * t)
+}
+
+internal fun lyricsModeLocalReveal(progress: Float, start: Float, end: Float): Float {
+    val t = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}

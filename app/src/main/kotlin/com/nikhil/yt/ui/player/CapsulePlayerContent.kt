@@ -1220,7 +1220,7 @@ fun CapsulePlayerContent(
                                 )
 
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
@@ -1546,8 +1546,7 @@ fun CapsulePlayerContent(
                 Row(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-,
+                            .fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
                     horizontalArrangement =
                         Arrangement.SpaceBetween,
                 ) {

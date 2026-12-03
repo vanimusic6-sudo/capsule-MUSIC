@@ -834,9 +834,9 @@ fun BottomSheetPlayer(
 /** In-place player mode transition. No separate page or root zoom. */
 // A moderate initial velocity, a broad middle and a short soft landing.
 // Do not stack another easing on top of the geometry's progress.
-private const val LyricsOpenDuration = 445
-private const val LyricsCloseDuration = 400
-private val LyricsModeEasing = CubicBezierEasing(0.32f, 0.16f, 0.24f, 1f)
+private const val LyricsOpenDuration = 455
+private const val LyricsCloseDuration = 420
+private val LyricsModeEasing = CubicBezierEasing(0.36f, 0.10f, 0.27f, 1f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -1088,7 +1088,7 @@ private fun CapsulePlayerLyricsHost(
         if ((lyricsLayerMounted || lyricsPageComposed) && !sharePlayerBackdrop) {
             Box(Modifier.fillMaxSize().graphicsLayer {
                 // Immersion's real opaque photo fades over the stationary matte.
-                alpha = if (design == CapsulePlayerDesign.IMMERSIVE) 1f else lyricsModeReveal(sheetOffset.value)
+                alpha = if (design == CapsulePlayerDesign.IMMERSIVE) 1f else lyricsModeSceneOpacity(sheetOffset.value, incoming = true)
             }) {
                 if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
                     CapsuleInlineLyricsBackdrop(
@@ -1113,7 +1113,7 @@ private fun CapsulePlayerLyricsHost(
             }
         }
         CompositionLocalProvider(LocalLyricsReflowSide provides sourceReflow) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - lyricsModeReveal(sheetOffset.value) }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = lyricsModeSceneOpacity(sheetOffset.value, incoming = false) }
             .drawWithContent { if (sheetOffset.value > 0.001f) drawContent() }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
@@ -1234,7 +1234,7 @@ private fun CapsulePlayerLyricsHost(
             val blockTouches = !showLyrics || !lyricsAtDestination
             CompositionLocalProvider(LocalLyricsReflowSide provides destinationReflow) {
                 Box(Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = lyricsModeReveal(sheetOffset.value) }
+                    .graphicsLayer { alpha = lyricsModeSceneOpacity(sheetOffset.value, incoming = true) }
                     .pointerInput(blockTouches) {
                         if (blockTouches) awaitPointerEventScope {
                             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }

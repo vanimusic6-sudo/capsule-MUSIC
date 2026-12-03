@@ -8,6 +8,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -115,8 +118,7 @@ private fun lyricsSourceLabel(id: String?): String =
 
 private enum class LyricsSearchPage { FORM, SOURCES, RESULTS }
 
-// Keep the original direction and distance of the page transition. A single
-// easing synchronizes its opacity, slide and container height.
+// Local row motion only; the dialog keeps its original body-only transition.
 private val LyricsSearchPageEasing = CubicBezierEasing(0.30f, 0.16f, 0.22f, 1f)
 
 @Composable
@@ -184,44 +186,51 @@ internal fun CapsuleLyricsSearchDialog(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
             ) {
-                // The whole inner page has ONE size/slide owner. Header and footer
-                // no longer run competing AnimatedContent transitions.
-                AnimatedContent(
-                    targetState = page,
-                    modifier = Modifier.fillMaxWidth(),
-                    transitionSpec = {
-                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                        (fadeIn(tween(235, easing = LyricsSearchPageEasing)) +
-                            slideInHorizontally(tween(280, easing = LyricsSearchPageEasing)) { direction * it / 10 })
-                            .togetherWith(fadeOut(tween(185, easing = LyricsSearchPageEasing)) +
-                                slideOutHorizontally(tween(245, easing = LyricsSearchPageEasing)) { -direction * it / 12 })
-                            .using(SizeTransform(clip = true) { _, _ -> tween(280, easing = LyricsSearchPageEasing) })
-                    },
-                    label = "lyricsSearchPage",
-                ) { target ->
-                    val pageInteractive = target == page && !closing
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (target != LyricsSearchPage.FORM) {
-                                IconButton(onClick = goBack, enabled = pageInteractive) {
-                                    Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
-                                }
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        AnimatedVisibility(page != LyricsSearchPage.FORM,
+                            enter = fadeIn(tween(130)) + expandHorizontally(tween(190, easing = CapsuleStandardEasing)),
+                            exit = fadeOut(tween(100)) + shrinkHorizontally(tween(150, easing = CapsuleStandardEasing))) {
+                            IconButton(onClick = goBack, enabled = !closing) {
+                                Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
                             }
+                        }
+                        AnimatedContent(
+                            targetState = page,
+                            modifier = Modifier.weight(1f),
+                            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
+                            label = "lyricsSearchTitle",
+                        ) { target ->
                             Text(
                                 stringResource(when (target) {
                                     LyricsSearchPage.FORM -> R.string.search_lyrics
                                     LyricsSearchPage.SOURCES -> R.string.capsule_lyrics_sources
                                     LyricsSearchPage.RESULTS -> R.string.capsule_lyrics_results
                                 }),
-                                modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
-                            IconButton(onClick = { close(onDismiss) }, enabled = pageInteractive) {
-                                Icon(painterResource(R.drawable.close), stringResource(R.string.cancel_button))
-                            }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                        IconButton(onClick = { close(onDismiss) }, enabled = !closing) {
+                            Icon(painterResource(R.drawable.close), stringResource(R.string.cancel_button))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    AnimatedContent(
+                        targetState = page,
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                        transitionSpec = {
+                            val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                            (fadeIn(tween(180, easing = CapsuleStandardEasing)) +
+                                slideInHorizontally(tween(230, easing = CapsuleStandardEasing)) { direction * it / 10 })
+                                .togetherWith(fadeOut(tween(120)) +
+                                    slideOutHorizontally(tween(190, easing = CapsuleStandardEasing)) { -direction * it / 12 })
+                                .using(SizeTransform(clip = true) { _, _ -> tween(240, easing = CapsuleStandardEasing) })
+                        },
+                        label = "lyricsSearchPage",
+                    ) { target ->
+                        val pageInteractive = target == page && !closing
                         when (target) {
                             LyricsSearchPage.FORM -> Column(
                                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState(),
@@ -286,10 +295,12 @@ internal fun CapsuleLyricsSearchDialog(
                             }
                             LyricsSearchPage.RESULTS -> {
                                 var expandedIndex by remember(results.firstOrNull()) { mutableStateOf(-1) }
+                                val listState = rememberLazyListState()
                                 // A fixed, bounded viewport prevents incoming provider results,
                                 // loading state and expanded rows from resizing the dialog.
                                 LazyColumn(
                                     Modifier.fillMaxWidth().height((available - 166.dp).coerceIn(0.dp, 360.dp)),
+                                    state = listState,
                                     verticalArrangement = Arrangement.spacedBy(7.dp),
                                     flingBehavior = rememberCapsuleFlingBehavior(), overscrollEffect = null,
                                 ) {
@@ -297,6 +308,7 @@ internal fun CapsuleLyricsSearchDialog(
                                         LyricsResultRow(
                                             result = entry, enabled = pageInteractive,
                                             expanded = expandedIndex == index,
+                                            animateResize = !listState.isScrollInProgress,
                                             onExpand = { expandedIndex = if (expandedIndex == index) -1 else index },
                                             onApply = { close { onApply(entry) } },
                                         )
@@ -323,18 +335,24 @@ internal fun CapsuleLyricsSearchDialog(
                                 }
                             }
                         }
-                        }
-                        Spacer(Modifier.height(12.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    AnimatedContent(
+                        targetState = page,
+                        modifier = Modifier.fillMaxWidth(),
+                        transitionSpec = { fadeIn(tween(155)) togetherWith fadeOut(tween(100)) },
+                        label = "lyricsSearchFooter",
+                    ) { target ->
                         if (target == LyricsSearchPage.FORM) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextButton(onClick = { close(onWebSearch) }, enabled = pageInteractive,
+                                TextButton(onClick = { close(onWebSearch) }, enabled = target == page && !closing,
                                     modifier = Modifier.weight(1f)) {
                                     Text(stringResource(R.string.search_online), color = ink,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                Button(onClick = submit, enabled = canSearch && !isLoading && pageInteractive,
+                                Button(onClick = submit, enabled = canSearch && !isLoading && target == page && !closing,
                                     shape = CapsuleLightPanelShape, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = ink.copy(alpha = 0.13f),
                                         contentColor = ink, disabledContainerColor = ink.copy(alpha = 0.045f),
@@ -343,7 +361,7 @@ internal fun CapsuleLyricsSearchDialog(
                                 }
                             }
                         } else {
-                            TextButton(onClick = goBack, enabled = pageInteractive,
+                            TextButton(onClick = goBack, enabled = target == page && !closing,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text(stringResource(R.string.back), color = ink)
                             }
@@ -392,6 +410,7 @@ private fun LyricsResultRow(
     result: LyricsResult,
     enabled: Boolean,
     expanded: Boolean,
+    animateResize: Boolean,
     onExpand: () -> Unit,
     onApply: () -> Unit,
 ) {
@@ -431,11 +450,19 @@ private fun LyricsResultRow(
             .background(ink.copy(alpha = 0.045f))
             .border(1.dp, ink.copy(alpha = 0.10f), CapsuleLightPanelShape)
             .clickable(enabled = enabled, onClick = onApply)
-            .animateContentSize(tween(260, easing = LyricsSearchPageEasing))
+            .then(if (animateResize) Modifier.animateContentSize(tween(260, easing = LyricsSearchPageEasing), alignment = Alignment.TopStart) else Modifier)
             .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f)) {
+            // Provider and sync badge are anchored at the top just like the
+            // chevron. Expanding text must never carry them down the card.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(result.providerName, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (synced) Icon(painterResource(R.drawable.capsule_soft_sync), null,
+                    tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+            }
             Text(
                 text = preview?.takeIf { it.isNotBlank() } ?: stringResource(
                     if (preview == null) R.string.loading else R.string.capsule_lyrics_preview_unavailable),
@@ -443,14 +470,8 @@ private fun LyricsResultRow(
                 minLines = 2,
                 maxLines = if (expanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 4.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(result.providerName, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (synced) Icon(painterResource(R.drawable.capsule_soft_sync), null,
-                    tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 4.dp).size(18.dp))
-            }
         }
         IconButton(onClick = onExpand, enabled = enabled && !preview.isNullOrBlank()) {
             Icon(painterResource(R.drawable.expand_more),

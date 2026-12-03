@@ -26,6 +26,26 @@ class CapsuleLyricsReflowTest {
         }
     }
 
+    @Test fun transportEdgesMeetAtEveryFrameAndEndpointsAreNatural() {
+        val closed = mutableStateOf(1f)
+        val reflow = CapsuleLyricsReflow(closed)
+        reflow.viewport = Rect(0f, 0f, 400f, 900f)
+        val source = Rect(30f, 640f, 370f, 724f)
+        val target = Rect(20f, 760f, 380f, 844f)
+        reflow.measure(LyricsReflowPart.TRANSPORT, false, source)
+        reflow.measure(LyricsReflowPart.TRANSPORT, true, target)
+        for (i in 0..100) {
+            closed.value = i / 100f
+            assertEquals(source.width * reflow.widthScale(LyricsReflowPart.TRANSPORT, false),
+                target.width * reflow.widthScale(LyricsReflowPart.TRANSPORT, true), 0.001f)
+            val out = lyricsModeSceneOpacity(closed.value, false)
+            val into = lyricsModeSceneOpacity(closed.value, true)
+            assertTrue(out in 0f..1f && into in 0f..1f)
+            assertTrue(out + into * (1f - out) >= 0.88f - 0.001f)
+        }
+        assertEquals(1f, reflow.widthScale(LyricsReflowPart.TRANSPORT, false), 0f)
+    }
+
     @Test fun lateLayoutCannotRedirectAnActiveHandoff() {
         val closed = mutableStateOf(1f)
         val reflow = CapsuleLyricsReflow(closed)

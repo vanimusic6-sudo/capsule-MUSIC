@@ -1314,7 +1314,7 @@ internal fun CapsuleImmersiveContent(
                             Row(
                                 modifier =
                                     Modifier
-                                        .fillMaxWidth(),
+                                        .fillMaxWidth().lyricsModePart(LyricsReflowPart.TIME_LABELS),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(

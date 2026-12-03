@@ -24,7 +24,7 @@ class LyricsUiRegressionTest {
         // Full text always has final pixel coordinates; only the rounded
         // aperture is allowed to move. Once open, the mask is not drawn.
         assertTrue(player.contains("LocalLyricsReflowSide provides destinationReflow"))
-        assertTrue(player.contains("alpha = lyricsModeReveal(sheetOffset.value)"))
+        assertTrue(player.contains("alpha = lyricsModeSceneOpacity(sheetOffset.value, incoming = true)"))
         assertFalse(player.contains("scaleX = zoom"))
         assertTrue(player.contains("onContentReady = { if (showLyrics) lyricsPrepared = true }"))
         assertFalse(player.contains("clipPath(aperture)"))
@@ -73,7 +73,7 @@ class LyricsUiRegressionTest {
         assertTrue("Fullscreen is a real button", compact.contains("FilledTonalButton(onClick = onFullScreen)"))
         assertTrue("The normal fullscreen lyrics tree stays intact", player.contains("LyricsScreen("))
         assertTrue("The full page retreats downward, rather than revealing a cutout",
-            player.contains("lyricsModeReveal(sheetOffset.value)"))
+            player.contains("lyricsModeSceneOpacity(sheetOffset.value, incoming = true)"))
         assertTrue(player.contains("LocalLyricsReflowSide provides sourceReflow"))
         assertFalse("A centered popup is not a matched-bounds transition",
             player.contains("scaleX = 0.90f + 0.10f * open"))
