@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -66,21 +67,21 @@ internal fun BraccatoWord(
     val fontPx = with(LocalDensity.current) { effectiveSize.toPx() }
     val duration = (endTime - startTime).coerceAtLeast(1L)
     val swipeState = remember(playbackPosition, startTime, duration) {
-        derivedStateOf { braccatoSwipe(playbackPosition.value - startTime, duration) }
+        derivedStateOf(structuralEqualityPolicy()) { braccatoSwipe(playbackPosition.value - startTime, duration).coerceIn(-0.1f, 1.1f) }
     }
     val wobbleState = remember(playbackPosition, startTime) {
-        derivedStateOf { braccatoWobble(playbackPosition.value - startTime) }
+        derivedStateOf(structuralEqualityPolicy()) { braccatoWobble(playbackPosition.value - startTime) }
     }
     Box(Modifier.graphicsLayer {
         val wobble = if (motionEnabled) wobbleState.value else 0f
         scaleX = 1f + 0.025f * wobble
         translationX = (if (isRtl) -1f else 1f) * 0.05f * fontPx * wobble
-        translationY = -0.025f * fontPx * wobble
+        translationY = -0.045f * fontPx * wobble
         transformOrigin = TransformOrigin.Center
         clip = false
     }) {
         Text(text = text, fontSize = effectiveSize, fontWeight = FontWeight.Bold,
-            color = textColor.copy(alpha = if (isBackground) 0.38f else 0.48f))
+            color = textColor.copy(alpha = if (isBackground) 0.66f else 0.79f))
         if (activeLine || passedLine) {
             Text(
                 text = text, fontSize = effectiveSize, fontWeight = FontWeight.Bold,

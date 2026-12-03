@@ -480,6 +480,7 @@ fun BottomSheetPlayer(
                 // Even a THEME mini-player needs an artwork palette for the
                 // compact lyrics gradient; it must not fall back to flat ink.
                 (scrollToLyricsPreference && !isLandscape && inlineArtworkIntent) ||
+                (showInlineLyrics && lyricsUsePlayerTheme) ||
                 (effectivePlayerDesign != CapsulePlayerDesign.IMMERSIVE &&
                     playerBackground != PlayerBackgroundStyle.DEFAULT))
     val artworkScene =
@@ -848,8 +849,8 @@ fun BottomSheetPlayer(
  * Spring velocity survives mid-flight reversals. A small second lip spring
  * adds video-like edge softness without animating the lyrics glyphs.
  */
-private const val LyricsOpenSpringStiffness = 144f
-private const val LyricsCloseSpringStiffness = 255f
+private const val LyricsOpenSpringStiffness = 220f
+private const val LyricsCloseSpringStiffness = 285f
 private val LyricsFrameCornerRadius = 18.dp
 
 @Composable
@@ -903,9 +904,11 @@ private fun CapsulePlayerLyricsHost(
         if (frozenCardBounds == null) {
             val source = artworkBoundsInRoot[0]
             val host = hostBoundsInRoot[0]
-            if (source != null && host != null && source.width > 0f && source.height > 0f) {
-                frozenCardBounds = Rect(source.left - host.left, source.top - host.top,
-                    source.right - host.left, source.bottom - host.top)
+            if (host != null && host.width > 0f && host.height > 0f) {
+                frozenCardBounds = if (source != null && source.width > 0f && source.height > 0f) {
+                    Rect(source.left - host.left, source.top - host.top,
+                        source.right - host.left, source.bottom - host.top)
+                } else capsuleLyricsFallbackAnchor(host.width, host.height)
             }
         }
         onShowLyrics()
@@ -1017,7 +1020,7 @@ private fun CapsulePlayerLyricsHost(
                 }
                 // The compact-to-fullscreen mode uses ONLY the page spring.
                 // The ordinary lyrics sheet retains its contour spring.
-                if (!scrollToLyrics) {
+                if (!matchedMorph) {
                     launch {
                         sheetEdge.animateTo(
                             0f,
@@ -1052,7 +1055,7 @@ private fun CapsulePlayerLyricsHost(
                         ),
                     )
                 }
-                if (!scrollToLyrics) {
+                if (!matchedMorph) {
                     launch {
                         sheetEdge.animateTo(
                             1f,
@@ -1306,79 +1309,63 @@ private fun CapsulePlayerLyricsHost(
             val safeTopPx = systemBars.getTop(density).toFloat()
             val safeBottomPx = systemBars.getBottom(density).toFloat()
             val lipBudgetPx = with(density) { 18.dp.toPx() }
-            // One GPU clip = the revealed portion of Lyrics. The entire page
-            // is NOT translated visually: both children counter-translate by
-            // the exact aperture displacement. The moving rounded top edge
-            // provides the physical feeling; none of the text flies upward.
-            //
-            // No compose/layout state reads per frame. Only RenderNode work.
+            // One actual zooming surface; the content is measured only at final size.
+            // Counter-scale the ink below so letters never stretch with the panel.
             val aperture = remember { Path() }
+            fun matchedBounds(widthPx: Float, heightPx: Float, open: Float): Rect {
+                val fallback = capsuleLyricsFallbackAnchor(widthPx, heightPx)
+                return capsuleInlineLyricsMorphBounds(
+                    frozenCardBounds ?: fallback, widthPx, heightPx, open,
+                )
+            }
             val lyricsFrame = Modifier.graphicsLayer {
                 if (matchedMorph) {
-                    // The FULLSCREEN renderer stays at its final screen coordinates.
-                    // Only a single measured rounded aperture grows from the card;
-                    // scaling the whole Lyrics tree distorted text and made it pop.
-                    val open = (1f - sheetOffset.value).coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin.Center
-                    translationX = 0f
-                    translationY = 0f
-                    scaleX = 1f
-                    scaleY = 1f
-                    alpha = capsuleInlineMorphSurfaceOpacity(open)
-                    clip = false
-                } else {
-                // The same host survives a live settings change. Never carry
-                // the inline morph's opacity, X offset or top-left pivot into
-                // the ordinary (non-scroll) lyrics sheet.
-                // Do not flash an opaque flat intermediate page while the
-                // off-main prepared artwork and lyrics ink are still settling.
-                alpha = capsuleLyricsSheetBackdropOpacity(sheetOffset.value)
-                translationX = 0f
-                transformOrigin = TransformOrigin.Center
-                val displacement = capsuleLyricsTranslation(
-                    sheetOffset.value,
-                    capsuleLyricsEdgeRecoil(sheetOffset.value, sheetEdge.value),
-                    fullHeightPx,
-                    lipBudgetPx,
-                )
-                translationY = displacement
-                scaleX = 1f
-                scaleY = 1f
-                shape = RoundedCornerShape(
-                    topStart = LyricsFrameCornerRadius *
-                        sheetOffset.value.coerceIn(0f, 1f),
-                    topEnd = LyricsFrameCornerRadius *
-                        sheetOffset.value.coerceIn(0f, 1f),
-                    bottomStart = 0.dp,
-                    bottomEnd = 0.dp,
-                )
-                // The full-open settled view doesn't need an always-on
-                // offscreen mask; suspend clipping after both springs rest.
-                // During every actual move, keep the stencil on.
-                clip = sheetOffset.value > 0.0001f || sheetEdge.value > 0.0001f
-                }
-            }.drawWithContent {
-                if (matchedMorph && sheetOffset.value > 0.0001f) {
-                    // One cheap GPU scissor/stencil instead of a full-screen
-                    // rescale. Gradient and text remain upright and pixel-sharp
-                    // while the real card contour expands to the viewport.
                     val open = (1f - sheetOffset.value).coerceIn(0f, 1f)
                     val widthPx = size.width.coerceAtLeast(1f)
                     val heightPx = size.height.coerceAtLeast(1f)
-                    val fallback = Rect(
-                        widthPx * 0.04f, heightPx * 0.13f,
-                        widthPx * 0.96f, heightPx * 0.92f,
-                    )
-                    val bounds = capsuleInlineLyricsMorphBounds(
-                        frozenCardBounds ?: fallback, widthPx, heightPx, open,
-                    )
-                    val radius = (if (scrollToLyrics) 28.dp else if (design == CapsulePlayerDesign.IMMERSIVE) 0.dp else 16.dp).toPx() * (1f - open)
-                    aperture.reset()
-                    aperture.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
-                    clipPath(aperture) { this@drawWithContent.drawContent() }
+                    val bounds = matchedBounds(widthPx, heightPx, open)
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = bounds.left
+                    translationY = bounds.top
+                    scaleX = (bounds.width / widthPx).coerceAtLeast(0.01f)
+                    scaleY = (bounds.height / heightPx).coerceAtLeast(0.01f)
+                    alpha = capsuleInlineMorphSurfaceOpacity(open)
+                    clip = false
                 } else {
-                    drawContent()
+                    // Layout not measured yet (e.g. restored directly into Lyrics).
+                    alpha = capsuleLyricsSheetBackdropOpacity(sheetOffset.value)
+                    translationX = 0f
+                    transformOrigin = TransformOrigin.Center
+                    translationY = capsuleLyricsTranslation(
+                        sheetOffset.value,
+                        capsuleLyricsEdgeRecoil(sheetOffset.value, sheetEdge.value),
+                        fullHeightPx, lipBudgetPx,
+                    )
+                    scaleX = 1f
+                    scaleY = 1f
+                    shape = RoundedCornerShape(
+                        topStart = LyricsFrameCornerRadius * sheetOffset.value.coerceIn(0f, 1f),
+                        topEnd = LyricsFrameCornerRadius * sheetOffset.value.coerceIn(0f, 1f),
+                        bottomStart = 0.dp, bottomEnd = 0.dp,
+                    )
+                    clip = sheetOffset.value > 0.0001f || sheetEdge.value > 0.0001f
                 }
+            }.drawWithContent {
+                if (matchedMorph && sheetOffset.value > 0.0001f) {
+                    val open = (1f - sheetOffset.value).coerceIn(0f, 1f)
+                    val widthPx = size.width.coerceAtLeast(1f)
+                    val heightPx = size.height.coerceAtLeast(1f)
+                    val bounds = matchedBounds(widthPx, heightPx, open)
+                    val screenRadius = (if (scrollToLyrics) 28.dp else if (design == CapsulePlayerDesign.IMMERSIVE) 0.dp else 16.dp).toPx() * (1f - open)
+                    val sx = (bounds.width / widthPx).coerceAtLeast(0.01f)
+                    val sy = (bounds.height / heightPx).coerceAtLeast(0.01f)
+                    aperture.reset()
+                    aperture.addRoundRect(RoundRect(
+                        Rect(0f, 0f, widthPx, heightPx),
+                        CornerRadius(screenRadius / sx, screenRadius / sy),
+                    ))
+                    clipPath(aperture) { this@drawWithContent.drawContent() }
+                } else drawContent()
             }
 
             if (lyricsLayerMounted) {
@@ -1405,6 +1392,7 @@ private fun CapsulePlayerLyricsHost(
                                     inlineCardColors else transitioningPalette,
                                 immersive = design == CapsulePlayerDesign.IMMERSIVE,
                                 immersiveBitmap = immersiveReflection,
+                                artworkAccentColors = playerArtworkColors,
                                 fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -1417,6 +1405,7 @@ private fun CapsulePlayerLyricsHost(
                                 colors = inlineCardColors,
                                 immersive = true,
                                 immersiveBitmap = immersiveReflection,
+                                artworkAccentColors = playerArtworkColors,
                                 fullscreenImmersion = true,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -1464,9 +1453,20 @@ private fun CapsulePlayerLyricsHost(
                                 // One spring also controls all fullscreen ink.
                                 // No second screen-wide popup or staged zones.
                                 if (matchedMorph) {
-                                    alpha = capsuleInlineMorphContentOpacity(
-                                        1f - sheetOffset.value,
-                                    )
+                                    val open = (1f - sheetOffset.value).coerceIn(0f, 1f)
+                                    val widthPx = size.width.coerceAtLeast(1f)
+                                    val heightPx = size.height.coerceAtLeast(1f)
+                                    val bounds = matchedBounds(widthPx, heightPx, open)
+                                    val sx = (bounds.width / widthPx).coerceAtLeast(0.01f)
+                                    val sy = (bounds.height / heightPx).coerceAtLeast(0.01f)
+                                    val uniform = minOf(sx, sy)
+                                    scaleX = uniform / sx
+                                    scaleY = uniform / sy
+                                    alpha = capsuleInlineMorphContentOpacity(open)
+                                } else {
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    alpha = 1f
                                 }
                             }
                             .drawWithContent {

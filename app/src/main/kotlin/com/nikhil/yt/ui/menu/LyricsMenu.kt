@@ -7,6 +7,8 @@
 
 
 package com.nikhil.yt.ui.menu
+import androidx.compose.foundation.layout.Arrangement
+import com.nikhil.yt.ui.component.CapsuleMenuTileGap
 import com.nikhil.yt.ui.component.CapsuleLyricsPill
 import com.nikhil.yt.ui.player.CapsuleLightPanelShape
 import com.nikhil.yt.ui.motion.LocalCapsuleModalClose
@@ -72,8 +74,6 @@ import com.nikhil.yt.lyrics.LyricsUtils.parseTtml
 import com.nikhil.yt.models.MediaMetadata
 import com.nikhil.yt.ui.component.DefaultDialog
 import com.nikhil.yt.ui.component.ListDialog
-import com.nikhil.yt.ui.component.NewAction
-import com.nikhil.yt.ui.component.NewActionGrid
 import com.nikhil.yt.viewmodels.LyricsMenuViewModel
 
 
@@ -340,55 +340,30 @@ fun LyricsMenu(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()),
     ) {
-            // Enhanced Action Grid using NewMenuComponents
-            NewActionGrid(
-                actions = listOf(
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.capsule_soft_edit),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.edit),
-                        onClick = { showEditDialog = true }
-                    ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.cached),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.refresh),
-                        onClick = {
-                            viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
-                        }
-                    ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.search),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.search),
-                        onClick = {
-                            searchMediaMetadata = mediaMetadataProvider()
-                            showSearchDialog = true
-                        }
-                    )
-                ),
-                modifier = Modifier.padding(vertical = 4.dp),
-                columns = 3,
-                compact = true,
+        val ink = MaterialTheme.colorScheme.onSurface
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(CapsuleMenuTileGap),
+        ) {
+            CapsuleLyricsPill(
+                label = stringResource(R.string.edit),
+                ink = ink, modifier = Modifier.weight(1f),
+                onClick = { showEditDialog = true },
             )
+            CapsuleLyricsPill(
+                label = stringResource(R.string.refresh),
+                ink = ink, modifier = Modifier.weight(1f),
+                onClick = { viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider()) },
+            )
+            CapsuleLyricsPill(
+                label = stringResource(R.string.search),
+                ink = ink, modifier = Modifier.weight(1f),
+                onClick = {
+                    searchMediaMetadata = mediaMetadataProvider()
+                    showSearchDialog = true
+                },
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         LyricsTuning()
         Spacer(modifier = Modifier.height(8.dp))

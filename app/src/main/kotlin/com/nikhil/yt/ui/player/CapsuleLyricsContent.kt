@@ -108,8 +108,7 @@ import kotlin.math.sin
 private val CapsuleLyricsBackground =
     Color(0xFF141414)
 
-private val CapsuleLyricsText =
-    Color(0xFFF0F0F0)
+private val CapsuleLyricsText = Color.White
 
 /**
  * The heavy Lyrics list keeps its natural layout, fonts and hit targets.
@@ -372,7 +371,7 @@ fun CapsuleLyricsContent(
     val lyricsInk = if (!forceLightInk && usePlayerTheme && !immersive &&
         playerBackground == PlayerBackgroundStyle.DEFAULT && MaterialTheme.colorScheme.background.luminance() > 0.45f
     ) Color(0xFF151515) else CapsuleLyricsText
-    val secondaryInk = lyricsInk.copy(alpha = 0.68f)
+    val secondaryInk = lyricsInk.copy(alpha = 0.78f)
     val encodedOrder = if (immersive) immersiveOrder else lightOrder
     val transportOrder = remember(encodedOrder) {
         decodeCapsuleLightTransportOrder(encodedOrder)

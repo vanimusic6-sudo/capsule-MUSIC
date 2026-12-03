@@ -102,6 +102,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
@@ -536,10 +538,10 @@ internal fun ArchiveTuneWord(
         } else {
             0f
         }
-    val glowRadius = if (glowAlpha > 0f) glowProgress * 8f else 0f
+    val glowRadius = if (glowAlpha > 0f) glowProgress * 4f else 0f
     val effectiveFontSize = if (isBackground) fontSize * 0.82f else fontSize
     // Keep the unfilled layer stable as line focus arrives; only the reveal adds brightness.
-    val restingAlpha = if (isBackground) 0.54f else 0.70f
+    val restingAlpha = if (isBackground) 0.70f else 0.86f
     val baseAlpha = restingAlpha
     val revealAlpha =
         safeLineFocus * if (isBackground) 0.78f else 1f
@@ -724,6 +726,18 @@ fun Lyrics(
             )
     val lyricsBaseColor =
         inkColor ?: if (useDarkTheme || lyricsUsesDarkSurface) Color.White else Color.Black
+    // Two reusable, low-radius RenderEffects. The active row is always sharp.
+    // Old Android keeps the softer alpha curve, without any software text rasterization.
+    val adjacentLyricBlur = remember(density) {
+        if (Build.VERSION.SDK_INT >= 31) with(density) {
+            BlurEffect(1.15.dp.toPx(), 1.15.dp.toPx(), TileMode.Clamp)
+        } else null
+    }
+    val distantLyricBlur = remember(density) {
+        if (Build.VERSION.SDK_INT >= 31) with(density) {
+            BlurEffect(2.1.dp.toPx(), 2.1.dp.toPx(), TileMode.Clamp)
+        } else null
+    }
     val lyricsGlowColor = lyricsBaseColor
     val textColor = lyricsBaseColor
 
@@ -970,7 +984,7 @@ fun Lyrics(
                 lazyListState.animateScrollBy(
                     value = offset.toFloat(),
                     animationSpec = spring(
-                        dampingRatio = 0.94f, stiffness = 112f, visibilityThreshold = 0.5f,
+                        dampingRatio = 0.95f, stiffness = 185f, visibilityThreshold = 0.5f,
                     ),
                 )
             }
@@ -1491,7 +1505,7 @@ fun Lyrics(
                         alpha = 1f
                     }
                 }
-                .smoothFadingEdge(top = 128.dp, bottom = 104.dp)
+                .smoothFadingEdge(top = 72.dp, bottom = 64.dp)
                 .nestedScroll(
                     remember(
                         allowUserInteraction,
@@ -1681,87 +1695,38 @@ fun Lyrics(
                     val archiveTuneStyle =
                         lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE ||
                             lyricsAnimationStyle == LyricsAnimationStyle.BRACCATO
+                    // Focus should come from sharpness and a single alpha curve,
+                    // not from layers of grey ink. Keep nearby lyrics readable.
                     val targetAlpha = when {
                         !isSynced || (isSelectionModeActive && isSelected) -> 1f
-                        hasPausedSeekPreview -> when {
-                            index == pausedSeekLineIndex -> 0.78f
-                            distance == 1 -> 0.36f
-                            distance == 2 -> 0.22f
-                            else -> 0.10f
+                        isSelectionModeActive || isManualScrolling -> when (distance) {
+                            0 -> 1f
+                            1 -> 0.88f
+                            2 -> 0.76f
+                            else -> 0.64f
                         }
                         isReturningToSync && returnBridgeDirection != 0 &&
                             index == returnVisualFocusIndex -> 1f
-                        isReturningToSync && returnBridgeDirection != 0 -> 0.56f
-                        isManualScrolling && archiveTuneStyle -> when {
-                            index == displayedCurrentLineIndex -> 1f
-                            distance == 1 -> 0.72f
-                            distance == 2 -> 0.56f
-                            distance == 3 -> 0.40f
-                            else -> 0.28f
+                        isReturningToSync && returnBridgeDirection != 0 -> 0.68f
+                        hasPausedSeekPreview -> when (distance) {
+                            0 -> 0.94f
+                            1 -> 0.76f
+                            2 -> 0.56f
+                            else -> 0.40f
                         }
-                        isManualScrolling -> when {
-                            index == displayedCurrentLineIndex -> 1f
-                            distance == 1 -> 0.85f
-                            distance == 2 -> 0.70f
-                            distance == 3 -> 0.55f
-                            else -> 0.45f
-                        }
-                        archiveTuneStyle && index == displayedCurrentLineIndex -> 1f
-
-                        // Do not let already-passed lines turn into empty layout space while they
-                        // are still physically crossing the viewport. Two tall outgoing rows can
-                        // occupy a large amount of height; if both are dimmed by logical index
-                        // distance first, the eye reads the resulting blank band as a frame hitch.
-                        // Keep the trailing side alive and let the actual top fading edge perform
-                        // the final disappearance.
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 1 -> 0.70f
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 2 -> 0.50f
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 3 -> 0.30f
-                        archiveTuneStyle &&
-                            index < displayedCurrentLineIndex -> 0.12f
-
-                        // Incoming lines remain quieter so focus still clearly travels forward.
-                        archiveTuneStyle && distance == 1 -> 0.46f
-                        archiveTuneStyle && distance == 2 -> 0.22f
-                        archiveTuneStyle && distance == 3 -> 0.08f
-                        archiveTuneStyle -> 0.02f
-
-                        // Every animated style now keeps the outgoing side physically present until
-                        // the list itself carries it into the edge fade. Previously Fade/Glow/Slide
-                        // dimmed two tall rows by logical index first, which looked like a light
-                        // snap and could expose a large blank band during scroll.
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index == displayedCurrentLineIndex -> 1f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 1 -> 0.68f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 2 -> 0.48f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex &&
-                            distance == 3 -> 0.28f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            index < displayedCurrentLineIndex -> 0.10f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            distance == 1 -> 0.55f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            distance == 2 -> 0.28f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE &&
-                            distance == 3 -> 0.10f
-                        lyricsAnimationStyle != LyricsAnimationStyle.NONE -> 0.03f
-
-                        index == displayedCurrentLineIndex -> 1f
-                        distance == 1 -> 0.58f
-                        distance == 2 -> 0.30f
-                        distance == 3 -> 0.12f
-                        else -> 0.04f
+                        distance == 0 -> 1f
+                        distance == 1 -> if (index < displayedCurrentLineIndex) 0.84f else 0.77f
+                        distance == 2 -> 0.60f
+                        distance == 3 -> 0.44f
+                        else -> 0.30f
+                    }
+                    val rowBlur = if (!allowUserInteraction || !isSynced || isManualScrolling ||
+                        isSelectionModeActive || isReturningToSync || hasPausedSeekPreview ||
+                        item.isInstrumental || lyricsAnimationStyle == LyricsAnimationStyle.NONE
+                    ) null else when (distance) {
+                        1 -> adjacentLyricBlur
+                        2 -> distantLyricBlur
+                        else -> null
                     }
 
                     val archiveLineIsFocused =
@@ -1783,7 +1748,7 @@ fun Lyrics(
                                 androidx.compose.animation.core.snap()
                             } else spring(
                                 dampingRatio = 0.96f,
-                                stiffness = if (targetAlpha >= 0.99f) 190f else 105f,
+                                stiffness = if (targetAlpha >= 0.99f) 300f else 190f,
                                 visibilityThreshold = 0.003f,
                             ),
                             label = "lyricAlpha",
@@ -1883,7 +1848,8 @@ fun Lyrics(
                          * the layer invalidation path instead of recomposing the entire text row.
                          */
                         .graphicsLayer {
-                            alpha = animatedAlphaState.value
+                            alpha = animatedAlphaState.value.coerceIn(0f, 1f)
+                            renderEffect = rowBlur
                         }
 
                     if (item.isInstrumental) {
@@ -1930,7 +1896,7 @@ fun Lyrics(
                             androidx.compose.animation.core.snap()
                         } else spring(
                             dampingRatio = 0.96f,
-                            stiffness = if (archiveLineIsFocused) 190f else 95f,
+                            stiffness = if (archiveLineIsFocused) 320f else 160f,
                             visibilityThreshold = 0.003f,
                         ),
                         label = "archiveLineFocus",
@@ -3107,13 +3073,13 @@ fun Lyrics(
                         !isReturningToSync,
                 enter = slideInVertically(
                     animationSpec = tween(durationMillis = 300, easing = CapsuleStandardEasing),
-                    initialOffsetY = { it * 2 }
+                    initialOffsetY = { it / 3 }
                 ) + fadeIn(
                     animationSpec = tween(durationMillis = 300, easing = CapsuleStandardEasing)
                 ),
                 exit = slideOutVertically(
                     animationSpec = tween(durationMillis = 200, easing = CapsuleStandardEasing),
-                    targetOffsetY = { it * 2 }
+                    targetOffsetY = { it / 3 }
                 ) + fadeOut(
                     animationSpec = tween(durationMillis = 200, easing = CapsuleStandardEasing)
                 ),
@@ -3125,6 +3091,7 @@ fun Lyrics(
                     label = stringResource(R.string.resume_autoscroll),
                     ink = lyricsBaseColor,
                     shimmer = isPlaying && isVisible && !isAppMinimized,
+                    acrylic = true,
                     onClick = {
                         if (!isReturningToSync && currentLineIndex in lines.indices) {
                             deferredCurrentLineIndex = currentLineIndex

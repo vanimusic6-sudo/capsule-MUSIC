@@ -219,6 +219,13 @@ internal fun capsuleInlineLyricsImmersivePanelStops(colors: List<Color>): List<C
 internal const val FULLSCREEN_LYRICS_VEIL_TOP = 0.06f
 internal const val FULLSCREEN_LYRICS_VEIL_BOTTOM = 0.12f
 
+internal fun capsuleLyricsArtworkAccent(colors: List<Color>): Color {
+    val real = colors.filter { it.alpha > 0.5f }
+    return real.maxByOrNull { color ->
+        maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)
+    } ?: Color(0xFF202027)
+}
+
 @Composable
 internal fun CapsuleInlineLyricsBackdrop(
     colors: List<Color>,
@@ -226,6 +233,7 @@ internal fun CapsuleInlineLyricsBackdrop(
     immersive: Boolean = false,
     immersiveBitmap: ImageBitmap? = null,
     fullscreenImmersion: Boolean = false,
+    artworkAccentColors: List<Color> = colors,
 ) {
     // The regular player already animates its shared artworkScene.colors.
     // Re-animating the same RGB values here for 1400ms made Lyrics lag behind
@@ -255,7 +263,11 @@ internal fun CapsuleInlineLyricsBackdrop(
             maximum
         } else colors.maxOfOrNull { it.luminance() } ?: 0f
     }
-    val contrastVeil = if (lightness > 0.18f) (1f - 0.18f / lightness).coerceIn(0f, 0.82f) else 0f
+    val contrastVeil = if (lightness > 0.18f) (1f - kotlin.math.sqrt(0.18f / lightness)).coerceIn(0f, 0.64f) else 0f
+    // Preserve the artwork's chromatic accent in the softened matte. A neutral
+    // floor is not the whole cover; genuinely monochrome covers remain neutral.
+    val accent = remember(artworkAccentColors) { capsuleLyricsArtworkAccent(artworkAccentColors) }
+    val tintedVeil = remember(accent) { lerp(Color.Black, accent, 0.23f) }
     val blur = remember(density, immersiveBitmap, fullscreenImmersion) {
         if (Build.VERSION.SDK_INT >= 31 && fullscreenImmersion && immersiveBitmap != null) {
             val radius = with(density) { 8.dp.toPx() }
@@ -268,8 +280,14 @@ internal fun CapsuleInlineLyricsBackdrop(
         val panel = if (immersive && !fullscreenImmersion)
             Brush.verticalGradient(panelStops) else null
         val inkVeil = if (fullscreenImmersion) Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = maxOf(FULLSCREEN_LYRICS_VEIL_TOP, contrastVeil)),
-            1f to Color.Black.copy(alpha = maxOf(FULLSCREEN_LYRICS_VEIL_BOTTOM, contrastVeil)),
+            0f to tintedVeil.copy(alpha = maxOf(0.20f, contrastVeil)),
+            0.60f to tintedVeil.copy(alpha = maxOf(0.26f, contrastVeil)),
+            1f to tintedVeil.copy(alpha = maxOf(0.34f, contrastVeil)),
+        ) else null
+        val colorWash = if (fullscreenImmersion) Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.58f to accent.copy(alpha = 0.13f),
+            1f to accent.copy(alpha = 0.22f),
         ) else null
         onDrawBehind {
             if (immersive && immersiveBitmap != null && fullscreenImmersion) {
@@ -280,6 +298,7 @@ internal fun CapsuleInlineLyricsBackdrop(
                     dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
                         size.height.roundToInt().coerceAtLeast(1)),
                 )
+                colorWash?.let { drawRect(it) }
                 inkVeil?.let { drawRect(it) }
             } else if (immersive && immersiveBitmap != null) {
                 // Inline lyrics reveal the same lower photo crop as the
@@ -306,6 +325,7 @@ internal fun CapsuleInlineLyricsBackdrop(
                 panel?.let { drawRect(it) }
             } else {
                 drawRect(fallback)
+                colorWash?.let { drawRect(it) }
                 inkVeil?.let { drawRect(it) }
             }
         }

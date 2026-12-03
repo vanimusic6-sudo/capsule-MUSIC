@@ -9,6 +9,8 @@
 
 package com.nikhil.yt.ui.player
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.lerp
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -28,7 +30,6 @@ import com.nikhil.yt.LocalPlayerConnection
 import com.nikhil.yt.db.entities.LyricsEntity
 import com.nikhil.yt.models.MediaMetadata
 import com.nikhil.yt.ui.component.LocalMenuState
-import com.nikhil.yt.ui.component.MenuPresentation
 import com.nikhil.yt.ui.menu.LyricsMenu
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
@@ -104,12 +105,25 @@ fun LyricsScreen(
         durationMs = duration,
         onClose = onBackClick,
         onMenuClick = {
-            menuState.show(presentation = MenuPresentation.LYRICS_COMPACT) {
-                LyricsMenu(
-                    lyricsProvider = { currentLyrics },
-                    mediaMetadataProvider = { mediaMetadata },
-                    onDismiss = menuState::dismiss,
-                )
+            val accent = capsuleLyricsArtworkAccent(playerArtworkColors)
+            val tint = lerp(Color(0xFF111113), accent, 0.24f)
+            menuState.showLyrics(tint) {
+                val scheme = MaterialTheme.colorScheme
+                MaterialTheme(colorScheme = scheme.copy(
+                    surface = tint,
+                    surfaceContainer = tint,
+                    surfaceContainerHigh = tint,
+                    onSurface = Color.White,
+                    onSurfaceVariant = Color.White.copy(alpha = 0.78f),
+                    primary = Color.White,
+                    onPrimary = tint,
+                )) {
+                    LyricsMenu(
+                        lyricsProvider = { currentLyrics },
+                        mediaMetadataProvider = { mediaMetadata },
+                        onDismiss = menuState::dismiss,
+                    )
+                }
             }
         },
         onSeekPreview = {

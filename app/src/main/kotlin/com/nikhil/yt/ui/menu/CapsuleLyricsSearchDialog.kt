@@ -4,14 +4,16 @@
  */
 package com.nikhil.yt.ui.menu
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.clip
+import com.nikhil.yt.ui.component.capsulePressClickable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import com.nikhil.yt.ui.component.CapsuleSoftSwitch
 import com.nikhil.yt.ui.component.CapsuleLyricsPill
 import com.nikhil.yt.ui.player.CapsuleLightPanelShape
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -148,8 +150,9 @@ internal fun CapsuleLyricsSearchDialog(
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth()
-                .border(1.dp, ink.copy(alpha = 0.16f), surfaceShape)
-                .clickable { showSources = !showSources }
+                .clip(surfaceShape)
+                .background(ink.copy(alpha = 0.055f))
+                .capsulePressClickable(inset = 0.dp, radius = 18.dp) { showSources = !showSources }
                 .padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -167,7 +170,10 @@ internal fun CapsuleLyricsSearchDialog(
                 val chosen = id == sourceId
                 Row(
                     modifier = Modifier.fillMaxWidth()
-                        .selectable(selected = chosen, role = Role.RadioButton, onClick = {
+                        .clip(surfaceShape)
+                        .background(ink.copy(alpha = if (chosen) 0.10f else 0f))
+                        .selectable(selected = chosen, role = Role.RadioButton,
+                            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {
                             onSourceChange(id)
                             showSources = false
                         })

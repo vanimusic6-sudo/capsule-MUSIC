@@ -167,8 +167,9 @@ class PlayerTransitionArchitectureTest {
         val player = source("com/nikhil/yt/ui/player/Player.kt")
         assertEquals(1, Regex("then\\(lyricsFrame\\)").findAll(player).count())
         assertTrue(player.contains("capsuleLyricsForegroundOpacity(sheetOffset.value)"))
-        assertTrue(player.contains("scaleX = 1f"))
-        assertTrue(player.contains("scaleY = 1f"))
+        assertTrue(player.contains("scaleX = (bounds.width / widthPx)"))
+        assertTrue(player.contains("scaleY = (bounds.height / heightPx)"))
+        assertTrue(player.contains("scaleX = uniform / sx"))
         assertEquals(
             "Both heavy composables must stay screen-fixed beneath ONE mask",
             2,
