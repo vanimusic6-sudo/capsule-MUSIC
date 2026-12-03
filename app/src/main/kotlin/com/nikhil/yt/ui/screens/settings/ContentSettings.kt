@@ -264,64 +264,67 @@ fun ContentSettings(
 
 
         PreferenceGroupTitle(title = stringResource(R.string.lyrics))
-            SwitchPreference(
-                title = { Text("Better Lyrics · Portato (QQ)") },
+        if (advancedSettings) {
+                SwitchPreference(
+                    title = { Text("Better Lyrics · Portato (QQ)") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enablePortato,
-                onCheckedChange = onEnablePortatoChange,
-            )
-            SwitchPreference(
-                title = { Text("Better Lyrics (TTML)") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enablePortato,
+                    onCheckedChange = onEnablePortatoChange,
+                )
+                SwitchPreference(
+                    title = { Text("Better Lyrics (TTML)") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enableBetterLyrics,
-                onCheckedChange = onEnableBetterLyricsChange,
-            )
-            SwitchPreference(
-                title = { Text("LRCLIB") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableBetterLyrics,
+                    onCheckedChange = onEnableBetterLyricsChange,
+                )
+                SwitchPreference(
+                    title = { Text("LRCLIB") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enableLrcLib,
-                onCheckedChange = onEnableLrcLibChange,
-            )
-            SwitchPreference(
-                title = { Text("YouTube · с синхронизацией") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableLrcLib,
+                    onCheckedChange = onEnableLrcLibChange,
+                )
+                SwitchPreference(
+                    title = { Text("YouTube · с синхронизацией") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enableYoutubeSynced,
-                onCheckedChange = onEnableYoutubeSyncedChange,
-            )
-            SwitchPreference(
-                title = { Text("KuGou · LRC") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableYoutubeSynced,
+                    onCheckedChange = onEnableYoutubeSyncedChange,
+                )
+                SwitchPreference(
+                    title = { Text("KuGou · LRC") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enableKugou,
-                onCheckedChange = onEnableKugouChange,
-            )
-            SwitchPreference(
-                title = { Text("BiniLyrics · TTML") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableKugou,
+                    onCheckedChange = onEnableKugouChange,
+                )
+                SwitchPreference(
+                    title = { Text("BiniLyrics · TTML") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enableBinimum,
-                onCheckedChange = onEnableBinimumChange,
-            )
-            SwitchPreference(
-                title = { Text("YouTube · без синхронизации") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableBinimum,
+                    onCheckedChange = onEnableBinimumChange,
+                )
+                SwitchPreference(
+                    title = { Text("YouTube · без синхронизации") },
 
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                checked = enableYoutubePlain,
-                onCheckedChange = onEnableYoutubePlainChange,
-            )
-            PreferenceEntry(
-                title = { Text(stringResource(R.string.lyrics_provider_priority_title)) },
-                description = stringResource(
-                    R.string.lyrics_provider_priority_summary,
-                    lyricsProviderOrder.size,
-                ),
-                icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                onClick = { showLyricsProviderPriorityDialog = true },
-            )
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableYoutubePlain,
+                    onCheckedChange = onEnableYoutubePlainChange,
+                )
+                PreferenceEntry(
+                    title = { Text(stringResource(R.string.lyrics_provider_priority_title)) },
+                    description = stringResource(
+                        R.string.lyrics_provider_priority_summary,
+                        lyricsProviderOrder.size,
+                    ),
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    onClick = { showLyricsProviderPriorityDialog = true },
+                )
+        }
+
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
             icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
@@ -335,23 +338,25 @@ fun ContentSettings(
             checked = lyricsRomanizeKorean,
             onCheckedChange = onLyricsRomanizeKoreanChange,
         )
-        // Queue lyrics pre-load settings
-        SwitchPreference(
-            title = { Text(stringResource(R.string.preload_queue_lyrics)) },
-            icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-            checked = preloadQueueLyricsEnabled,
-            onCheckedChange = onPreloadQueueLyricsEnabledChange,
-        )
-        if (preloadQueueLyricsEnabled) {
-            NumberPickerPreference(
-                title = { Text(stringResource(R.string.queue_lyrics_preload_count)) },
+        if (advancedSettings) {
+            // Queue lyrics pre-load settings
+            SwitchPreference(
+                title = { Text(stringResource(R.string.preload_queue_lyrics)) },
                 icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
-                value = queueLyricsPreloadCount,
-                onValueChange = onQueueLyricsPreloadCountChange,
-                minValue = 0,
-                maxValue = 10,
-                valueText = { if (it == 0) "Off" else it.toString() },
+                checked = preloadQueueLyricsEnabled,
+                onCheckedChange = onPreloadQueueLyricsEnabledChange,
             )
+            if (preloadQueueLyricsEnabled) {
+                NumberPickerPreference(
+                    title = { Text(stringResource(R.string.queue_lyrics_preload_count)) },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    value = queueLyricsPreloadCount,
+                    onValueChange = onQueueLyricsPreloadCountChange,
+                    minValue = 0,
+                    maxValue = 10,
+                    valueText = { if (it == 0) "Off" else it.toString() },
+                )
+            }
         }
 
             PreferenceGroupTitle(title = stringResource(R.string.misc))
@@ -377,7 +382,7 @@ fun ContentSettings(
         )
     }
 
-    if (showLyricsProviderPriorityDialog) {
+    if (advancedSettings && showLyricsProviderPriorityDialog) {
         LyricsProviderPriorityDialog(
             currentOrder = lyricsProviderOrder,
             onDismiss = { showLyricsProviderPriorityDialog = false },

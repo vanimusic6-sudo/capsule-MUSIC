@@ -289,7 +289,7 @@ fun PlayerSettings(
     val resources = LocalResources.current
     val playerConnection = LocalPlayerConnection.current
 
-    if (showArtistSeparatorsDialog) {
+    if (advancedSettings && showArtistSeparatorsDialog) {
         ArtistSeparatorsDialog(
             currentSeparators = artistSeparators,
             onDismiss = { showArtistSeparatorsDialog = false },
@@ -570,21 +570,23 @@ fun PlayerSettings(
             title = stringResource(R.string.queue),
         )
 
-        CapsulePreviewPreference(SettingPreviewKind.QUEUE_SAVE, persistentQueue.toString()) {
-            SwitchPreference(
-                title = {
-                    Text(stringResource(R.string.persistent_queue))
-                },
+        if (advancedSettings) {
+            CapsulePreviewPreference(SettingPreviewKind.QUEUE_SAVE, persistentQueue.toString()) {
+                SwitchPreference(
+                    title = {
+                        Text(stringResource(R.string.persistent_queue))
+                    },
 
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.capsule_setting_queue),
-                        null,
-                    )
-                },
-                checked = persistentQueue,
-                onCheckedChange = onPersistentQueueChange,
-            )
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.capsule_setting_queue),
+                            null,
+                        )
+                    },
+                    checked = persistentQueue,
+                    onCheckedChange = onPersistentQueueChange,
+                )
+            }
         }
 
         SwitchPreference(
@@ -658,24 +660,26 @@ fun PlayerSettings(
             onCheckedChange = onStopMusicOnTaskClearChange,
         )
 
-        PreferenceEntry(
-            title = {
-                Text(stringResource(R.string.artist_separators))
-            },
-            description =
-                artistSeparators
-                    .map { "\"$it\"" }
-                    .joinToString("  "),
-            icon = {
-                Icon(
-                    painterResource(R.drawable.capsule_setting_tag),
-                    null,
-                )
-            },
-            onClick = {
-                showArtistSeparatorsDialog = true
-            },
-        )
+        if (advancedSettings) {
+            PreferenceEntry(
+                title = {
+                    Text(stringResource(R.string.artist_separators))
+                },
+                description =
+                    artistSeparators
+                        .map { "\"$it\"" }
+                        .joinToString("  "),
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.capsule_setting_tag),
+                        null,
+                    )
+                },
+                onClick = {
+                    showArtistSeparatorsDialog = true
+                },
+            )
+        }
 
         PreferenceEntry(
             title = {

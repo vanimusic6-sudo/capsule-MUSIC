@@ -190,46 +190,59 @@ class SettingsModeRegressionTest {
         val appearance = source("com/nikhil/yt/ui/screens/settings/AppearanceSettings.kt")
         val player = source("com/nikhil/yt/ui/screens/settings/PlayerSettings.kt")
         val content = source("com/nikhil/yt/ui/screens/settings/ContentSettings.kt")
-        assertFalse(appearance.contains("SettingsAdvancedModeKey"))
-        assertTrue(developerBlocks(appearance).isEmpty())
+        assertTrue(appearance.contains("SettingsAdvancedModeKey"))
+        val appearanceGates = developerBlocks(appearance)
+        assertEquals(1, appearanceGates.size)
+        for (kind in listOf("LYRIC_SEEK", "LYRIC_SCROLL")) {
+            assertTrue(appearanceGates.single().contains("SettingPreviewKind.$kind"))
+        }
         for (key in listOf("pure_black", "disable_blur", "crop_thumbnail_to_square",
-            "enable_swipe_thumbnail", "lyrics_click_change", "lyrics_auto_scroll",
+            "enable_swipe_thumbnail",
             "lyrics_text_size", "lyrics_line_spacing", "slim_navbar", "swipe_song_to_add",
             "show_tags_in_library", "show_liked_playlist", "show_downloaded_playlist",
             "show_top_playlist", "show_cached_playlist")) {
             assertTrue(key, appearance.contains("R.string.$key"))
+            assertFalse(key, appearanceGates.any { it.contains("R.string.$key") })
         }
         assertTrue(appearance.contains("if (showLyricsTextSizeDialog)"))
         assertTrue(appearance.contains("if (showLyricsLineSpacingDialog)"))
         val playerGates = developerBlocks(player)
-        assertEquals(4, playerGates.size)
+        assertEquals(7, playerGates.size)
+        assertTrue(playerGates.any { it.contains("SettingPreviewKind.QUEUE_SAVE") })
+        assertTrue(playerGates.any { it.contains("R.string.artist_separators") })
         for (key in listOf("SettingPreviewKind.CROSSFADE", "SettingPreviewKind.SILENCE",
-            "SettingPreviewKind.NORMALIZATION", "SettingPreviewKind.QUEUE_SAVE",
+            "SettingPreviewKind.NORMALIZATION",
             "R.string.history_duration", "R.string.permanent_shuffle", "R.string.auto_skip_next_on_error",
-            "R.string.stop_music_on_task_clear", "R.string.artist_separators", "R.string.manage_playlist_tags",
+            "R.string.stop_music_on_task_clear", "R.string.manage_playlist_tags",
             "onAutoStartOnBluetoothChange", "onAutoDownloadOnLikeChange")) {
             assertTrue(key, player.contains(key))
             assertFalse(key, playerGates.any { it.contains(key) })
         }
-        assertTrue(player.contains("if (showArtistSeparatorsDialog)"))
+        assertTrue(player.contains("if (advancedSettings && showArtistSeparatorsDialog)"))
         assertTrue(player.contains("if (showTagsManagementDialog)"))
         assertTrue(playerGates.any { it.contains("R.string.audio_client_priority_title") })
         assertTrue(playerGates.any { it.contains("R.string.prefer_aac_audio") })
         assertTrue(playerGates.any { it.startsWith("        if (advancedSettings || audioOffload)") &&
             it.contains("R.string.audio_offload") })
         val contentGates = developerBlocks(content)
-        assertEquals(1, contentGates.size)
-        assertTrue(contentGates.single().contains("advancedSettings || experimentalSourcesEnabled"))
+        assertEquals(4, contentGates.size)
+        assertTrue(contentGates.any { it.contains("advancedSettings || experimentalSourcesEnabled") })
+        for (key in listOf("R.string.lyrics_provider_priority_title", "R.string.preload_queue_lyrics",
+            "R.string.queue_lyrics_preload_count", "onEnablePortatoChange", "onEnableBetterLyricsChange",
+            "onEnableLrcLibChange", "onEnableYoutubeSyncedChange", "onEnableYoutubePlainChange",
+            "onEnableKugouChange", "onEnableBinimumChange")) {
+            assertTrue(key, contentGates.any { it.contains(key) })
+        }
         for (key in listOf("R.string.content_language", "R.string.content_country", "R.string.enable_proxy",
-            "R.string.proxy_url", "R.string.lyrics_provider_priority_title", "R.string.lyrics_romanize_japanese",
-            "R.string.lyrics_romanize_korean", "R.string.preload_queue_lyrics", "R.string.queue_lyrics_preload_count",
+            "R.string.proxy_url", "R.string.lyrics_romanize_japanese",
+            "R.string.lyrics_romanize_korean",
             "R.string.top_length", "R.string.set_quick_picks", "onHideExplicitChange")) {
             assertTrue(key, content.contains(key))
             assertFalse(key, contentGates.any { it.contains(key) })
         }
         assertTrue(content.contains("if (proxyEnabled)"))
         assertTrue(content.contains("if (preloadQueueLyricsEnabled)"))
-        assertTrue(content.contains("if (showLyricsProviderPriorityDialog)"))
+        assertTrue(content.contains("if (advancedSettings && showLyricsProviderPriorityDialog)"))
     }
 
     @Test fun obsoletePreferenceIdentifiersAreNoLongerReadBySettingsOrService() {

@@ -50,6 +50,7 @@ import com.nikhil.yt.LocalPlayerAwareWindowInsets
 import com.nikhil.yt.R
 import com.nikhil.yt.constants.CapsuleLightLyricLineKey
 import com.nikhil.yt.constants.CapsulePlayerDesign
+import com.nikhil.yt.constants.SettingsAdvancedModeKey
 import com.nikhil.yt.constants.ReleaseAppearanceDefaults
 import com.nikhil.yt.constants.CapsulePlayerDesignKey
 import com.nikhil.yt.constants.ChipSortTypeKey
@@ -105,6 +106,7 @@ fun AppearanceSettings(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
+    val (advancedSettings, _) = rememberPreference(SettingsAdvancedModeKey, false)
     val (playerDesign, onPlayerDesignChange) = rememberEnumPreference(
         CapsulePlayerDesignKey,
         defaultValue = ReleaseAppearanceDefaults.playerDesign,
@@ -1175,50 +1177,52 @@ fun AppearanceSettings(
             )
         }
 
-        CapsulePreviewPreference(SettingPreviewKind.LYRIC_SEEK, lyricsClick.toString(), enabled = true) {
-            SwitchPreference(
-                title = {
-                    Text(
-                        stringResource(
-                            R.string.lyrics_click_change,
-                        ),
-                    )
-                },
-                icon = {
-                    Icon(
-                        painterResource(
-                            R.drawable.capsule_setting_lyrics,
-                        ),
-                        null,
-                    )
-                },
-                checked = lyricsClick,
-                onCheckedChange =
-                    onLyricsClickChange,
-            )
-        }
+        if (advancedSettings) {
+            CapsulePreviewPreference(SettingPreviewKind.LYRIC_SEEK, lyricsClick.toString(), enabled = true) {
+                SwitchPreference(
+                    title = {
+                        Text(
+                            stringResource(
+                                R.string.lyrics_click_change,
+                            ),
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            painterResource(
+                                R.drawable.capsule_setting_lyrics,
+                            ),
+                            null,
+                        )
+                    },
+                    checked = lyricsClick,
+                    onCheckedChange =
+                        onLyricsClickChange,
+                )
+            }
 
-        CapsulePreviewPreference(SettingPreviewKind.LYRIC_SCROLL, lyricsScroll.toString(), enabled = true) {
-            SwitchPreference(
-                title = {
-                    Text(
-                        stringResource(
-                            R.string.lyrics_auto_scroll,
-                        ),
-                    )
-                },
-                icon = {
-                    Icon(
-                        painterResource(
-                            R.drawable.capsule_setting_lyrics,
-                        ),
-                        null,
-                    )
-                },
-                checked = lyricsScroll,
-                onCheckedChange =
-                    onLyricsScrollChange,
-            )
+            CapsulePreviewPreference(SettingPreviewKind.LYRIC_SCROLL, lyricsScroll.toString(), enabled = true) {
+                SwitchPreference(
+                    title = {
+                        Text(
+                            stringResource(
+                                R.string.lyrics_auto_scroll,
+                            ),
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            painterResource(
+                                R.drawable.capsule_setting_lyrics,
+                            ),
+                            null,
+                        )
+                    },
+                    checked = lyricsScroll,
+                    onCheckedChange =
+                        onLyricsScrollChange,
+                )
+            }
         }
 
         var showLyricsTextSizeDialog by

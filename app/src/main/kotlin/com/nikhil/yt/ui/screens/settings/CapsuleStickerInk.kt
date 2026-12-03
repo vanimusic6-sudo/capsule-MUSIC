@@ -198,7 +198,15 @@ internal fun DrawScope.markerSearch(ink:Color,x:Float,y:Float) {
     markerLine(ink,x+1.8f,y+1.8f,x+5.3f,y+5.3f,1.45f)
 }
 internal fun DrawScope.markerLibrary(ink:Color,x:Float,y:Float) {
-    markerFrame(ink,x-5.5f,y-5f,3.8f,10f,1.1f)
-    markerFrame(ink,x-.1f,y-5f,3.8f,10f,1.1f)
-    markerLine(ink,x+4.7f,y-4.7f,x+6.7f,y+4.6f,1.4f)
+    val left=x-5.25f
+    val right=x+.85f
+    val top=y-5.25f
+    val stroke=Stroke(1.35f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+    fun cell(cx:Float,cy:Float,w:Float,h:Float) {
+        drawRoundRect(ink,Offset(cx,cy),Size(w,h),CornerRadius(1.15f),style=stroke)
+    }
+    cell(left,top,4.4f,5.9f)
+    cell(left,top+8.0f,4.4f,2.5f)
+    cell(right,top,4.4f,2.9f)
+    cell(right,top+5.0f,4.4f,5.5f)
 }
