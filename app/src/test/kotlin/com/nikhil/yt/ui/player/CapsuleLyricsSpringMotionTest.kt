@@ -163,7 +163,7 @@ class CapsuleLyricsSpringMotionTest {
     @Test fun panelHasExactEndpointsAndOneBoundedReversibleTrajectory() {
         assertEquals(1f, lyricsPanelScale(0f), 0f)
         assertEquals(0f, lyricsPanelTravelDp(0f), 0f)
-        assertEquals(20f, lyricsPanelTravelDp(1f), 0f)
+        assertEquals(12f, lyricsPanelTravelDp(1f), 0f)
         assertEquals(1f, lyricsPanelSourceAlpha(1f), 0.00001f)
         assertEquals(0f, lyricsPanelForegroundAlpha(1f), 0f)
         assertEquals(0f, lyricsPanelSourceAlpha(0f), 0f)
@@ -178,7 +178,9 @@ class CapsuleLyricsSpringMotionTest {
             assertTrue(lyricsPanelSourceAlpha(a) <= lyricsPanelSourceAlpha(b))
             assertTrue(lyricsPanelForegroundAlpha(a) >= lyricsPanelForegroundAlpha(b))
             assertTrue(lyricsPanelBackdropAlpha(a) >= lyricsPanelBackdropAlpha(b))
-            assertTrue(minOf(lyricsPanelSourceAlpha(a), lyricsPanelForegroundAlpha(a)) < 0.02f)
+            assertEquals(1f, lyricsPanelSourceAlpha(a) + lyricsPanelBackdropAlpha(a), 0.00001f)
+            assertEquals(0f, lyricsPanelSourceAlpha(a) * lyricsPanelForegroundAlpha(a), 0.00001f)
+            if (lyricsPanelForegroundAlpha(a) > 0f) assertEquals(1f, lyricsPanelBackdropAlpha(a), 0f)
         }
         assertEquals(0f, lyricsPanelForegroundAlpha(1.2f), 0f)
         assertEquals(0f, lyricsPanelSourceAlpha(-0.2f), 0f)

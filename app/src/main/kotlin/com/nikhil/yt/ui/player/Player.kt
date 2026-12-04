@@ -19,7 +19,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import com.nikhil.yt.ui.motion.CapsuleStandardEasing
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -829,10 +830,8 @@ fun BottomSheetPlayer(
 }
 
 /** One short navigation transition with exact end points, no spring tail. */
-private const val LyricsPanelOpenMs = 340
-private const val LyricsPanelCloseMs = 300
-private val LyricsPanelOpenEasing = CubicBezierEasing(0.32f, 0f, 0.30f, 1f)
-private val LyricsPanelCloseEasing = CubicBezierEasing(0.40f, 0f, 0.32f, 1f)
+private const val LyricsPanelOpenMs = 280
+private const val LyricsPanelCloseMs = 255
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -875,7 +874,9 @@ private fun CapsulePlayerLyricsHost(
         targetValue = if (showLyrics && lyricsPrepared) 0f else 1f,
         animationSpec = tween(
             durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs,
-            easing = if (showLyrics) LyricsPanelOpenEasing else LyricsPanelCloseEasing,
+            // Each optical phase has its own smoothstep. Easing this clock too
+            // would compress the handoff into a few fast frames and a long tail.
+            easing = LinearEasing,
         ),
         label = "lyricsPanelMotion",
     )
@@ -958,7 +959,7 @@ private fun CapsulePlayerLyricsHost(
     // Normally the content signals readiness after its first centered layout.
     LaunchedEffect(showLyrics) {
         if (showLyrics && !lyricsPrepared) {
-            delay(80L)
+            withFrameNanos { }
             lyricsPrepared = true
         }
     }
@@ -1074,43 +1075,9 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // The destination matte is stationary and under the old foreground.
-        // This is especially important for Immersion's bright photographic cover.
-        if (lyricsLayerMounted || lyricsPageComposed) {
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = lyricsPanelBackdropAlpha(sheetOffset.value)
-            }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
-                Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
-            if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
-                CapsuleInlineLyricsBackdrop(
-                    colors = if (design == CapsulePlayerDesign.IMMERSIVE) inlineCardColors else transitioningPalette,
-                    immersive = design == CapsulePlayerDesign.IMMERSIVE,
-                    immersiveBitmap = immersiveReflection,
-                    fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                CapsuleLyricsBackdropLayer(
-                    mediaMetadata = mediaMetadata,
-                    immersiveArtworkTone = immersiveArtworkTone,
-                    playerArtworkColors = playerArtworkColors,
-                    playerArtworkField = playerArtworkField,
-                    backdropAnimationTime = backdropAnimationTime,
-                    isVisible = lyricsLayerMounted && !queueState.isExpanded,
-                    instantBackdrop = true,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            }
-        }
-
-        // Short, reversible fade-through. Do not move either page by a full
-        // screen height and never paint both sets of controls at high opacity.
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val p = sheetOffset.value
-            alpha = lyricsPanelSourceAlpha(p)
-            translationY = -8.dp.toPx() * (1f - p.coerceIn(0f, 1f))
-        }.drawWithContent {
+        // A stationary, unattenuated source. Its only visibility transition
+        // is the matte drawn above it. Stop drawing once fully covered.
+        Box(Modifier.fillMaxSize().drawWithContent {
             if (lyricsPanelSourceAlpha(sheetOffset.value) > 0f) drawContent()
         }) {
         if (scrollToLyrics) {
@@ -1225,8 +1192,39 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // Only the new foreground floats in over its already visible matte.
-        // A separate page, without the full-height slide from the recording.
+        // Paint the opaque destination matte OVER the unchanged old scene.
+        // Do not fade the source and the matte independently: source-over
+        // already attenuates everything underneath by exactly (1 - alpha).
+        if (lyricsLayerMounted || lyricsPageComposed) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                alpha = lyricsPanelBackdropAlpha(sheetOffset.value)
+            }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
+                Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
+            if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
+                CapsuleInlineLyricsBackdrop(
+                    colors = if (design == CapsulePlayerDesign.IMMERSIVE) inlineCardColors else transitioningPalette,
+                    immersive = design == CapsulePlayerDesign.IMMERSIVE,
+                    immersiveBitmap = immersiveReflection,
+                    fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                CapsuleLyricsBackdropLayer(
+                    mediaMetadata = mediaMetadata,
+                    immersiveArtworkTone = immersiveArtworkTone,
+                    playerArtworkColors = playerArtworkColors,
+                    playerArtworkField = playerArtworkField,
+                    backdropAnimationTime = backdropAnimationTime,
+                    isVisible = lyricsLayerMounted && !queueState.isExpanded,
+                    instantBackdrop = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            }
+        }
+
+        // The new foreground can become visible only when the matte is fully
+        // opaque. On reversal it disappears before the old screen is exposed.
         if (lyricsLayerMounted || lyricsPageComposed) {
             val blockTouches = !showLyrics || !lyricsAtDestination
             Box(

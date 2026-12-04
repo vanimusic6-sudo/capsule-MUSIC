@@ -171,6 +171,9 @@ class PlayerTransitionArchitectureTest {
         assertTrue(player.contains("transformOrigin = TransformOrigin(0.5f, 1f)"))
         assertFalse(player.contains("alpha = lyricsPanelOpacity(p)"))
         assertTrue(player.contains("translationY = lyricsPanelTravelDp(p).dp.toPx()"))
+        assertFalse(player.contains("alpha = lyricsPanelSourceAlpha(p)"))
+        assertTrue(player.indexOf("if (lyricsPanelSourceAlpha(sheetOffset.value) > 0f) drawContent()") <
+            player.indexOf("alpha = lyricsPanelBackdropAlpha(sheetOffset.value)"))
         assertTrue(player.contains("scaleX = scale"))
         assertTrue(player.contains("scaleY = scale"))
         assertTrue(player.contains("durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs"))

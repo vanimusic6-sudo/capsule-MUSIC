@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -201,8 +203,8 @@ internal fun CapsuleLyricsSearchDialog(
                                 }
                             }
                         }
-                        // Fade through a short handoff rather than superimpose two
-                        // differently sized titles. Keep the reserved header slot fixed.
+                        // Roll titles through their own clipped, centered slot.
+                        // No opacity handoff and no movement of the back/close buttons.
                         Box(Modifier.weight(1f).heightIn(min = 48.dp).clipToBounds(),
                             contentAlignment = Alignment.Center) {
                         AnimatedContent(
@@ -210,12 +212,15 @@ internal fun CapsuleLyricsSearchDialog(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                             transitionSpec = {
-                                fadeIn(tween(125, delayMillis = 65, easing = LyricsSearchPageEasing))
-                                    .togetherWith(fadeOut(tween(85, easing = LyricsSearchPageEasing)))
+                                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                                slideInVertically(tween(195, easing = LyricsSearchPageEasing)) { direction * it }
+                                    .togetherWith(slideOutVertically(tween(195, easing = LyricsSearchPageEasing)) { -direction * it })
                                     .using(null)
                             },
                             label = "lyricsSearchTitle",
                         ) { target ->
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                contentAlignment = Alignment.Center) {
                             Text(
                                 stringResource(when (target) {
                                     LyricsSearchPage.FORM -> R.string.search_lyrics
@@ -228,6 +233,7 @@ internal fun CapsuleLyricsSearchDialog(
                                 textAlign = TextAlign.Center,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
+                            }
                         }
                         }
                         IconButton(onClick = { close(onDismiss) }, enabled = !closing) {

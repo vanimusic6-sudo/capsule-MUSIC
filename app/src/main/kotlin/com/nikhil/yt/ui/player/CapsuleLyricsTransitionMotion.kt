@@ -116,26 +116,32 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Compact fade-through of two complete player modes. Both directions use the
- * same bounded progress. The matte is visible before the incoming ink, so
- * controls never visibly overlap and the cover dissolves into its own colors.
+ * Single coverage handoff. For every frame, the destination ink is either
+ * hidden or painted over a fully opaque matte. The source remains unchanged.
+ * Both directions use the same piecewise curve, and never expose two UIs.
  */
+private const val LyricsMatteCoveredAt = 0.50f
+
 private fun lyricsPanelSmooth(value: Float): Float {
     val t = value.coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
 
+private fun lyricsPanelInkProgress(closed: Float): Float =
+    (closed / LyricsMatteCoveredAt).coerceIn(0f, 1f)
+
 internal fun lyricsPanelScale(closed: Float): Float =
-    1f - 0.015f * closed.coerceIn(0f, 1f)
+    1f - 0.01f * lyricsPanelSmooth(lyricsPanelInkProgress(closed))
 
 internal fun lyricsPanelTravelDp(closed: Float): Float =
-    20f * closed.coerceIn(0f, 1f)
+    12f * lyricsPanelSmooth(lyricsPanelInkProgress(closed))
 
 internal fun lyricsPanelBackdropAlpha(closed: Float): Float =
-    lyricsPanelSmooth((1f - closed) / 0.5f)
+    lyricsPanelSmooth((1f - closed) / (1f - LyricsMatteCoveredAt))
 
+// Actual uncovered fraction, not another compositing layer.
 internal fun lyricsPanelSourceAlpha(closed: Float): Float =
-    lyricsPanelSmooth((closed - 0.46f) / 0.54f)
+    1f - lyricsPanelBackdropAlpha(closed)
 
 internal fun lyricsPanelForegroundAlpha(closed: Float): Float =
-    lyricsPanelSmooth((0.54f - closed) / 0.54f)
+    1f - lyricsPanelSmooth(lyricsPanelInkProgress(closed))
