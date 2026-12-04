@@ -194,7 +194,7 @@ internal fun CapsuleLyricsSearchDialog(
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                            AnimatedVisibility(page != LyricsSearchPage.FORM,
+                            androidx.compose.animation.AnimatedVisibility(page != LyricsSearchPage.FORM,
                                 enter = fadeIn(tween(150)), exit = fadeOut(tween(100))) {
                                 IconButton(onClick = goBack, enabled = page != LyricsSearchPage.FORM && !closing) {
                                     Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
@@ -296,7 +296,7 @@ internal fun CapsuleLyricsSearchDialog(
                                             fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                                            AnimatedVisibility(chosen, enter = fadeIn(tween(150)), exit = fadeOut(tween(100))) {
+                                            androidx.compose.animation.AnimatedVisibility(chosen, enter = fadeIn(tween(150)), exit = fadeOut(tween(100))) {
                                                 Icon(painterResource(R.drawable.check), null, Modifier.size(20.dp), tint = ink)
                                             }
                                         }
