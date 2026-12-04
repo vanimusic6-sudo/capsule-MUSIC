@@ -9,8 +9,8 @@ import org.junit.Test
 class CapsuleLyricsSearchSourceTest {
     @Test fun pickerOffersEveryCurrentProviderWithDistinctNames() {
         val titles = LyricsProviderOrder.supportedProviders.map(::lyricsSearchSourceTitle)
-        assertEquals(11, titles.size)
-        assertEquals(11, titles.distinct().size)
+        assertEquals(8, titles.size)
+        assertEquals(8, titles.distinct().size)
         assertTrue(titles.all { !it.isNullOrBlank() })
     }
 

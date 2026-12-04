@@ -12,14 +12,11 @@ object LyricsProviderOrder {
     const val KUGOU = "KUGOU"
     const val BINIMUM = "BINIMUM"
     const val YOULYPLUS = "YOULYPLUS"
-    const val PAXSENIX = "PAXSENIX"
-    const val PAXSENIX_APPLE_MUSIC = "PAXSENIX_APPLE_MUSIC"
-    const val PAXSENIX_SPOTIFY = "PAXSENIX_SPOTIFY"
     const val YOUTUBE = "YOUTUBE"
 
     val supportedProviders = listOf(
         BETTER_LYRICS_PORTATO, BETTER_LYRICS, LRCLIB, YOUTUBE_SYNCED,
-        KUGOU, BINIMUM, YOULYPLUS, PAXSENIX_APPLE_MUSIC, PAXSENIX_SPOTIFY, PAXSENIX, YOUTUBE,
+        KUGOU, BINIMUM, YOULYPLUS, YOUTUBE,
     )
     private val supportedSet = supportedProviders.toSet()
     private val retired = setOf(

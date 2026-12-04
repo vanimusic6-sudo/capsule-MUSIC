@@ -1041,7 +1041,4 @@
     <string name="capsule_lyrics_preview_unavailable">Предпросмотр недоступен</string>
     <string name="sponsorblock_audio_title">SponsorBlock для треков</string>
     <string name="sponsorblock_audio_description">Пропуск рекламы авторов и немузыкальных вставок. Данные: SponsorBlock, CC BY-NC-SA 4.0.</string>
-    <string name="paxsenix_api_key_title">API-ключ Paxsenix</string>
-    <string name="paxsenix_api_key_hint">Введите собственный ключ. Он хранится в памяти до закрытия процесса приложения; пустое поле удаляет ключ.</string>
-    <string name="paxsenix_api_key_configured">Ключ настроен для текущего сеанса</string>
 </resources>

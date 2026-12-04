@@ -52,11 +52,6 @@ val EnableNetEaseKey = booleanPreferencesKey("enableNetEase")
  * Enabled for new installations by release preference. Existing users keep
  * their saved choice; relay and retrieval logic are unchanged.
  */
-// Legacy name retained as the shared Paxsenix family switch.
-val EnablePaxsenixAppleMusicKey = booleanPreferencesKey("enablePaxsenixAppleMusic")
-val EnablePaxsenixAppleSourceKey = booleanPreferencesKey("enablePaxsenixAppleSource")
-val EnablePaxsenixSpotifySourceKey = booleanPreferencesKey("enablePaxsenixSpotifySource")
-val EnablePaxsenixMusixmatchSourceKey = booleanPreferencesKey("enablePaxsenixMusixmatchSource")
 /** UI-only choice: never changes playback or rewrites other preferences. */
 val SettingsAdvancedModeKey = booleanPreferencesKey("settingsAdvancedModeV1")
 /** Set only when the first developer-mode warning is acknowledged. */

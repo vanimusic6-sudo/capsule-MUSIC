@@ -5,10 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LyricsProviderOrderTest {
-    @Test fun elevenProvidersUseRequestedOrder() {
+    @Test fun eightProvidersUseRequestedOrder() {
         assertEquals(
             listOf("BETTER_LYRICS_PORTATO", "BETTER_LYRICS", "LRCLIB",
-                "YOUTUBE_SYNCED", "KUGOU", "BINIMUM", "YOULYPLUS", "PAXSENIX_APPLE_MUSIC", "PAXSENIX_SPOTIFY", "PAXSENIX", "YOUTUBE"),
+                "YOUTUBE_SYNCED", "KUGOU", "BINIMUM", "YOULYPLUS", "YOUTUBE"),
             LyricsProviderOrder.resolve(null),
         )
     }
@@ -32,5 +32,13 @@ class LyricsProviderOrderTest {
     @Test fun oldYoutubeIdStaysPlainAndSyncedGetsSeparateId() {
         assertEquals("YOUTUBE", LyricsProviderOrder.YOUTUBE)
         assertEquals("YOUTUBE_SYNCED", LyricsProviderOrder.YOUTUBE_SYNCED)
+    }
+    @Test fun removedPaxsenixSourcesDoNotResetCustomOrder() {
+        val actual = LyricsProviderOrder.resolve(
+            "KUGOU,PAXSENIX_APPLE_MUSIC,YOULYPLUS,PAXSENIX_SPOTIFY,LRCLIB,PAXSENIX",
+        )
+        assertEquals(listOf("KUGOU", "YOULYPLUS", "LRCLIB"), actual.take(3))
+        assertEquals(LyricsProviderOrder.supportedProviders.toSet(), actual.toSet())
+        assertFalse(actual.any { it.startsWith("PAXSENIX") })
     }
 }

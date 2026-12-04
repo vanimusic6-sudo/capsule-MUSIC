@@ -51,9 +51,6 @@ constructor(
             LyricsProviderOrder.KUGOU to KugouLyricsProvider,
             LyricsProviderOrder.BINIMUM to BinimumLyricsProvider,
             LyricsProviderOrder.YOULYPLUS to LyricsPlusLyricsProvider,
-            LyricsProviderOrder.PAXSENIX_APPLE_MUSIC to PaxsenixAppleLyricsProvider,
-            LyricsProviderOrder.PAXSENIX_SPOTIFY to PaxsenixSpotifyLyricsProvider,
-            LyricsProviderOrder.PAXSENIX to PaxsenixLyricsProvider,
             LyricsProviderOrder.YOUTUBE to YouTubeLyricsProvider,
         )
 
