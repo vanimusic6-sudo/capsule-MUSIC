@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -48,15 +49,17 @@ internal class AudioSponsorBlock {
         .callTimeout(5, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false)
+        .connectionPool(ConnectionPool(0, 30, TimeUnit.SECONDS))
         .build()
     private val cache = object : LinkedHashMap<String, List<AudioSponsorSegment>>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<AudioSponsorSegment>>?) =
             size > 96
     }
     @Volatile private var retryAfterElapsed = 0L
+    @Volatile private var closed = false
 
     suspend fun segments(id: String, online: Boolean): List<AudioSponsorSegment> {
-        if (!isYouTubeId(id)) return emptyList()
+        if (closed || !isYouTubeId(id)) return emptyList()
         cache[id]?.let { return it }
         if (!online || android.os.SystemClock.elapsedRealtime() < retryAfterElapsed) return emptyList()
         val url = "https://sponsor.ajay.app/api/skipSegments/".toHttpUrl().newBuilder()
@@ -80,10 +83,17 @@ internal class AudioSponsorBlock {
                             when {
                                 r.code == 404 -> emptyList()
                                 r.code == 429 -> {
-                                    val seconds = r.header("Retry-After")?.toLongOrNull()
-                                        ?.coerceIn(60L, Long.MAX_VALUE / 1000L) ?: 600L
+                                    val header = r.header("Retry-After")?.trim()
+                                    val requestedMs = header?.toLongOrNull()
+                                        ?.coerceIn(0L, Long.MAX_VALUE / 1000L)?.times(1000L)
+                                        ?: header?.let {
+                                            runCatching {
+                                                java.time.ZonedDateTime.parse(it, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                                                    .toInstant().toEpochMilli() - System.currentTimeMillis()
+                                            }.getOrNull()
+                                        }
+                                    val wait = maxOf(600_000L, requestedMs ?: 0L)
                                     val now = android.os.SystemClock.elapsedRealtime()
-                                    val wait = seconds * 1000L
                                     retryAfterElapsed = if (wait > Long.MAX_VALUE - now) Long.MAX_VALUE else now + wait
                                     null
                                 }
@@ -100,13 +110,15 @@ internal class AudioSponsorBlock {
                 }
             })
         }
+        if (closed) return emptyList()
         if (result != null) cache[id] = result
         return result.orEmpty()
     }
 
     fun close() {
+        closed = true
         client.dispatcher.cancelAll()
-        client.connectionPool.evictAll()
+        // No idle TLS sockets: do not evict/close them on the player looper.
         cache.clear()
     }
 

@@ -2367,12 +2367,22 @@ class MusicService :
         // request SponsorBlock. Changing selection cancels the old lookup.
         combine(
             dataStore.data.map { it[SponsorBlockAudioKey] ?: false }.distinctUntilChanged(),
-            currentMediaMetadata.map { it?.id }.distinctUntilChanged(),
+            combine(currentMediaMetadata, videoPlaybackState, togetherSessionState) { metadata, video, together ->
+                metadata?.id?.takeIf { id ->
+                    !(video.mediaId == id && video.preferredMode == CapsulePlaybackMode.VIDEO) &&
+                        together is com.nikhil.yt.together.TogetherSessionState.Idle
+                }
+            }.distinctUntilChanged(),
             connectivityObserver.networkStatus,
         ) { enabled, id, online -> Triple(enabled, id, online) }
             .distinctUntilChanged()
             .collectLatest(scope) { (enabled, id, online) ->
                 if (!enabled || id == null || !AudioSponsorBlock.isYouTubeId(id)) return@collectLatest
+                // Never compete with startup resolution or request data for
+                // a paused queue item. Lookup starts after actual playback.
+                sponsorBlockPlaying.first { it }
+                if (player.currentMediaItem?.mediaId != id || isCurrentCapsuleVideoItem() ||
+                    isCompanionVideoRequested()) return@collectLatest
                 val segments = sponsorBlock.segments(id, online)
                 if (segments.isEmpty()) return@collectLatest
                 val skipped = mutableSetOf<AudioSponsorSegment>()
@@ -2390,6 +2400,9 @@ class MusicService :
                             skipped.add(next)
                             player.seekTo(next.endMs)
                         }
+                        if (duration > 0L && segments.none {
+                            it !in skipped && kotlin.math.abs(it.durationMs - duration) <= 1000L
+                        }) break
                     }
                     delay(150L)
                 }
