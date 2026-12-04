@@ -76,7 +76,8 @@ fun LyricsScreen(
         mutableStateOf<Long?>(null)
     }
 
-    LaunchedEffect(mediaMetadata.id, player, isVisible, onScreen, isPlaying) {
+    val positionRevision by playerConnection.positionDiscontinuityRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(mediaMetadata.id, player, isVisible, onScreen, isPlaying, positionRevision) {
         // This is a display clock, not playback state. Hidden/backgrounded/paused surfaces should
         // do zero periodic work. A pause reads the final position once and sleeps until playback
         // resumes or the user seeks.

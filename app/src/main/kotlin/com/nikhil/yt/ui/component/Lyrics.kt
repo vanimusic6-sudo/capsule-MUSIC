@@ -773,7 +773,12 @@ fun Lyrics(
     val selectedIndices = remember { mutableStateListOf<Int>() }
     var showMaxSelectionToast by remember { mutableStateOf(false) }
 
-    val lazyListState = rememberLazyListState()
+    // Start near the live lyric on the very first layout, not at row zero.
+    // The exact centre correction below is performed before the list draws.
+    val lazyListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = currentLineIndex.coerceAtLeast(0),
+    )
+    val seekHandoffAlpha = remember { mutableStateOf(1f) }
     val latestContentReady = androidx.compose.runtime.rememberUpdatedState(onContentReady)
     // Cached lyrics are centered before the first visible page frame. A cache miss
     // may show the normal loading UI, but must never hold the transition on network.
@@ -938,8 +943,40 @@ fun Lyrics(
                 }
                 return
             }
+            if (itemInfo == null && animated && !seek && initialScrollDone && nearby > 6) {
+                // A long automatic seek (including a SponsorBlock cut) must
+                // not fling through dozens of skipped lyrics or visibly snap.
+                // Only the document ink dissolves; the player stays fixed.
+                try {
+                    androidx.compose.animation.core.animate(
+                        initialValue = seekHandoffAlpha.value,
+                        targetValue = 0f,
+                        animationSpec = tween(105, easing = CapsuleStandardEasing),
+                    ) { value, _ -> seekHandoffAlpha.value = value }
+                    lazyListState.scrollToItem(targetIndex)
+                    withFrameNanos { }
+                    val positioned = lazyListState.layoutInfo
+                    val row = positioned.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+                    if (row != null) {
+                        val center = (positioned.viewportStartOffset + positioned.viewportEndOffset) / 2
+                        val correction = row.offset + row.size / 2 - center
+                        if (abs(correction) > 1) lazyListState.scrollBy(correction.toFloat())
+                    }
+                    withFrameNanos { }
+                    androidx.compose.animation.core.animate(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = tween(175, easing = CapsuleStandardEasing),
+                    ) { value, _ -> seekHandoffAlpha.value = value }
+                } finally {
+                    // A new lyric, manual gesture or close may cancel this
+                    // coroutine. Never leave the document invisible.
+                    seekHandoffAlpha.value = 1f
+                }
+                return
+            }
             if (itemInfo == null) {
-                // Opening/restoration and large seeks remain direct positioning.
+                // Opening/restoration and slider seeks position directly.
                 lazyListState.scrollToItem(targetIndex)
                 withFrameNanos { }
                 itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
@@ -1042,8 +1079,40 @@ fun Lyrics(
     }
 
     var seekRevision by remember(playerConnection.player) { mutableIntStateOf(0) }
+    // Media3 publishes the actual post-seek position for both the service's
+    // SponsorBlock seek and normal controls. Do not subtract skipped time:
+    // synchronized lyrics belong to the original media timeline.
+    val onTimelineSeek = androidx.compose.runtime.rememberUpdatedState<(Player.PositionInfo, Player.PositionInfo, Int) -> Unit> {
+        oldPosition, newPosition, reason ->
+        val id = mediaMetadata?.id
+        if ((reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) &&
+            id != null && oldPosition.mediaItem?.mediaId == id &&
+            newPosition.mediaItem?.mediaId == id && isVisible && !isAppMinimized &&
+            isSynced && sliderPositionProvider() == null
+        ) {
+            val position = playbackClock.reset(newPosition.positionMs)
+            currentPlaybackPosition = (position + wordSyncLeadMs).coerceAtLeast(0L)
+            val target = findCurrentLineIndex(
+                lines, position, leadMs = lineSyncLeadMs, instrumentalLeadMs = userOffsetMs,
+            )
+            currentLineIndex = target
+            if (!isManualScrolling && !isSelectionModeActive && !isReturningToSync) {
+                returnFocusHoldIndex = -1
+                deferredCurrentLineIndex = target
+            }
+        }
+    }
     DisposableEffect(playerConnection.player) {
         val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                onTimelineSeek.value(oldPosition, newPosition, reason)
+            }
+
             override fun onEvents(player: Player, events: Player.Events) {
                 if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
                     events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
@@ -1447,7 +1516,13 @@ fun Lyrics(
             modifier = Modifier
                 .graphicsLayer {
                     val bridge = returnBridgeProgress.value
-                    if (bridge > 0f && returnBridgeDirection != 0) {
+                    val anchored = !isSynced || currentLineIndex !in lines.indices || initialScrollDone
+                    if (!anchored) {
+                        // The sheet's optical reveal runs independently, but
+                        // an uncentered lyric list must never travel into view.
+                        translationY = 0f
+                        alpha = 0f
+                    } else if (bridge > 0f && returnBridgeDirection != 0) {
                         val outgoing =
                             bridge <= 0.5f
                         val phase =
@@ -1473,7 +1548,7 @@ fun Lyrics(
                         }
                     } else {
                         translationY = 0f
-                        alpha = 1f
+                        alpha = seekHandoffAlpha.value
                     }
                 }
                 .smoothFadingEdge(top = 72.dp, bottom = 72.dp)

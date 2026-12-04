@@ -247,4 +247,16 @@ class PlayerTransitionArchitectureTest {
         // Manual editor resize is still persisted as before.
         assertTrue(content.contains("onArtworkHeightScaleChange(heightScale)"))
     }
+    @Test fun lyricsOpeningAndExternalSeekKeepThePlayerStationary() {
+        val player = source("com/nikhil/yt/ui/player/Player.kt")
+        val lyrics = source("com/nikhil/yt/ui/component/Lyrics.kt")
+        val screen = source("com/nikhil/yt/ui/player/LyricsScreen.kt")
+        assertTrue(player.contains("LyricsPanelOpenMs = 425"))
+        assertTrue(player.contains("LyricsPanelCloseMs = 410"))
+        assertTrue(lyrics.contains("initialFirstVisibleItemIndex = currentLineIndex.coerceAtLeast(0)"))
+        assertTrue(lyrics.contains("if (!anchored) {"))
+        assertTrue(lyrics.contains("playbackClock.reset(newPosition.positionMs)"))
+        assertTrue(lyrics.contains("newPosition.mediaItem?.mediaId == id"))
+        assertTrue(screen.contains("isPlaying, positionRevision)"))
+    }
 }

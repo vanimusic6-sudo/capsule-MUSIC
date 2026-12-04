@@ -42,6 +42,20 @@ class LyricsPlaybackClockTest {
         assertEquals(0L, clock.update(0, 64_000_000, 1f, false, 180_000))
     }
 
+    @Test fun sponsorBlockSeekRebasesToOriginalMediaTimeWithoutAccumulatingCutDuration() {
+        val clock = LyricsPlaybackClock()
+        clock.update(12_000, 0, 1f, true, 180_000)
+        clock.update(12_000, 16_666_667, 1f, true, 180_000)
+        assertEquals(24_000L, clock.reset(24_000))
+        assertEquals(24_000L, clock.update(24_000, 33_333_334, 1f, true, 180_000))
+        assertEquals(24_017L, clock.update(24_000, 50_000_001, 1f, true, 180_000))
+        assertEquals(71_000L, clock.reset(71_000))
+        assertEquals(71_000L, clock.update(71_000, 66_666_668, 1f, true, 180_000))
+        // A user replaying the skipped part does not inherit a previous cut offset.
+        assertEquals(13_000L, clock.reset(13_000))
+        assertEquals(13_000L, clock.update(13_000, 83_333_335, 1f, false, 180_000))
+    }
+
     @Test fun pauseBufferingScrubbingAndSuppressionNeverExtrapolate() {
         val clock = LyricsPlaybackClock()
         clock.update(10_000, 0, 1f, true, 180_000)
