@@ -1039,4 +1039,6 @@
     <string name="capsule_lyrics_preview">Предпросмотр текста</string>
     <string name="capsule_lyrics_apply">Применить этот текст</string>
     <string name="capsule_lyrics_preview_unavailable">Предпросмотр недоступен</string>
+    <string name="sponsorblock_audio_title">SponsorBlock для треков</string>
+    <string name="sponsorblock_audio_description">Пропуск рекламы авторов и немузыкальных вставок. Данные: SponsorBlock, CC BY-NC-SA 4.0.</string>
 </resources>

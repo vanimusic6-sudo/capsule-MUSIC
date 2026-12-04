@@ -909,25 +909,33 @@ fun Lyrics(
                         val anchor = layout.viewportStartOffset + height * 0.5f
                         val measured = visible.firstOrNull { it.index == targetIndex }
                         val nearest = visible.minByOrNull { abs(it.index - targetIndex) } ?: break
-                        val average = visible.map { it.size }.average().toFloat().coerceAtLeast(1f)
+                        // Use only the direction of a not-yet-measured row.
+                        // An average-height estimate can overrun a wrapped
+                        // block, then visibly reverse for a second correction.
                         val error = if (measured != null) measured.offset + measured.size * 0.5f - anchor
-                        else nearest.offset + nearest.size * 0.5f - anchor +
-                            (targetIndex - nearest.index) * average
-                        if (measured != null && abs(error) <= 1.5f) {
+                        else if (targetIndex > nearest.index) height * 0.45f else -height * 0.45f
+                        if (measured != null && abs(error) <= 1.5f && abs(velocity) < 12f) {
                             settledFrames++
-                            velocity = 0f
                             if (settledFrames >= 3) break
                         } else {
                             settledFrames = 0
-                            val desired = (error * 12f).coerceIn(-height * 3.5f, height * 3.5f)
-                            velocity += (desired - velocity) * (1f - exp(-dt * 22f))
-                            // Never overshoot or reverse due to an obsolete estimate.
-                            val delta = (velocity * dt).coerceIn(minOf(0f, error), maxOf(0f, error))
-                            scrollBy(delta)
                         }
-                        // No visible final snap, even if a gesture or a new
-                        // lyric changes layout at the end of this bounded pass.
-                        if (now - startFrame >= 900_000_000L) break
+                        // Exact critically damped step, with a continuous
+                        // velocity state as the real row enters the viewport.
+                        // This avoids the overshoot of a delayed velocity servo.
+                        val omega = 15f
+                        val decay = exp(-omega * dt)
+                        val directedVelocity = velocity.coerceIn(
+                            minOf(0f, error * omega), maxOf(0f, error * omega),
+                        )
+                        val c = omega * error - directedVelocity
+                        val remaining = (error + c * dt) * decay
+                        val delta = (error - remaining).coerceIn(minOf(0f, error), maxOf(0f, error))
+                        velocity = ((directedVelocity + omega * c * dt) * decay)
+                            .coerceIn(-height * 3f, height * 3f)
+                        scrollBy(delta.coerceIn(-height * 3f * dt, height * 3f * dt))
+                        // No final snap and no second correction pass.
+                        if (now - startFrame >= 1_250_000_000L) break
                     }
                 }
                 return

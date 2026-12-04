@@ -125,6 +125,7 @@ import com.nikhil.yt.constants.PersistentQueueKey
 import com.nikhil.yt.constants.PlayerVolumeKey
 import com.nikhil.yt.constants.RepeatModeKey
 import com.nikhil.yt.constants.SkipSilenceKey
+import com.nikhil.yt.constants.SponsorBlockAudioKey
 import com.nikhil.yt.constants.SmartTrimmerKey
 import com.nikhil.yt.constants.StopMusicOnTaskClearKey
 import com.nikhil.yt.constants.TogetherClientIdKey
@@ -541,6 +542,8 @@ class MusicService :
     private var scopeJob = SupervisorJob()
     private var scope = CoroutineScope(Dispatchers.Main + scopeJob)
     private var ioScope = CoroutineScope(Dispatchers.IO + scopeJob)
+    private val sponsorBlock = AudioSponsorBlock()
+    private val sponsorBlockPlaying = MutableStateFlow(false)
     // System controllers keep this loader for the complete session lifetime. Never bind it to
     // a replaceable UI/service scope: one failed image must not cancel likes or future covers.
     private val sessionArtworkScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -2357,6 +2360,38 @@ class MusicService :
                     reloadAudioResolveConfig(
                         clientOrder.firstOrNull() ?: policy.playbackClientOverrideId,
                     )
+                }
+            }
+
+        // Only the opted-in, currently selected YouTube audio item may
+        // request SponsorBlock. Changing selection cancels the old lookup.
+        combine(
+            dataStore.data.map { it[SponsorBlockAudioKey] ?: false }.distinctUntilChanged(),
+            currentMediaMetadata.map { it?.id }.distinctUntilChanged(),
+            connectivityObserver.networkStatus,
+        ) { enabled, id, online -> Triple(enabled, id, online) }
+            .distinctUntilChanged()
+            .collectLatest(scope) { (enabled, id, online) ->
+                if (!enabled || id == null || !AudioSponsorBlock.isYouTubeId(id)) return@collectLatest
+                val segments = sponsorBlock.segments(id, online)
+                if (segments.isEmpty()) return@collectLatest
+                val skipped = mutableSetOf<AudioSponsorSegment>()
+                while (true) {
+                    sponsorBlockPlaying.first { it }
+                    if (player.currentMediaItem?.mediaId != id) break
+                    if (player.isPlaying && player.isCurrentMediaItemSeekable &&
+                        !isCurrentCapsuleVideoItem() && !isCompanionVideoRequested() &&
+                        togetherSessionState.value is com.nikhil.yt.together.TogetherSessionState.Idle
+                    ) {
+                        val duration = player.duration
+                        val position = player.currentPosition
+                        val next = audioSponsorTarget(segments, skipped, duration, position)
+                        if (next != null) {
+                            skipped.add(next)
+                            player.seekTo(next.endMs)
+                        }
+                    }
+                    delay(150L)
                 }
             }
 
@@ -4702,6 +4737,7 @@ class MusicService :
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         super.onIsPlayingChanged(isPlaying)
+        sponsorBlockPlaying.value = isPlaying
         // The paused lookahead can sleep for 30 s. Real audio resuming
         // re-evaluates its deadline immediately without a wake-up timer.
         if (isPlaying && prefetchScheduleJob?.isActive == true) prefetchUpcomingAudio()
@@ -6809,6 +6845,8 @@ class MusicService :
     }
 
     override fun onDestroy() {
+        sponsorBlockPlaying.value = false
+        sponsorBlock.close()
         sessionArtworkScope.cancel()
         nativeMediaCardCheckJob?.cancel()
         if (::mediaSession.isInitialized && nativeMediaCardFallback.rescueActive) {

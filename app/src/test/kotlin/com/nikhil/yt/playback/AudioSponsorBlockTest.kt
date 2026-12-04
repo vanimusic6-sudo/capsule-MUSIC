@@ -1,0 +1,26 @@
+package com.nikhil.yt.playback
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class AudioSponsorBlockTest {
+    @Test fun matchingDurationAndCategoryAreRequired() {
+        val segment = AudioSponsorSegment(1000, 5000, 20000)
+        assertEquals(segment, audioSponsorTarget(listOf(segment), emptySet(), 20000, 2000))
+        assertNull(audioSponsorTarget(listOf(segment), emptySet(), 30000, 2000))
+        assertNull(audioSponsorTarget(listOf(segment), setOf(segment), 20000, 2000))
+        assertNull(audioSponsorTarget(listOf(segment), emptySet(), 20000, 5000))
+        assertNull(audioSponsorTarget(listOf(segment.copy(endMs = 19000)), emptySet(), 20000, 2000))
+    }
+    @Test fun onlyTheExactHashBucketItemAndSkipActionsAreUsed() {
+        val body = """[{"videoID":"other","segments":[]},{"videoID":"abcdefghijk","segments":[
+        {"segment":[1,5],"videoDuration":20,"category":"sponsor","actionType":"skip"},
+        {"segment":[2,6],"videoDuration":20,"category":"sponsor","actionType":"mute"},
+        {"segment":[2,6],"videoDuration":0,"category":"music_offtopic","actionType":"skip"}
+        ]}]"""
+        assertEquals(listOf(AudioSponsorSegment(1000, 5000, 20000)),
+            parseAudioSponsorSegments(body, "abcdefghijk"))
+        assertTrue(parseAudioSponsorSegments(body, "xxxxxxxxxxx").isEmpty())
+        assertEquals(4, AudioSponsorBlock.hashPrefix("abcdefghijk").length)
+    }
+}

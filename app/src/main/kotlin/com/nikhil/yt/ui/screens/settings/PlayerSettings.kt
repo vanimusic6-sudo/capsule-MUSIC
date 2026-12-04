@@ -73,6 +73,7 @@ import com.nikhil.yt.constants.PauseOnDeviceMuteKey
 import com.nikhil.yt.constants.PermanentShuffleKey
 import com.nikhil.yt.constants.PersistentQueueKey
 import com.nikhil.yt.constants.SkipSilenceKey
+import com.nikhil.yt.constants.SponsorBlockAudioKey
 import com.nikhil.yt.constants.StopMusicOnTaskClearKey
 import com.nikhil.yt.innertube.models.YouTubeClientUpstream
 import com.nikhil.yt.extensions.CapsuleAudioOffloadAvailability
@@ -223,6 +224,8 @@ fun PlayerSettings(
             SkipSilenceKey,
             defaultValue = false,
         )
+    val (sponsorBlockAudio, onSponsorBlockAudioChange) =
+        rememberPreference(SponsorBlockAudioKey, defaultValue = false)
     val (audioNormalization, onAudioNormalizationChange) =
         rememberPreference(
             AudioNormalizationKey,
@@ -440,6 +443,14 @@ fun PlayerSettings(
                 isEnabled = !audioOffload,
             )
         }
+
+        SwitchPreference(
+            title = { Text(stringResource(R.string.sponsorblock_audio_title)) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_wave), null) },
+            description = stringResource(R.string.sponsorblock_audio_description),
+            checked = sponsorBlockAudio,
+            onCheckedChange = onSponsorBlockAudioChange,
+        )
 
         CapsulePreviewPreference(SettingPreviewKind.NORMALIZATION, audioNormalization.toString(), enabled = true) {
             SwitchPreference(

@@ -118,6 +118,7 @@ enum class PlayerStreamClient {
 val PersistentQueueKey = booleanPreferencesKey("persistentQueue")
 val PermanentShuffleKey = booleanPreferencesKey("permanentShuffle")
 val SkipSilenceKey = booleanPreferencesKey("skipSilence")
+val SponsorBlockAudioKey = booleanPreferencesKey("sponsorBlockAudioV1")
 val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 /** Adds an uncalibrated *software* output ceiling when headphones are used. */
 val SafeListeningEnabledKey = booleanPreferencesKey("safeListeningEnabled")

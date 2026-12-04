@@ -1,0 +1,148 @@
+/* Capsule MUSIC — optional read-only SponsorBlock integration. GPL-3.0.
+ * Segment data: SponsorBlock contributors, CC BY-NC-SA 4.0.
+ * https://sponsor.ajay.app/ — https://creativecommons.org/licenses/by-nc-sa/4.0/
+ */
+package com.nikhil.yt.playback
+
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
+internal data class AudioSponsorSegment(val startMs: Long, val endMs: Long, val durationMs: Long)
+
+/** Fail closed for different audio/video edits or implausible community data. */
+internal fun audioSponsorTarget(
+    segments: List<AudioSponsorSegment>,
+    skipped: Set<AudioSponsorSegment>,
+    durationMs: Long,
+    positionMs: Long,
+): AudioSponsorSegment? {
+    if (durationMs <= 0 || positionMs < 0 || positionMs >= durationMs) return null
+    val eligible = segments.filter {
+        it.durationMs > 0 && abs(it.durationMs - durationMs) <= 1000L &&
+            it.startMs >= 0 && it.endMs in (it.startMs + 500L)..durationMs &&
+            it.endMs - it.startMs <= durationMs / 2
+    }
+    // Bound aggregate cuts, including overlapping segments.
+    if (eligible.sumOf { it.endMs - it.startMs } > durationMs / 2) return null
+    return eligible.filter { it !in skipped && positionMs >= it.startMs &&
+        positionMs < it.endMs - 100L }.maxByOrNull { it.endMs }
+}
+
+internal class AudioSponsorBlock {
+    private val client = OkHttpClient.Builder()
+        .callTimeout(5, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .build()
+    private val cache = object : LinkedHashMap<String, List<AudioSponsorSegment>>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<AudioSponsorSegment>>?) =
+            size > 96
+    }
+    @Volatile private var retryAfterElapsed = 0L
+
+    suspend fun segments(id: String, online: Boolean): List<AudioSponsorSegment> {
+        if (!isYouTubeId(id)) return emptyList()
+        cache[id]?.let { return it }
+        if (!online || android.os.SystemClock.elapsedRealtime() < retryAfterElapsed) return emptyList()
+        val url = "https://sponsor.ajay.app/api/skipSegments/".toHttpUrl().newBuilder()
+            .addPathSegment(hashPrefix(id))
+            .addQueryParameter("categories", "[\"sponsor\",\"music_offtopic\"]")
+            .addQueryParameter("actionType", "skip")
+            .build()
+        val request = Request.Builder().url(url)
+            .header("User-Agent", "CapsuleMusic/SponsorBlock")
+            .build()
+        val result = suspendCancellableCoroutine<List<AudioSponsorSegment>?> { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resume(null)
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val parsed = response.use { r ->
+                        try {
+                            when {
+                                r.code == 404 -> emptyList()
+                                r.code == 429 -> {
+                                    val seconds = r.header("Retry-After")?.toLongOrNull()
+                                        ?.coerceIn(60L, Long.MAX_VALUE / 1000L) ?: 600L
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    val wait = seconds * 1000L
+                                    retryAfterElapsed = if (wait > Long.MAX_VALUE - now) Long.MAX_VALUE else now + wait
+                                    null
+                                }
+                                !r.isSuccessful -> null
+                                else -> {
+                                    val bytes = r.peekBody(512L * 1024L + 1L).bytes()
+                                    if (bytes.size > 512 * 1024) null
+                                    else parseAudioSponsorSegments(bytes.toString(Charsets.UTF_8), id)
+                                }
+                            }
+                        } catch (_: Exception) { null }
+                    }
+                    continuation.resume(parsed)
+                }
+            })
+        }
+        if (result != null) cache[id] = result
+        return result.orEmpty()
+    }
+
+    fun close() {
+        client.dispatcher.cancelAll()
+        client.connectionPool.evictAll()
+        cache.clear()
+    }
+
+    companion object {
+        private val idPattern = Regex("[A-Za-z0-9_-]{11}")
+        fun isYouTubeId(id: String): Boolean = idPattern.matches(id)
+        internal fun hashPrefix(id: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+            val alphabet = "0123456789abcdef"
+            return buildString(4) {
+                for (i in 0..1) {
+                    val value = digest[i].toInt() and 255
+                    append(alphabet[value shr 4]); append(alphabet[value and 15])
+                }
+            }
+        }
+    }
+}
+
+internal fun parseAudioSponsorSegments(body: String, id: String): List<AudioSponsorSegment> {
+    fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
+    fun millis(value: String?): Long? = value?.toDoubleOrNull()
+        ?.takeIf { it.isFinite() && it >= 0.0 && it <= 86_400.0 }?.let { (it * 1000.0).toLong() }
+    val root = Json.parseToJsonElement(body) as? JsonArray ?: return emptyList()
+    val match = root.asSequence().filterIsInstance<JsonObject>()
+        .firstOrNull { it.string("videoID") == id } ?: return emptyList()
+    val entries = match["segments"] as? JsonArray ?: return emptyList()
+    return entries.asSequence().take(128).filterIsInstance<JsonObject>().mapNotNull { entry ->
+        if (entry.string("category") !in setOf("sponsor", "music_offtopic") ||
+            entry.string("actionType") != "skip") return@mapNotNull null
+        val range = entry["segment"] as? JsonArray ?: return@mapNotNull null
+        if (range.size != 2) return@mapNotNull null
+        val start = millis((range[0] as? JsonPrimitive)?.contentOrNull) ?: return@mapNotNull null
+        val end = millis((range[1] as? JsonPrimitive)?.contentOrNull) ?: return@mapNotNull null
+        val duration = millis(entry.string("videoDuration")) ?: return@mapNotNull null
+        if (duration <= 0 || end <= start || end > duration + 1000L) return@mapNotNull null
+        AudioSponsorSegment(start, end, duration)
+    }.distinct().sortedBy { it.startMs }.toList()
+}

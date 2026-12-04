@@ -1119,4 +1119,6 @@ Capsule will only extract your token, and everything else is stored locally.</st
     <string name="capsule_lyrics_preview">Lyrics preview</string>
     <string name="capsule_lyrics_apply">Use these lyrics</string>
     <string name="capsule_lyrics_preview_unavailable">Preview unavailable</string>
+    <string name="sponsorblock_audio_title">SponsorBlock for tracks</string>
+    <string name="sponsorblock_audio_description">Skip marked sponsor and non-music segments. Data: SponsorBlock, CC BY-NC-SA 4.0.</string>
 </resources>

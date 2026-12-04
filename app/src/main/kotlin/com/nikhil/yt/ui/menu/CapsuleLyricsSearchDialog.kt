@@ -222,8 +222,8 @@ internal fun CapsuleLyricsSearchDialog(
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithCache {
                                 val feather = Brush.verticalGradient(
-                                    0f to Color.Transparent, 0.27f to Color.Black,
-                                    0.73f to Color.Black, 1f to Color.Transparent,
+                                    0f to Color.Transparent, 0.10f to Color.Black,
+                                    0.90f to Color.Black, 1f to Color.Transparent,
                                 )
                                 onDrawWithContent {
                                     drawContent()
@@ -236,8 +236,8 @@ internal fun CapsuleLyricsSearchDialog(
                             contentAlignment = Alignment.Center,
                             transitionSpec = {
                                 val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                slideInVertically(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)) { direction * it }
-                                    .togetherWith(slideOutVertically(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)) { -direction * it })
+                                slideInVertically(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)) { direction * it / 3 }
+                                    .togetherWith(slideOutVertically(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)) { -direction * it / 3 })
                                     .using(null)
                             },
                             label = "lyricsSearchTitle",
@@ -255,12 +255,13 @@ internal fun CapsuleLyricsSearchDialog(
                                     LyricsSearchPage.RESULTS -> R.string.capsule_lyrics_results
                                 }),
                                 modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                    val tail = ((opticalProgress - 0.46f) / 0.54f).coerceIn(0f, 1f)
-                                    val eased = tail * tail * (3f - 2f * tail)
-                                    // The title stays crisp at rest. Defocus and dim
-                                    // only as it leaves the visible title slot.
-                                    alpha = 1f - eased * 0.86f
-                                    val radius = (4.5f * eased).dp.toPx()
+                                    val progress = opticalProgress.coerceIn(0f, 1f)
+                                    // Complementary ink weights maintain a readable
+                                    // title through the handoff; short travel avoids
+                                    // the empty middle of the previous full-height roll.
+                                    val eased = progress * progress * (3f - 2f * progress)
+                                    alpha = 1f - eased
+                                    val radius = (3.5f * eased).dp.toPx()
                                     renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && radius >= 0.5f)
                                         BlurEffect(radius, radius, TileMode.Clamp) else null
                                 },

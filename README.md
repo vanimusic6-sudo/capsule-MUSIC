@@ -54,3 +54,7 @@ Historical dated reports describe the revision they audited; the architecture an
 ## License
 
 See [LICENSE](LICENSE).
+
+### Optional SponsorBlock for audio
+
+Capsule's optional, non-commercial SponsorBlock integration uses community segment data from [SponsorBlock](https://sponsor.ajay.app/) by Ajay Ramachandran and contributors, licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) ([API/database terms](https://github.com/ajayyy/SponsorBlock/wiki/Database-and-API-License)). The integration is independently written and does not bundle the database. Segment data is cached only in memory, filtered to the selected video and matching duration, and no skip statistics are sent. Commercial use of this API requires separate permission. Capsule's source-code license is unchanged.
