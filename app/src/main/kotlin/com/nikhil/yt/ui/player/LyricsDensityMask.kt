@@ -95,6 +95,9 @@ private fun buildDensityShader(): String = buildString {
     appendLine("uniform float ink;")
     appendLine("half4 main(float2 pixel) {")
     appendLine("  float2 uv = pixel / viewport;")
+    // Smooth mirror coordinate, identical to the JVM/texture path.
+    appendLine("  float horizontal = 2.0 * uv.x - 1.0;")
+    appendLine("  uv.x = horizontal * horizontal;")
     appendLine("  float total = 0.0; float weighted = 0.0;")
     LyricsDensityCenters.forEachIndexed { i, point ->
         appendLine("  float2 d$i = uv - float2(${point.x}, ${point.y});")

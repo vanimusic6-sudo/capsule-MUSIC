@@ -116,30 +116,35 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Five overlapping stationary density centers, not an expanding aperture.
- * Values are normalized by the sum of their broad Gaussian influences.
+ * Overlapping stationary density regions, not an expanding aperture.
+ * Horizontal coordinates are squared distances from the vertical midline:
+ * each off-axis region has an equally timed counterpart on the other side.
+ * This prevents a diagonal or rotating sweep without making the field uniform.
  * Positive phase advances a region, negative phase retards it.
  */
 internal data class LyricsDensityCenter(val x: Float, val y: Float, val phase: Float)
 
 internal val LyricsDensityCenters = listOf(
-    LyricsDensityCenter(0.08f, 0.12f, 1.0f),
-    LyricsDensityCenter(0.89f, 0.18f, -0.82f),
-    LyricsDensityCenter(0.20f, 0.79f, -0.95f),
-    LyricsDensityCenter(0.88f, 0.88f, 0.92f),
-    LyricsDensityCenter(0.68f, 0.46f, 0.55f),
+    LyricsDensityCenter(0.68f, 0.12f, 0.85f),
+    LyricsDensityCenter(0f, 0.15f, -0.75f),
+    LyricsDensityCenter(0f, 0.47f, 0.75f),
+    LyricsDensityCenter(0.95f, 0.48f, -0.80f),
+    LyricsDensityCenter(0.68f, 0.86f, 0.85f),
+    LyricsDensityCenter(0f, 0.85f, -0.65f),
 )
 
 internal const val LyricsDensitySpread = 9f
-internal const val LyricsDensityPhaseAmount = 0.23f
+internal const val LyricsDensityPhaseAmount = 0.20f
 internal const val LyricsDensityMatteEnd = 0.48f
 internal const val LyricsDensityInkStart = 0.53f
 
 internal fun lyricsDensityPhase(x: Float, y: Float): Float {
+    val horizontal = x * 2f - 1f
+    val balancedX = horizontal * horizontal
     var total = 0f
     var weighted = 0f
     for (center in LyricsDensityCenters) {
-        val dx = x - center.x
+        val dx = balancedX - center.x
         val dy = y - center.y
         val weight = kotlin.math.exp(-LyricsDensitySpread * (dx * dx + dy * dy))
         total += weight

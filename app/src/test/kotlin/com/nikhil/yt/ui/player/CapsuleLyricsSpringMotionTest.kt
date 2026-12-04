@@ -189,16 +189,34 @@ class CapsuleLyricsSpringMotionTest {
     }
 
     @Test fun densityStartsAtDifferentStationaryPointsNotOneCenter() {
-        val earlyTop = lyricsDensityPhase(0.08f, 0.12f)
-        val lateTop = lyricsDensityPhase(0.89f, 0.18f)
-        val lateBottom = lyricsDensityPhase(0.20f, 0.79f)
-        val earlyBottom = lyricsDensityPhase(0.88f, 0.88f)
-        assertTrue(earlyTop - lateTop > 1f)
-        assertTrue(earlyBottom - lateBottom > 1f)
-        assertTrue(lyricsDensityCoverage(0.25f, earlyTop, false) >
-            lyricsDensityCoverage(0.25f, lateTop, false) + 0.3f)
-        assertTrue(lyricsDensityCoverage(0.5f, earlyBottom, true) > 0f)
-        assertTrue(lyricsDensityCoverage(0.5f, lateBottom, false) < 1f)
+        val upperSide = lyricsDensityPhase(0.10f, 0.10f)
+        val upperCenter = lyricsDensityPhase(0.50f, 0.10f)
+        val lowerSide = lyricsDensityPhase(0.90f, 0.90f)
+        val lowerCenter = lyricsDensityPhase(0.50f, 0.90f)
+        val middleCenter = lyricsDensityPhase(0.50f, 0.50f)
+        val middleEdge = lyricsDensityPhase(0f, 0.50f)
+        assertTrue(upperSide - upperCenter > 0.8f)
+        assertTrue(lowerSide - lowerCenter > 0.8f)
+        assertTrue(middleCenter - middleEdge > 0.5f)
+        assertTrue(lyricsDensityCoverage(0.25f, upperSide, false) >
+            lyricsDensityCoverage(0.25f, upperCenter, false) + 0.3f)
+    }
+
+    @Test fun noOppositeHorizontalSweepAtAnyHeightOrFrame() {
+        for (row in 0..40) for (column in 0..20) {
+            val x = column / 40f
+            val y = row / 40f
+            val left = lyricsDensityPhase(x, y)
+            val right = lyricsDensityPhase(1f - x, y)
+            assertEquals(left, right, 0.00001f)
+            for (frame in 0..20) {
+                val open = frame / 20f
+                assertEquals(lyricsDensityCoverage(open, left, false),
+                    lyricsDensityCoverage(open, right, false), 0.00001f)
+                assertEquals(lyricsDensityCoverage(open, left, true),
+                    lyricsDensityCoverage(open, right, true), 0.00001f)
+            }
+        }
     }
 
     @Test fun fallbackTextureCannotMixOldAndNewInkAcrossAdjacentSamples() {
