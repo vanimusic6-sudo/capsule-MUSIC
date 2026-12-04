@@ -21,4 +21,10 @@ class BackupSettingsSchemaTest {
         assertTrue(BackupSettingsSchema.isAllowed("scrobbleDelayPercent", "float", "0.5"))
         assertFalse(BackupSettingsSchema.isAllowed("launch_count", "int", "2147483648"))
     }
+    @Test fun removedProviderPreferencesCannotBeRestored() {
+        for (key in listOf("enablePaxsenixAppleMusic", "enablePaxsenixAppleSource",
+            "enablePaxsenixSpotifySource", "enablePaxsenixMusixmatchSource")) {
+            assertFalse(BackupSettingsSchema.isAllowed(key, "boolean", "true"))
+        }
+    }
 }
