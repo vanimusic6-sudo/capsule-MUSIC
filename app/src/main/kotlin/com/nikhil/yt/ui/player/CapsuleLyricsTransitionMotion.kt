@@ -116,55 +116,69 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Overlapping stationary density regions, not an expanding aperture.
- * Horizontal coordinates are squared distances from the vertical midline:
- * each off-axis region has an equally timed counterpart on the other side.
- * This prevents a diagonal or rotating sweep without making the field uniform.
- * Positive phase advances a region, negative phase retards it.
+ * Broad stationary regions: paired upper/lower side lobes and a gentle
+ * middle field. A bounded polynomial replaces the six Gaussian weights
+ * and their division in each fragment. No center drift or diagonal sweep.
  */
-internal data class LyricsDensityCenter(val x: Float, val y: Float, val phase: Float)
-
-internal val LyricsDensityCenters = listOf(
-    LyricsDensityCenter(0.68f, 0.12f, 0.85f),
-    LyricsDensityCenter(0f, 0.15f, -0.75f),
-    LyricsDensityCenter(0f, 0.47f, 0.75f),
-    LyricsDensityCenter(0.95f, 0.48f, -0.80f),
-    LyricsDensityCenter(0.68f, 0.86f, 0.85f),
-    LyricsDensityCenter(0f, 0.85f, -0.65f),
-)
-
-internal const val LyricsDensitySpread = 9f
-internal const val LyricsDensityPhaseAmount = 0.20f
+internal const val LyricsDensityPhaseAmount = 0.12f
 internal const val LyricsDensityMatteEnd = 0.48f
-internal const val LyricsDensityInkStart = 0.53f
+internal const val LyricsDensityInkStart = 0.52f
+internal const val LyricsDensityRamp = 0.22f
+internal const val LyricsDensityTextureWidth = 64
+internal const val LyricsDensityTextureHeight = 96
 
 internal fun lyricsDensityPhase(x: Float, y: Float): Float {
-    val horizontal = x * 2f - 1f
-    val balancedX = horizontal * horizontal
-    var total = 0f
-    var weighted = 0f
-    for (center in LyricsDensityCenters) {
-        val dx = balancedX - center.x
-        val dy = y - center.y
-        val weight = kotlin.math.exp(-LyricsDensitySpread * (dx * dx + dy * dy))
-        total += weight
-        weighted += weight * center.phase
-    }
-    return (weighted / total).coerceIn(-1f, 1f)
+    val h = x.coerceIn(0f, 1f) * 2f - 1f
+    val u = h * h
+    val v = y.coerceIn(0f, 1f).let { it * (1f - it) }
+    val outerWeight = 1f - 16f * v * v
+    val outer = -0.48f + 5f * u * (1f - u) + 0.10f * u
+    val middle = 0.28f - 0.80f * u
+    return (middle + (outer - middle) * outerWeight).coerceIn(-1f, 1f)
 }
 
-/** All regions begin changing on the first frame, with different rates.
- *  The time warp is monotonic even at the two extreme phase values. */
+/** All regions start together; only the rate of density differs slightly. */
 internal fun lyricsDensityLocalTime(open: Float, phase: Float): Float {
     val t = open.coerceIn(0f, 1f)
     return (t + 4f * LyricsDensityPhaseAmount * phase.coerceIn(-1f, 1f) * t * (1f - t))
         .coerceIn(0f, 1f)
 }
 
+/** Rounded linear ramp: continuous slope with no sharp middle acceleration. */
+internal fun lyricsDensityRamp(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    val r = LyricsDensityRamp
+    val span = 1f - r
+    return when {
+        t < r -> t * t / (2f * r * span)
+        t > 1f - r -> {
+            val remaining = 1f - t
+            1f - remaining * remaining / (2f * r * span)
+        }
+        else -> (t - r * 0.5f) / span
+    }
+}
+
 internal fun lyricsDensityCoverage(open: Float, phase: Float, ink: Boolean): Float {
     val local = lyricsDensityLocalTime(open, phase)
-    val t = if (ink) ((local - LyricsDensityInkStart) / (1f - LyricsDensityInkStart))
-        .coerceIn(0f, 1f)
-    else (local / LyricsDensityMatteEnd).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
+    val t = if (ink) (local - LyricsDensityInkStart) / (1f - LyricsDensityInkStart)
+    else local / LyricsDensityMatteEnd
+    return lyricsDensityRamp(t)
+}
+
+internal enum class LyricsDensityLayerState { HIDDEN, PARTIAL, OPAQUE }
+
+/** Conservative bounds shared by drawing and compositing; no full-screen
+ * intermediate target or invisible UI draw when the region is uniform. */
+internal fun lyricsDensityLayerState(open: Float, ink: Boolean): LyricsDensityLayerState {
+    val t = open.coerceIn(0f, 1f)
+    val earliest = lyricsDensityLocalTime(t, 1f)
+    val latest = lyricsDensityLocalTime(t, -1f)
+    return when {
+        earliest <= (if (ink) LyricsDensityInkStart else 0f) ->
+            LyricsDensityLayerState.HIDDEN
+        latest >= (if (ink) 1f else LyricsDensityMatteEnd) ->
+            LyricsDensityLayerState.OPAQUE
+        else -> LyricsDensityLayerState.PARTIAL
+    }
 }

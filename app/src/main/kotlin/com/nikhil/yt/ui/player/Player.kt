@@ -838,23 +838,26 @@ private fun Modifier.lyricsDensityReveal(
     mask: LyricsDensityMask,
     closed: () -> Float,
 ): Modifier = graphicsLayer {
-    val p = closed()
-    compositingStrategy = if (p > 0f && p < 1f)
+    val coverage = mask.coverageState(1f - closed())
+    compositingStrategy = if (coverage == LyricsDensityLayerState.PARTIAL)
         CompositingStrategy.Offscreen else CompositingStrategy.Auto
 }.drawWithContent {
-    val p = closed().coerceIn(0f, 1f)
-    if (p >= 1f) return@drawWithContent
+    val open = 1f - closed().coerceIn(0f, 1f)
+    val coverage = mask.coverageState(open)
+    if (coverage == LyricsDensityLayerState.HIDDEN) return@drawWithContent
     drawContent()
-    if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawWithContent
+    if (coverage == LyricsDensityLayerState.OPAQUE || size.width <= 0f || size.height <= 0f)
+        return@drawWithContent
     drawIntoCanvas { canvas ->
-        mask.draw(canvas.nativeCanvas, size.width, size.height, 1f - p)
+        mask.draw(canvas.nativeCanvas, size.width, size.height, open)
     }
 }
 
 /** Responsive onset and an unhurried optical transition, with no readiness gate. */
-private const val LyricsPanelOpenMs = 465
-private const val LyricsPanelCloseMs = 440
-private val LyricsPanelEasing = CubicBezierEasing(0.22f, 0.20f, 0.45f, 1f)
+private const val LyricsPanelOpenMs = 520
+private const val LyricsPanelCloseMs = 495
+// Almost constant speed with rounded acceleration, not two compounded easings.
+private val LyricsPanelEasing = CubicBezierEasing(0.25f, 0.18f, 0.75f, 0.82f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -1089,7 +1092,7 @@ private fun CapsulePlayerLyricsHost(
         // Keep the original screen stationary and opaque underneath the
         // changing density. Stop its draw once all regions are covered.
         Box(Modifier.fillMaxSize().drawWithContent {
-            if (sheetOffset.value > 0f) drawContent()
+            if (matteDensity.coverageState(1f - sheetOffset.value) != LyricsDensityLayerState.OPAQUE) drawContent()
         }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.

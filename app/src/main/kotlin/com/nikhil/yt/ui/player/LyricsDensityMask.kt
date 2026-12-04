@@ -28,6 +28,9 @@ internal class LyricsDensityMask(private val ink: Boolean) {
     private val gpu = if (Build.VERSION.SDK_INT >= 33) createGpu(ink) else null
     private val fallback by lazy(LazyThreadSafetyMode.NONE) { DensityTexture(ink) }
 
+    fun coverageState(open: Float): LyricsDensityLayerState =
+        lyricsDensityLayerState(open, ink)
+
     fun draw(canvas: Canvas, width: Float, height: Float, open: Float) {
         if (Build.VERSION.SDK_INT >= 33 && gpu != null && canvas.isHardwareAccelerated) {
             gpu.draw(canvas, paint, width, height, open)
@@ -66,8 +69,8 @@ internal class LyricsDensityMask(private val ink: Boolean) {
     private class DensityTexture(private val ink: Boolean) {
         // Adjacent samples are deliberately closer than the local matte/ink
         // gap, even near the steepest part of the phase field.
-        private val width = 48
-        private val height = 72
+        private val width = LyricsDensityTextureWidth
+        private val height = LyricsDensityTextureHeight
         private val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         private val pixels = IntArray(width * height)
         private val phase = FloatArray(pixels.size) { i ->
@@ -93,21 +96,24 @@ private fun buildDensityShader(): String = buildString {
     appendLine("uniform float2 viewport;")
     appendLine("uniform float opened;")
     appendLine("uniform float ink;")
+    appendLine("float densityRamp(float value) {")
+    appendLine("  float t = clamp(value, 0.0, 1.0);")
+    appendLine("  float r = ${LyricsDensityRamp}; float span = 1.0 - r;")
+    appendLine("  if (t < r) return t * t / (2.0 * r * span);")
+    appendLine("  if (t > 1.0 - r) { float z = 1.0 - t; return 1.0 - z * z / (2.0 * r * span); }")
+    appendLine("  return (t - r * 0.5) / span;")
+    appendLine("}")
     appendLine("half4 main(float2 pixel) {")
-    appendLine("  float2 uv = pixel / viewport;")
-    // Smooth mirror coordinate, identical to the JVM/texture path.
-    appendLine("  float horizontal = 2.0 * uv.x - 1.0;")
-    appendLine("  uv.x = horizontal * horizontal;")
-    appendLine("  float total = 0.0; float weighted = 0.0;")
-    LyricsDensityCenters.forEachIndexed { i, point ->
-        appendLine("  float2 d$i = uv - float2(${point.x}, ${point.y});")
-        appendLine("  float w$i = exp(-${LyricsDensitySpread} * dot(d$i, d$i));")
-        appendLine("  total += w$i; weighted += w$i * ${point.phase};")
-    }
-    appendLine("  float phase = clamp(weighted / total, -1.0, 1.0);")
+    appendLine("  float2 uv = clamp(pixel / viewport, 0.0, 1.0);")
+    appendLine("  float h = 2.0 * uv.x - 1.0; float u = h * h;")
+    appendLine("  float v = uv.y * (1.0 - uv.y);")
+    appendLine("  float outerWeight = 1.0 - 16.0 * v * v;")
+    appendLine("  float outer = -0.48 + 5.0 * u * (1.0 - u) + 0.10 * u;")
+    appendLine("  float middle = 0.28 - 0.80 * u;")
+    appendLine("  float phase = clamp(middle + (outer - middle) * outerWeight, -1.0, 1.0);")
     appendLine("  float t = clamp(opened, 0.0, 1.0);")
     appendLine("  float local = clamp(t + 4.0 * ${LyricsDensityPhaseAmount} * phase * t * (1.0 - t), 0.0, 1.0);")
-    appendLine("  float covered = ink > 0.5 ? smoothstep(${LyricsDensityInkStart}, 1.0, local) : smoothstep(0.0, ${LyricsDensityMatteEnd}, local);")
+    appendLine("  float covered = densityRamp(ink > 0.5 ? (local - ${LyricsDensityInkStart}) / (1.0 - ${LyricsDensityInkStart}) : local / ${LyricsDensityMatteEnd});")
     appendLine("  return half4(0.0, 0.0, 0.0, 1.0 - covered);")
     appendLine("}")
 }

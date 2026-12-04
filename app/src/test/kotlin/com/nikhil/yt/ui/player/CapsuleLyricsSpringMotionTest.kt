@@ -199,7 +199,7 @@ class CapsuleLyricsSpringMotionTest {
         assertTrue(lowerSide - lowerCenter > 0.8f)
         assertTrue(middleCenter - middleEdge > 0.5f)
         assertTrue(lyricsDensityCoverage(0.25f, upperSide, false) >
-            lyricsDensityCoverage(0.25f, upperCenter, false) + 0.3f)
+            lyricsDensityCoverage(0.25f, upperCenter, false) + 0.18f)
     }
 
     @Test fun noOppositeHorizontalSweepAtAnyHeightOrFrame() {
@@ -220,8 +220,8 @@ class CapsuleLyricsSpringMotionTest {
     }
 
     @Test fun fallbackTextureCannotMixOldAndNewInkAcrossAdjacentSamples() {
-        val width = 48
-        val height = 72
+        val width = LyricsDensityTextureWidth
+        val height = LyricsDensityTextureHeight
         for (y in 0 until height - 1) for (x in 0 until width - 1) {
             val phases = listOf(
                 lyricsDensityPhase((x + 0.5f) / width, (y + 0.5f) / height),
@@ -233,5 +233,34 @@ class CapsuleLyricsSpringMotionTest {
                 (phases.maxOrNull()!! - phases.minOrNull()!!) * LyricsDensityPhaseAmount
             assertTrue(maximumLocalTimeDifference < LyricsDensityInkStart - LyricsDensityMatteEnd)
         }
+    }
+    @Test fun boundedLayerStatesAgreeWithAllLocalRegions() {
+        for (step in 0..1000) {
+            val open = step / 1000f
+            for (ink in listOf(false, true)) {
+                val state = lyricsDensityLayerState(open, ink)
+                for (region in -10..10) {
+                    val coverage = lyricsDensityCoverage(open, region / 10f, ink)
+                    when (state) {
+                        LyricsDensityLayerState.HIDDEN -> assertEquals(0f, coverage, 0.00001f)
+                        LyricsDensityLayerState.OPAQUE -> assertEquals(1f, coverage, 0.00001f)
+                        LyricsDensityLayerState.PARTIAL -> assertTrue(coverage in 0f..1f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun roundedRampHasNoMidpointAccelerationOrEndpointJump() {
+        var previous = 0f
+        for (step in 1..1000) {
+            val value = lyricsDensityRamp(step / 1000f)
+            assertTrue(value >= previous)
+            assertTrue(value - previous < 0.00130f)
+            previous = value
+        }
+        assertEquals(1f, previous, 0f)
+        assertEquals(0f, lyricsDensityRamp(-1f), 0f)
+        assertEquals(1f, lyricsDensityRamp(2f), 0f)
     }
 }
