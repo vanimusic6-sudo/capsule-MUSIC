@@ -13,15 +13,17 @@ object LyricsProviderOrder {
     const val BINIMUM = "BINIMUM"
     const val YOULYPLUS = "YOULYPLUS"
     const val PAXSENIX = "PAXSENIX"
+    const val PAXSENIX_APPLE_MUSIC = "PAXSENIX_APPLE_MUSIC"
+    const val PAXSENIX_SPOTIFY = "PAXSENIX_SPOTIFY"
     const val YOUTUBE = "YOUTUBE"
 
     val supportedProviders = listOf(
         BETTER_LYRICS_PORTATO, BETTER_LYRICS, LRCLIB, YOUTUBE_SYNCED,
-        KUGOU, BINIMUM, YOULYPLUS, PAXSENIX, YOUTUBE,
+        KUGOU, BINIMUM, YOULYPLUS, PAXSENIX_APPLE_MUSIC, PAXSENIX_SPOTIFY, PAXSENIX, YOUTUBE,
     )
     private val supportedSet = supportedProviders.toSet()
     private val retired = setOf(
-        "PAXSENIX_APPLE_MUSIC", "SIMPMUSIC", "LYRICS_PLUS", "NETEASE", "LYPRIO",
+        "SIMPMUSIC", "LYRICS_PLUS", "NETEASE", "LYPRIO",
     )
 
     /** Old provider contracts migrate to the new defaults; new custom orders survive. */

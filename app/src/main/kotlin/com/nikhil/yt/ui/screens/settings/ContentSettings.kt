@@ -105,6 +105,9 @@ fun ContentSettings(
         rememberPreference(key = EnableLyricsPlusKey, defaultValue = true)
     val (enablePaxsenix, onEnablePaxsenixChange) =
         rememberPreference(key = EnablePaxsenixAppleMusicKey, defaultValue = true)
+    val (enablePaxApple, setPaxApple) = rememberPreference(EnablePaxsenixAppleSourceKey, true)
+    val (enablePaxSpotify, setPaxSpotify) = rememberPreference(EnablePaxsenixSpotifySourceKey, true)
+    val (enablePaxMusixmatch, setPaxMusixmatch) = rememberPreference(EnablePaxsenixMusixmatchSourceKey, true)
     val paxsenixConfigured by PaxsenixLyricsProvider.configured.collectAsStateWithLifecycle()
     var showPaxsenixKey by remember { mutableStateOf(false) }
     val (rawLyricsProviderOrder, onLyricsProviderOrderChange) =
@@ -332,6 +335,21 @@ fun ContentSettings(
                     onCheckedChange = onEnablePaxsenixChange,
                 )
                 if (enablePaxsenix) {
+                    SwitchPreference(
+                        title = { Text("Paxsenix · Apple Music") },
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                        checked = enablePaxApple, onCheckedChange = setPaxApple,
+                    )
+                    SwitchPreference(
+                        title = { Text("Paxsenix · Spotify") },
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                        checked = enablePaxSpotify, onCheckedChange = setPaxSpotify,
+                    )
+                    SwitchPreference(
+                        title = { Text("Paxsenix · Musixmatch") },
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                        checked = enablePaxMusixmatch, onCheckedChange = setPaxMusixmatch,
+                    )
                     PreferenceEntry(
                         title = { Text(stringResource(R.string.paxsenix_api_key_title)) },
                         description = stringResource(if (paxsenixConfigured)

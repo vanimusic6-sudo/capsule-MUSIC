@@ -219,7 +219,8 @@ class LyricsUiRegressionTest {
         assertTrue(lyrics.contains("deferredCurrentLineIndex = index"))
         assertTrue(lyrics.contains("returnFocusHoldIndex = -1"))
         assertTrue(lyrics.contains("playerConnection.player.seekTo(seekPosition)"))
-        assertTrue(lyrics.contains("val seekPosition = if (item.isInstrumental)"))
+        assertTrue(lyrics.contains("val seekPosition = (item.time - userOffsetMs)"))
+        assertTrue(lyrics.contains(".coerceIn(0L, playerConnection.player.duration"))
     }
 
     @Test

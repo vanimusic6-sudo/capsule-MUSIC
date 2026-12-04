@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LyricsProviderOrderTest {
-    private val nine = listOf(
+    private val eleven = listOf(
         LyricsProviderOrder.BETTER_LYRICS_PORTATO,
         LyricsProviderOrder.BETTER_LYRICS,
         LyricsProviderOrder.LRCLIB,
@@ -14,37 +14,39 @@ class LyricsProviderOrderTest {
         LyricsProviderOrder.KUGOU,
         LyricsProviderOrder.BINIMUM,
         LyricsProviderOrder.YOULYPLUS,
+        LyricsProviderOrder.PAXSENIX_APPLE_MUSIC,
+        LyricsProviderOrder.PAXSENIX_SPOTIFY,
         LyricsProviderOrder.PAXSENIX,
         LyricsProviderOrder.YOUTUBE,
     )
 
-    @Test fun exactlyNineProvidersInRequestedPriority() {
-        assertEquals(nine, LyricsProviderOrder.supportedProviders)
-        assertEquals(nine, LyricsProviderOrder.resolve(null))
-        assertEquals(nine, LyricsProviderOrder.resolve(""))
-        assertEquals(9, nine.distinct().size)
+    @Test fun exactlyElevenProvidersInRequestedPriority() {
+        assertEquals(eleven, LyricsProviderOrder.supportedProviders)
+        assertEquals(eleven, LyricsProviderOrder.resolve(null))
+        assertEquals(eleven, LyricsProviderOrder.resolve(""))
+        assertEquals(11, eleven.distinct().size)
     }
 
     @Test fun oldFiveAndSevenSourceSettingsMigrate() {
         val five = "BETTER_LYRICS_PORTATO,SIMPMUSIC,LYRICS_PLUS,LRCLIB,YOUTUBE"
         val oldSeven = "SIMPMUSIC,PAXSENIX_APPLE_MUSIC,BETTER_LYRICS_PORTATO," +
             "LYRICS_PLUS,LRCLIB,KUGOU,YOUTUBE"
-        assertEquals(nine, LyricsProviderOrder.resolve(five))
-        assertEquals(nine, LyricsProviderOrder.resolve(oldSeven))
+        assertEquals(eleven, LyricsProviderOrder.resolve(five))
+        assertEquals(eleven, LyricsProviderOrder.resolve(oldSeven))
     }
 
     @Test fun retiredSourcesAreAbsentAndPlainYoutubeStaysLast() {
-        assertFalse(nine.any { it in setOf("SIMPMUSIC", "LYRICS_PLUS", "NETEASE", "LYPRIO") })
-        assertEquals(LyricsProviderOrder.YOUTUBE, nine.last())
+        assertFalse(eleven.any { it in setOf("SIMPMUSIC", "LYRICS_PLUS", "NETEASE", "LYPRIO") })
+        assertEquals(LyricsProviderOrder.YOUTUBE, eleven.last())
     }
 
-    @Test fun customNineSourceOrderSurvivesSerialization() {
-        val custom = nine.reversed()
+    @Test fun customElevenSourceOrderSurvivesSerialization() {
+        val custom = eleven.reversed()
         assertEquals(custom, LyricsProviderOrder.resolve(LyricsProviderOrder.encode(custom)))
     }
 
     @Test fun implicitOldLrcLibDoesNotOverrideTheNewDefaults() {
-        assertEquals(nine, LyricsProviderOrder.resolve(null, "LRCLIB"))
-        assertEquals(nine, LyricsProviderOrder.resolve(null, "PAXSENIX_APPLE_MUSIC"))
+        assertEquals(eleven, LyricsProviderOrder.resolve(null, "LRCLIB"))
+        assertEquals(eleven, LyricsProviderOrder.resolve(null, "PAXSENIX_APPLE_MUSIC"))
     }
 }

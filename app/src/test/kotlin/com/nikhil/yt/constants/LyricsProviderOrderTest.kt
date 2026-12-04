@@ -5,10 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LyricsProviderOrderTest {
-    @Test fun nineProvidersUseRequestedOrder() {
+    @Test fun elevenProvidersUseRequestedOrder() {
         assertEquals(
             listOf("BETTER_LYRICS_PORTATO", "BETTER_LYRICS", "LRCLIB",
-                "YOUTUBE_SYNCED", "KUGOU", "BINIMUM", "YOULYPLUS", "PAXSENIX", "YOUTUBE"),
+                "YOUTUBE_SYNCED", "KUGOU", "BINIMUM", "YOULYPLUS", "PAXSENIX_APPLE_MUSIC", "PAXSENIX_SPOTIFY", "PAXSENIX", "YOUTUBE"),
             LyricsProviderOrder.resolve(null),
         )
     }
