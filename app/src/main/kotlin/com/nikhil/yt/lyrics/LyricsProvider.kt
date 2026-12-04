@@ -31,6 +31,6 @@ interface LyricsProvider {
         duration: Int,
         callback: (String) -> Unit,
     ) {
-        getLyrics(id, title, artist, album, duration).onSuccess(callback)
+        callback(getLyrics(id, title, artist, album, duration).getOrThrow())
     }
 }

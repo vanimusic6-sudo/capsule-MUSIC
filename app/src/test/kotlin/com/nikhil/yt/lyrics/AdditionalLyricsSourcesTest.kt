@@ -26,6 +26,16 @@ class AdditionalLyricsSourcesTest {
         )) assertNull(hostile, safeBinimumLyricsUrl(hostile))
     }
 
+    @Test fun biniRedirectValidatesEveryHop() {
+        val base = "https://lyrics-api.binimum.org/"
+        assertEquals("https://lyrics-api.binimum.org/getLyrics", safeBinimumRedirect(base, "/getLyrics"))
+        assertEquals("https://lyrics-storage.binimum.org/a.ttml",
+            safeBinimumRedirect(base, "https://lyrics-storage.binimum.org/a.ttml"))
+        assertNull(safeBinimumRedirect(base, "//evil.test/getLyrics"))
+        assertNull(safeBinimumRedirect(base, "http://lyrics-api.binimum.org/getLyrics"))
+        assertNull(safeBinimumRedirect(base, null))
+    }
+
     @Test fun biniRejectsWrongDurationAndRanksWordTiming() {
         val result = """{"results":[
           {"lyricsUrl":"https://lyrics-storage.binimum.org/line.ttml","timing_type":"line","duration":200},

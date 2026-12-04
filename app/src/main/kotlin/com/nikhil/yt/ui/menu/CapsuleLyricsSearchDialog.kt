@@ -261,7 +261,7 @@ internal fun CapsuleLyricsSearchDialog(
                                     // the empty middle of the previous full-height roll.
                                     val eased = progress * progress * (3f - 2f * progress)
                                     alpha = 1f - eased
-                                    val radius = (3.5f * eased).dp.toPx()
+                                    val radius = (6.5f * progress * progress).dp.toPx()
                                     renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && radius >= 0.5f)
                                         BlurEffect(radius, radius, TileMode.Clamp) else null
                                 },

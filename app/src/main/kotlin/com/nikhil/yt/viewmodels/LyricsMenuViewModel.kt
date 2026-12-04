@@ -69,6 +69,7 @@ constructor(
         duration: Int,
         providerId: String? = null,
         synchronizedOnly: Boolean = false,
+        album: String? = null,
     ) {
         job?.cancel()
         val generation = synchronized(searchLock) {
@@ -81,7 +82,7 @@ constructor(
         job = viewModelScope.launch(Dispatchers.IO) {
             try {
                 lyricsHelper.getAllLyrics(
-                    mediaId, title, artist, null, duration,
+                    mediaId, title, artist, album, duration,
                     providerId = providerId,
                     synchronizedOnly = synchronizedOnly,
                 ) { result ->

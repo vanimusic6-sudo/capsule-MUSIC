@@ -145,6 +145,10 @@ fun LyricsMenu(
                         searchMediaMetadata.id, titleField.text.trim(), artistField.text.trim(),
                         searchMediaMetadata.duration, providerId = searchSourceId,
                         synchronizedOnly = synchronizedOnly,
+                        album = searchMediaMetadata.album?.title?.takeIf {
+                            titleField.text.trim() == searchMediaMetadata.title.trim() &&
+                                artistField.text.trim() == searchMediaMetadata.artists.joinToString { it.name }.trim()
+                        },
                     )
                     showSearchResultDialog = true
                 }

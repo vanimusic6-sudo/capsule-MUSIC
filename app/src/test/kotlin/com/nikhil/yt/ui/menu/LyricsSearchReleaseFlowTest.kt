@@ -30,7 +30,7 @@ class LyricsSearchReleaseFlowTest {
         assertTrue(dialog.contains("BlurEffect(radius, radius, TileMode.Clamp)"))
         assertTrue(dialog.contains("alpha = 1f - eased"))
         assertTrue(titleMotion.contains("direction * it / 3"))
-        assertTrue(dialog.contains("3.5f * eased"))
+        assertTrue(dialog.contains("6.5f * progress * progress"))
         assertTrue(dialog.contains("Box(Modifier.width(48.dp)"))
         assertTrue(dialog.contains("Modifier.weight(1f).heightIn(min = 48.dp).clipToBounds()"))
         assertFalse(dialog.contains("expandHorizontally("))

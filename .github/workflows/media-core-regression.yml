@@ -59,6 +59,7 @@ jobs:
           --tests 'com.nikhil.yt.playback.audio.DownloadPlaybackNetworkPriorityTest'
           --tests 'com.nikhil.yt.playback.PlaybackRecoveryCoordinatorTest'
           --tests 'com.nikhil.yt.playback.AudioSponsorBlockTest'
+          --tests 'com.nikhil.yt.lyrics.AdditionalLyricsSourcesTest'
           --tests 'com.nikhil.yt.ui.menu.LyricsSearchReleaseFlowTest'
           --tests 'com.nikhil.yt.ui.player.CapsuleLyricsSpringMotionTest'
           --tests 'com.nikhil.yt.playback.audio.AudioResolveSchedulerTest'

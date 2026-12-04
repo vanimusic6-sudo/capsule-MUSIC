@@ -15,6 +15,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -35,6 +36,12 @@ internal fun safeBinimumLyricsUrl(raw: String): String? {
         )
     ) return null
     return uri.toASCIIString()
+}
+
+internal fun safeBinimumRedirect(from: String, location: String?): String? {
+    if (location.isNullOrBlank() || location.length > 2048) return null
+    val target = runCatching { URI(from).resolve(location).toASCIIString() }.getOrNull() ?: return null
+    return safeBinimumLyricsUrl(target)
 }
 
 internal fun selectBinimumLyricsUrl(body: String, durationSeconds: Int): String? {
@@ -72,6 +79,19 @@ object BinimumLyricsProvider : LyricsProvider {
         }
     }
 
+    // Follow only a bounded, explicitly trusted HTTPS redirect chain.
+    private suspend fun followSafeRedirects(initial: HttpResponse): HttpResponse {
+        var response = initial
+        repeat(2) {
+            if (response.status.value !in setOf(301, 302, 303, 307, 308)) return response
+            val next = safeBinimumRedirect(
+                response.call.request.url.toString(), response.headers["Location"],
+            ) ?: return response
+            response = client.get(next)
+        }
+        return response
+    }
+
     override fun isEnabled(context: Context) =
         context.dataStore[EnableBinimumLyricsKey] ?: true
 
@@ -81,19 +101,19 @@ object BinimumLyricsProvider : LyricsProvider {
         if (title.isBlank() || artist.isBlank()) {
             Result.failure(NoLyricsFromProvider("BiniLyrics needs title and artist"))
         } else {
-            val index = client.get("https://lyrics-api.binimum.org/") {
+            val index = followSafeRedirects(client.get("https://lyrics-api.binimum.org/") {
                 parameter("track", LyricsQueryCleanup.title(title))
                 parameter("artist", LyricsQueryCleanup.artist(artist))
                 if (!album.isNullOrBlank()) parameter("album", album)
                 if (duration > 0) parameter("duration", duration)
-            }
+            })
             if (!index.status.isSuccess()) {
                 Result.failure(NoLyricsFromProvider("BiniLyrics index HTTP " + index.status.value))
             } else {
                 val url = selectBinimumLyricsUrl(index.bodyAsText(), duration)
                 if (url == null) Result.failure(NoLyricsFromProvider("BiniLyrics returned no safe match"))
                 else {
-                    val result = client.get(url)
+                    val result = followSafeRedirects(client.get(url))
                     if (!result.status.isSuccess()) {
                         Result.failure(NoLyricsFromProvider("BiniLyrics TTML HTTP " + result.status.value))
                     } else {

@@ -51,8 +51,9 @@ internal class AudioSponsorBlock {
         .retryOnConnectionFailure(false)
         .connectionPool(ConnectionPool(0, 30, TimeUnit.SECONDS))
         .build()
-    private val cache = object : LinkedHashMap<String, List<AudioSponsorSegment>>(16, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<AudioSponsorSegment>>?) =
+    private data class Cached(val segments: List<AudioSponsorSegment>, val until: Long)
+    private val cache = object : LinkedHashMap<String, Cached>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?) =
             size > 96
     }
     @Volatile private var retryAfterElapsed = 0L
@@ -60,12 +61,18 @@ internal class AudioSponsorBlock {
 
     suspend fun segments(id: String, online: Boolean): List<AudioSponsorSegment> {
         if (closed || !isYouTubeId(id)) return emptyList()
-        cache[id]?.let { return it }
-        if (!online || android.os.SystemClock.elapsedRealtime() < retryAfterElapsed) return emptyList()
+        val now = android.os.SystemClock.elapsedRealtime()
+        cache[id]?.let {
+            if (now < it.until) return it.segments
+            cache.remove(id)
+        }
+        if (!online || now < retryAfterElapsed) return emptyList()
         val url = "https://sponsor.ajay.app/api/skipSegments/".toHttpUrl().newBuilder()
             .addPathSegment(hashPrefix(id))
             .addQueryParameter("categories", "[\"sponsor\",\"music_offtopic\"]")
             .addQueryParameter("actionType", "skip")
+            .addQueryParameter("service", "YouTube")
+            .addQueryParameter("trimUUIDs", "true")
             .build()
         val request = Request.Builder().url(url)
             .header("User-Agent", "CapsuleMusic/SponsorBlock")
@@ -75,6 +82,7 @@ internal class AudioSponsorBlock {
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
+                    if (!call.isCanceled()) timber.log.Timber.tag("SponsorBlock").d("lookup transport failure: %s", e.javaClass.simpleName)
                     continuation.resume(null)
                 }
                 override fun onResponse(call: Call, response: Response) {
@@ -106,12 +114,18 @@ internal class AudioSponsorBlock {
                             }
                         } catch (_: Exception) { null }
                     }
+                    timber.log.Timber.tag("SponsorBlock").d(
+                        "lookup status=%d accepted=%d", response.code, parsed?.size ?: -1,
+                    )
                     continuation.resume(parsed)
                 }
             })
         }
         if (closed) return emptyList()
-        if (result != null) cache[id] = result
+        if (result != null) {
+            val ttl = if (result.isEmpty()) 5 * 60_000L else 30 * 60_000L
+            cache[id] = Cached(result, android.os.SystemClock.elapsedRealtime() + ttl)
+        }
         return result.orEmpty()
     }
 

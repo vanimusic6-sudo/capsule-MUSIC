@@ -860,11 +860,11 @@ private fun Modifier.lyricsDensityReveal(
 }
 
 /** Responsive onset and an unhurried optical transition, with no readiness gate. */
-private const val LyricsPanelOpenMs = 425
-private const val LyricsPanelCloseMs = 410
+private const val LyricsPanelOpenMs = 445
+private const val LyricsPanelCloseMs = 430
 // Direct response followed by a short, controlled settle. Local gradients
 // already provide their own smooth acceleration and must not be eased twice.
-private val LyricsPanelEasing = CubicBezierEasing(0.22f, 0.27f, 0.74f, 0.84f)
+private val LyricsPanelEasing = CubicBezierEasing(0.24f, 0.23f, 0.68f, 0.90f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)

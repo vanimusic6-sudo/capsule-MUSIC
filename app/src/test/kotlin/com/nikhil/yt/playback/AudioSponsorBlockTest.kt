@@ -22,5 +22,6 @@ class AudioSponsorBlockTest {
             parseAudioSponsorSegments(body, "abcdefghijk"))
         assertTrue(parseAudioSponsorSegments(body, "xxxxxxxxxxx").isEmpty())
         assertEquals(4, AudioSponsorBlock.hashPrefix("abcdefghijk").length)
+        assertEquals("5f6b", AudioSponsorBlock.hashPrefix("dQw4w9WgXcQ"))
     }
 }

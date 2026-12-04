@@ -2398,13 +2398,19 @@ class MusicService :
                         val next = audioSponsorTarget(segments, skipped, duration, position)
                         if (next != null) {
                             skipped.add(next)
+                            timber.log.Timber.tag("SponsorBlock").d("skip durationMs=%d", next.endMs - position)
                             player.seekTo(next.endMs)
                         }
                         if (duration > 0L && segments.none {
                             it !in skipped && kotlin.math.abs(it.durationMs - duration) <= 1000L
                         }) break
                     }
-                    delay(150L)
+                    val position = player.currentPosition
+                    val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
+                    val nextStart = segments.asSequence().filter { it !in skipped && it.startMs > position }
+                        .minOfOrNull { it.startMs }
+                    val wait = nextStart?.let { ((it - position) / speed).toLong() - 100L } ?: 300L
+                    delay(wait.coerceIn(100L, 300L))
                 }
             }
 

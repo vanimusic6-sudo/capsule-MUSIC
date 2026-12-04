@@ -882,16 +882,9 @@ fun Lyrics(
             val initialLayout = lazyListState.layoutInfo
             val viewport = initialLayout.viewportEndOffset - initialLayout.viewportStartOffset
             val nearby = initialLayout.visibleItemsInfo.minOfOrNull { abs(it.index - targetIndex) } ?: Int.MAX_VALUE
-            val initialOffset = itemInfo?.let {
-                it.offset + it.size / 2 - (initialLayout.viewportStartOffset + viewport / 2)
-            }
-            // Long wrapped blocks and nearby offscreen lines need one
-            // continuously measured trajectory, not an estimated scroll
-            // followed by a visibly separate centering animation.
+            // One measured motion trajectory for short and wrapped lines.
             if (animated && !seek && viewport > 0 && nearby <= 6 &&
-                !lines[targetIndex].isInstrumental && lines.getOrNull(targetIndex - 1)?.isInstrumental != true &&
-                (initialOffset == null || abs(initialOffset) > viewport * 0.18f ||
-                    (itemInfo?.size ?: 0) > with(density) { 108.dp.toPx() })
+                !lines[targetIndex].isInstrumental && lines.getOrNull(targetIndex - 1)?.isInstrumental != true
             ) {
                 lazyListState.scroll {
                     var previousFrame = withFrameNanos { it }
@@ -908,7 +901,7 @@ fun Lyrics(
                         if (height <= 0 || visible.isEmpty()) break
                         val anchor = layout.viewportStartOffset + height * 0.5f
                         val measured = visible.firstOrNull { it.index == targetIndex }
-                        val nearest = visible.minByOrNull { abs(it.index - targetIndex) } ?: break
+                        val nearest = if (targetIndex > visible.last().index) visible.last() else visible.first()
                         // Use only the direction of a not-yet-measured row.
                         // An average-height estimate can overrun a wrapped
                         // block, then visibly reverse for a second correction.
@@ -923,7 +916,7 @@ fun Lyrics(
                         // Exact critically damped step, with a continuous
                         // velocity state as the real row enters the viewport.
                         // This avoids the overshoot of a delayed velocity servo.
-                        val omega = 15f
+                        val omega = 13f
                         val decay = exp(-omega * dt)
                         val directedVelocity = velocity.coerceIn(
                             minOf(0f, error * omega), maxOf(0f, error * omega),
@@ -933,7 +926,12 @@ fun Lyrics(
                         val delta = (error - remaining).coerceIn(minOf(0f, error), maxOf(0f, error))
                         velocity = ((directedVelocity + omega * c * dt) * decay)
                             .coerceIn(-height * 3f, height * 3f)
-                        scrollBy(delta.coerceIn(-height * 3f * dt, height * 3f * dt))
+                        val requested = delta.coerceIn(-height * 2.8f * dt, height * 2.8f * dt)
+                        val consumed = scrollBy(requested)
+                        if (abs(requested) > 0.5f && abs(consumed) < abs(requested) * 0.5f) {
+                            velocity *= 0.5f
+                            if (abs(consumed) < 0.1f && measured != null) break
+                        }
                         // No final snap and no second correction pass.
                         if (now - startFrame >= 1_250_000_000L) break
                     }
