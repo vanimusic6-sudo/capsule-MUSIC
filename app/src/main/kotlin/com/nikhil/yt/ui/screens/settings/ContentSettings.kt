@@ -29,6 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nikhil.yt.lyrics.PaxsenixLyricsProvider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -95,6 +101,12 @@ fun ContentSettings(
         rememberPreference(key = EnableKuGouLyricsKey, defaultValue = true)
     val (enableBinimum, onEnableBinimumChange) =
         rememberPreference(key = EnableBinimumLyricsKey, defaultValue = true)
+    val (enableYouLyPlus, onEnableYouLyPlusChange) =
+        rememberPreference(key = EnableLyricsPlusKey, defaultValue = true)
+    val (enablePaxsenix, onEnablePaxsenixChange) =
+        rememberPreference(key = EnablePaxsenixAppleMusicKey, defaultValue = true)
+    val paxsenixConfigured by PaxsenixLyricsProvider.configured.collectAsStateWithLifecycle()
+    var showPaxsenixKey by remember { mutableStateOf(false) }
     val (rawLyricsProviderOrder, onLyricsProviderOrderChange) =
         rememberPreference(key = LyricsProviderOrderKey, defaultValue = "")
     val (legacyPreferredProvider, _) =
@@ -308,6 +320,27 @@ fun ContentSettings(
                     onCheckedChange = onEnableBinimumChange,
                 )
                 SwitchPreference(
+                    title = { Text("YouLyPlus") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enableYouLyPlus,
+                    onCheckedChange = onEnableYouLyPlusChange,
+                )
+                SwitchPreference(
+                    title = { Text("Paxsenix") },
+                    icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                    checked = enablePaxsenix,
+                    onCheckedChange = onEnablePaxsenixChange,
+                )
+                if (enablePaxsenix) {
+                    PreferenceEntry(
+                        title = { Text(stringResource(R.string.paxsenix_api_key_title)) },
+                        description = stringResource(if (paxsenixConfigured)
+                            R.string.paxsenix_api_key_configured else R.string.paxsenix_api_key_hint),
+                        icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
+                        onClick = { showPaxsenixKey = true },
+                    )
+                }
+                SwitchPreference(
                     title = { Text("YouTube · без синхронизации") },
 
                     icon = { Icon(painterResource(R.drawable.capsule_setting_lyrics), null) },
@@ -382,6 +415,40 @@ fun ContentSettings(
         )
     }
 
+    if (advancedSettings && showPaxsenixKey) {
+        // Deliberately not rememberSaveable or a preference: no API secret in
+        // saved instance state, logs, exported preferences or the APK.
+        var token by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPaxsenixKey = false },
+            title = { Text(stringResource(R.string.paxsenix_api_key_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.paxsenix_api_key_hint))
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it.take(1024) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        label = { Text("API key") },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    PaxsenixLyricsProvider.setSessionKey(token)
+                    showPaxsenixKey = false
+                }, enabled = PaxsenixLyricsProvider.isValidSessionKey(token)) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPaxsenixKey = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
     if (advancedSettings && showLyricsProviderPriorityDialog) {
         LyricsProviderPriorityDialog(
             currentOrder = lyricsProviderOrder,

@@ -35,4 +35,16 @@ class AudioSponsorBlockTest {
         assertEquals("YouTube", url.queryParameter("service"))
         assertFalse(url.toString().contains("dQw4w9WgXcQ"))
     }
+    @Test fun introCorrectionRequiresMatchingLeadingNonMusicCutAndEarlyLyrics() {
+        val cut = AudioSponsorSegment(0L, 10_000L, 210_000L, "music_offtopic")
+        val intro = audioLyricsIntro("track", listOf(cut), 210_000L)
+        assertNotNull(intro)
+        assertEquals(10_000L, lyricsIntroDelayMs(intro, 2000L, 190_000L))
+        assertEquals(0L, lyricsIntroDelayMs(intro, 12_000L, 195_000L))
+        assertEquals(0L, lyricsIntroDelayMs(intro, 2000L, 207_000L))
+        assertEquals(0L, lyricsIntroDelayMs(null, 2000L, 190_000L))
+        assertNull(audioLyricsIntro("track", listOf(cut.copy(category = "sponsor")), 210_000L))
+        assertNull(audioLyricsIntro("track", listOf(cut.copy(startMs = 5000L)), 210_000L))
+        assertNull(audioLyricsIntro("track", listOf(cut), 200_000L))
+    }
 }

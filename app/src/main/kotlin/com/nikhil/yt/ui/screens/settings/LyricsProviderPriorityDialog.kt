@@ -40,6 +40,8 @@ private fun lyricsProviderTitle(providerId: String): String =
         LyricsProviderOrder.YOUTUBE_SYNCED -> "YouTube · с синхронизацией"
         LyricsProviderOrder.KUGOU -> "KuGou · LRC"
         LyricsProviderOrder.BINIMUM -> "BiniLyrics · TTML"
+        LyricsProviderOrder.YOULYPLUS -> "YouLyPlus"
+        LyricsProviderOrder.PAXSENIX -> "Paxsenix · Musixmatch"
         LyricsProviderOrder.YOUTUBE -> "YouTube · без синхронизации"
         else -> providerId
     }
@@ -53,6 +55,8 @@ private fun lyricsProviderDescription(providerId: String): String =
         LyricsProviderOrder.YOUTUBE_SYNCED -> "Настоящие временные метки YouTube Music"
         LyricsProviderOrder.KUGOU -> "Независимая база KuGou, синхронизация по строкам"
         LyricsProviderOrder.BINIMUM -> "Дополнительный каталог TTML, проверка длительности"
+        LyricsProviderOrder.YOULYPLUS -> "TTML и пословная синхронизация"
+        LyricsProviderOrder.PAXSENIX -> stringResource(R.string.paxsenix_api_key_hint)
         LyricsProviderOrder.YOUTUBE -> "Обычный текст YouTube Music и субтитров"
         else -> providerId
     }

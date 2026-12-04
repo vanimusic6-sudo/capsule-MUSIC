@@ -50,6 +50,8 @@ constructor(
             LyricsProviderOrder.YOUTUBE_SYNCED to YouTubeSyncedLyricsProvider,
             LyricsProviderOrder.KUGOU to KugouLyricsProvider,
             LyricsProviderOrder.BINIMUM to BinimumLyricsProvider,
+            LyricsProviderOrder.YOULYPLUS to LyricsPlusLyricsProvider,
+            LyricsProviderOrder.PAXSENIX to PaxsenixLyricsProvider,
             LyricsProviderOrder.YOUTUBE to YouTubeLyricsProvider,
         )
 

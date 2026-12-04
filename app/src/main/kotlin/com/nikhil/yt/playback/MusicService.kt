@@ -544,6 +544,8 @@ class MusicService :
     private var ioScope = CoroutineScope(Dispatchers.IO + scopeJob)
     private val sponsorBlock = AudioSponsorBlock()
     private val sponsorBlockPlaying = MutableStateFlow(false)
+    private val _audioLyricsIntro = MutableStateFlow<AudioLyricsIntro?>(null)
+    internal val audioLyricsIntro: kotlinx.coroutines.flow.StateFlow<AudioLyricsIntro?> = _audioLyricsIntro
     // System controllers keep this loader for the complete session lifetime. Never bind it to
     // a replaceable UI/service scope: one failed image must not cancel likes or future covers.
     private val sessionArtworkScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -2377,7 +2379,11 @@ class MusicService :
         ) { enabled, id, online -> Triple(enabled, id, online) }
             .distinctUntilChanged()
             .collectLatest(scope) { (enabled, id, online) ->
-                if (!enabled || id == null || !AudioSponsorBlock.isYouTubeId(id)) return@collectLatest
+                if (!enabled || id == null || !AudioSponsorBlock.isYouTubeId(id)) {
+                    _audioLyricsIntro.value = null
+                    return@collectLatest
+                }
+                if (_audioLyricsIntro.value?.mediaId != id) _audioLyricsIntro.value = null
                 // Never compete with startup resolution or request data for
                 // a paused queue item. Lookup starts after actual playback.
                 sponsorBlockPlaying.first { it }
@@ -2395,6 +2401,9 @@ class MusicService :
                     ) {
                         val duration = player.duration
                         val position = player.currentPosition
+                        // Keep the real player position. Only expose a verified
+                        // leading non-music segment for lyrics edition matching.
+                        _audioLyricsIntro.value = audioLyricsIntro(id, segments, duration)
                         val next = audioSponsorTarget(segments, skipped, duration, position)
                         if (next != null) {
                             skipped.add(next)

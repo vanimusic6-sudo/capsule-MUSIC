@@ -1121,4 +1121,7 @@ Capsule will only extract your token, and everything else is stored locally.</st
     <string name="capsule_lyrics_preview_unavailable">Preview unavailable</string>
     <string name="sponsorblock_audio_title">SponsorBlock for tracks</string>
     <string name="sponsorblock_audio_description">Skip marked sponsor and non-music segments. Data: SponsorBlock, CC BY-NC-SA 4.0.</string>
+    <string name="paxsenix_api_key_title">Paxsenix API key</string>
+    <string name="paxsenix_api_key_hint">Enter your own API key. Stored in memory until the app process closes; an empty key clears it.</string>
+    <string name="paxsenix_api_key_configured">Key configured for this session</string>
 </resources>

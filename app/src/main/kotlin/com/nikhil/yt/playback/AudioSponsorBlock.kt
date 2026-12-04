@@ -23,7 +23,32 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-internal data class AudioSponsorSegment(val startMs: Long, val endMs: Long, val durationMs: Long)
+internal data class AudioSponsorSegment(
+    val startMs: Long,
+    val endMs: Long,
+    val durationMs: Long,
+    val category: String = "sponsor",
+)
+
+internal data class AudioLyricsIntro(val mediaId: String, val endMs: Long, val durationMs: Long)
+
+/** Only a validated leading non-music cut can indicate a studio/clip timeline mismatch. */
+internal fun audioLyricsIntro(mediaId: String, segments: List<AudioSponsorSegment>, durationMs: Long): AudioLyricsIntro? {
+    if (durationMs <= 0L) return null
+    val candidate = segments.filter { it.category == "music_offtopic" && it.startMs in 0L..250L &&
+        it.endMs in 1500L..30_000L && kotlin.math.abs(it.durationMs - durationMs) <= 1000L }
+        .maxByOrNull { it.endMs } ?: return null
+    if (audioSponsorTarget(segments, emptySet(), durationMs, candidate.startMs) != candidate) return null
+    return AudioLyricsIntro(mediaId, candidate.endMs, durationMs)
+}
+
+/** A conservative heuristic, not cumulative subtraction of skipped playback time. */
+internal fun lyricsIntroDelayMs(intro: AudioLyricsIntro?, firstMs: Long, lastMs: Long): Long {
+    if (intro == null || intro.endMs !in 1500L..30_000L ||
+        intro.durationMs <= intro.endMs || firstMs < 0L || lastMs <= firstMs ||
+        firstMs >= intro.endMs - 500L || lastMs > intro.durationMs - intro.endMs + 500L) return 0L
+    return intro.endMs
+}
 
 /** Fail closed for different audio/video edits or implausible community data. */
 internal fun audioSponsorTarget(
@@ -170,7 +195,8 @@ internal fun parseAudioSponsorSegments(body: String, id: String): List<AudioSpon
         .firstOrNull { it.string("videoID") == id } ?: return emptyList()
     val entries = match["segments"] as? JsonArray ?: return emptyList()
     return entries.asSequence().take(128).filterIsInstance<JsonObject>().mapNotNull { entry ->
-        if (entry.string("category") !in setOf("sponsor", "music_offtopic") ||
+        val category = entry.string("category") ?: return@mapNotNull null
+        if (category !in setOf("sponsor", "music_offtopic") ||
             entry.string("actionType") != "skip") return@mapNotNull null
         val range = entry["segment"] as? JsonArray ?: return@mapNotNull null
         if (range.size != 2) return@mapNotNull null
@@ -178,6 +204,6 @@ internal fun parseAudioSponsorSegments(body: String, id: String): List<AudioSpon
         val end = millis((range[1] as? JsonPrimitive)?.contentOrNull) ?: return@mapNotNull null
         val duration = millis(entry.string("videoDuration")) ?: return@mapNotNull null
         if (duration <= 0 || end <= start || end > duration + 1000L) return@mapNotNull null
-        AudioSponsorSegment(start, end, duration)
+        AudioSponsorSegment(start, end, duration, category)
     }.distinct().sortedBy { it.startMs }.toList()
 }

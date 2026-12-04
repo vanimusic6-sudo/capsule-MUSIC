@@ -19,6 +19,12 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -57,7 +63,7 @@ internal data class LyricsPlusResponse(
 )
 
 object LyricsPlusLyricsProvider : LyricsProvider {
-    override val name = "LyricsPlus"
+    override val name = "YouLyPlus"
 
     /**
      * Mirrors of the same service, tried in turn.
@@ -109,6 +115,7 @@ object LyricsPlusLyricsProvider : LyricsProvider {
                 socketTimeoutMillis = 5_500
             }
             expectSuccess = false
+            followRedirects = false
         }
     }
 
@@ -130,6 +137,31 @@ object LyricsPlusLyricsProvider : LyricsProvider {
             return Result.failure(NoLyricsFromProvider("LyricsPlus is down; not asking again yet"))
         }
 
+        // Prefer the official word-timed TTML endpoint without letting it
+        // consume the entire automatic-provider deadline. Existing enhanced
+        // LRC conversion remains the fallback when TTML is unavailable.
+        val ttml = withTimeoutOrNull(2_500L) {
+            runCatchingCancellable {
+                val response = client.get("${prioritizedServers().first()}/v1/ttml/get") {
+                    parameter("title", LyricsQueryCleanup.title(title))
+                    parameter("artist", LyricsQueryCleanup.artist(artist))
+                    if (duration > 0) parameter("duration", duration)
+                    if (!album.isNullOrBlank()) parameter("album", album)
+                    header(HttpHeaders.Accept, "application/json, application/xml, text/plain")
+                    header("X-Client-Package", "CapsuleMusic <https://github.com/vanimusic6-sudo/capsule-MUSIC>")
+                }
+                if (response.status == HttpStatusCode.TooManyRequests) {
+                    allMirrorsFailedAtMs = System.currentTimeMillis()
+                    null
+                } else if (!response.status.isSuccess()) null
+                else extractYouLyPlusTtml(response.bodyAsText())
+            }.getOrNull()
+        }
+        if (ttml != null) return Result.success(ttml)
+        if (allMirrorsFailedAtMs != 0L &&
+            System.currentTimeMillis() - allMirrorsFailedAtMs in 0 until OUTAGE_COOLDOWN_MS) {
+            return Result.failure(NoLyricsFromProvider("YouLyPlus cooldown"))
+        }
         val response =
             fetch(title, artist, album, duration)
                 ?: return Result.failure(NoLyricsFromProvider("No LyricsPlus mirror answered"))
@@ -270,4 +302,14 @@ object LyricsPlusLyricsProvider : LyricsProvider {
         val body = String.format(Locale.US, "%02d:%02d.%02d", minutes, seconds, hundredths)
         return if (squareBrackets) "[$body]" else "<$body>"
     }
+}
+
+internal fun extractYouLyPlusTtml(body: String): String? {
+    if (body.length !in 1..512_000) return null
+    val raw = body.trim()
+    val candidate = if (raw.startsWith("<")) raw else {
+        val json = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonObject
+        (json?.get("ttml") as? JsonPrimitive)?.contentOrNull
+    }
+    return candidate?.takeIf { LyricsUtils.isTtml(it) }
 }

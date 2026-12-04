@@ -121,6 +121,8 @@ internal fun lyricsSearchSourceTitle(id: String?): String? = when (id) {
     LyricsProviderOrder.YOUTUBE_SYNCED -> "YouTube Sync"
     LyricsProviderOrder.KUGOU -> "KuGou"
     LyricsProviderOrder.BINIMUM -> "BiniLyrics"
+    LyricsProviderOrder.YOULYPLUS -> "YouLyPlus"
+    LyricsProviderOrder.PAXSENIX -> "Paxsenix"
     LyricsProviderOrder.YOUTUBE -> "YouTube Plain"
     else -> null
 }

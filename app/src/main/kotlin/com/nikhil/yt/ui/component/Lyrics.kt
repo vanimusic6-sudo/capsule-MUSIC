@@ -684,7 +684,7 @@ fun Lyrics(
     val textColor = lyricsBaseColor
 
     /*
-     * The user's own correction, on top of the built-in lead.
+     * The user's own correction, plus any validated per-recording intro correction.
      *
      * A lyrics file that is uniformly early or late is the common defect and the only one a single
      * number can fix, so this is a shift rather than a rate: positive shows lines sooner, negative
@@ -692,14 +692,21 @@ fun Lyrics(
      * backup or an older build.
      */
     val syncOffsetMs by rememberPreference(LyricsSyncOffsetKey, defaultValue = 0)
-    val userOffsetMs = clampOffset(syncOffsetMs).toLong()
-
-    val wordSyncLeadMs = remember(lyrics, userOffsetMs) {
-        (if (lyrics != null && isTtml(lyrics)) 0L else LyricsWordSyncLeadMs) + userOffsetMs
+    val intro by playerConnection.service.audioLyricsIntro.collectAsStateWithLifecycle()
+    val automaticDelayMs = remember(intro, lines, isSynced, mediaMetadata?.id) {
+        if (!isSynced || intro?.mediaId != mediaMetadata?.id) 0L
+        else {
+            val sung = lines.filter { !it.isInstrumental && it.text.isNotBlank() }
+            com.nikhil.yt.playback.lyricsIntroDelayMs(
+                intro, sung.minOfOrNull { it.time } ?: -1L, sung.maxOfOrNull { it.time } ?: -1L,
+            )
+        }
     }
-    val lineSyncLeadMs = remember(lyrics, userOffsetMs) {
-        (if (lyrics != null && isTtml(lyrics)) 0L else LyricsWordSyncLeadMs) + userOffsetMs
-    }
+    // No universal 300ms advance. Manual correction remains additive, and
+    // a validated studio/clip mismatch affects only this specific track.
+    val userOffsetMs = clampOffset(syncOffsetMs).toLong() - automaticDelayMs
+    val wordSyncLeadMs = userOffsetMs
+    val lineSyncLeadMs = userOffsetMs
 
     var currentLineIndex by remember(mediaMetadata?.id, lyrics) {
         mutableIntStateOf(if (isSynced) findCurrentLineIndex(lines, playerConnection.player.currentPosition,
@@ -1815,9 +1822,8 @@ fun Lyrics(
                                     currentLineIndex = index
                                     deferredCurrentLineIndex = index
                                     previousLineIndex = index
-                                    val seekPosition = if (item.isInstrumental) {
-                                        (item.time - userOffsetMs).coerceAtLeast(0L)
-                                    } else item.time
+                                    val seekPosition = (item.time - userOffsetMs)
+                                        .coerceIn(0L, playerConnection.player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE)
                                     currentPlaybackPosition = (seekPosition + wordSyncLeadMs)
                                         .coerceAtLeast(0L)
                                     initialScrollDone = true
@@ -3552,7 +3558,6 @@ private const val VELUNE_INITIAL_SCROLL_DURATION = 1000L
 private const val VELUNE_SEEK_DURATION = 800L 
 private const val VELUNE_FAST_SEEK_DURATION = 600L 
 
-private const val LyricsWordSyncLeadMs = 300L
 
 private val NoSpaceAfterChars: Set<Char> = setOf('(', '[', '{', '«', '‹', '“', '‘')
 
