@@ -189,26 +189,35 @@ class CapsuleLyricsSpringMotionTest {
         }
     }
 
-    @Test fun densityStartsAtDifferentStationaryPointsNotOneCenter() {
-        val top = lyricsDensityPhase(0.19f, 0.16f)
-        val middle = lyricsDensityPhase(0.34f, 0.48f)
-        val bottom = lyricsDensityPhase(0.15f, 0.85f)
-        val gap = lyricsDensityPhase(0.50f, 0.16f)
-        assertEquals(1f, top, 0.00001f)
-        assertTrue(middle > 0.6f)
-        assertTrue(bottom > 0.8f)
-        assertTrue(gap > -0.2f && gap < 0.2f)
-        val first = lyricsDensityCoverage(0.03f, top, false)
-        val surrounding = lyricsDensityCoverage(0.03f, gap, false)
-        assertTrue(first > surrounding && surrounding > 0f)
-        val early = lyricsDensityCoverage(0.20f, top, false)
-        val bridge = lyricsDensityCoverage(0.20f, gap, false)
-        assertTrue(early > 0.5f && bridge > 0.1f)
-        assertTrue(early - bridge > 0.25f && early - bridge < 0.45f)
-        // Early regions already display the new ink while a remote region
-        // still shows part of the source. No global fade-to-empty midpoint.
-        assertTrue(lyricsDensityCoverage(0.50f, top, true) > 0.15f)
-        assertTrue(lyricsDensityCoverage(0.50f, lyricsDensityPhase(0f, 0.5f), false) < 0.85f)
+    @Test fun densityFollowsHeaderTextAndTransportInsteadOfIsolatedSpots() {
+        val header = lyricsDensityPhase(0.50f, 0.085f)
+        val controls = lyricsDensityPhase(0.50f, 0.88f)
+        val text = lyricsDensityPhase(0.50f, 0.40f)
+        val trailingText = lyricsDensityPhase(0.50f, 0.64f)
+        assertEquals(1f, header, 0.00001f)
+        assertTrue(controls > 0.9f)
+        assertTrue(text > 0.4f && text < 0.7f)
+        assertTrue(trailingText < -0.4f)
+
+        for (column in 0..40) {
+            val x = column / 40f
+            // No section of the title or transport strip should pop out
+            // as an isolated bright spot.
+            assertTrue(lyricsDensityPhase(x, 0.085f) > 0.7f)
+            assertTrue(lyricsDensityPhase(x, 0.88f) > 0.6f)
+            assertTrue(kotlin.math.abs(lyricsDensityPhase(x, 0.40f) - text) < 0.12f)
+        }
+
+        val headerCoverage = lyricsDensityCoverage(0.20f, header, false)
+        val textCoverage = lyricsDensityCoverage(0.20f, text, false)
+        val trailingCoverage = lyricsDensityCoverage(0.20f, trailingText, false)
+        assertTrue(headerCoverage > textCoverage && textCoverage > trailingCoverage)
+        assertTrue(headerCoverage - textCoverage > 0.12f)
+        assertTrue(trailingCoverage > 0f)
+        // Some destination controls appear while the remaining source is
+        // still being covered farther down the text region.
+        assertTrue(lyricsDensityCoverage(0.50f, controls, true) > 0.15f)
+        assertTrue(lyricsDensityCoverage(0.50f, trailingText, false) < 0.98f)
     }
 
     @Test fun noOppositeHorizontalSweepAtAnyHeightOrFrame() {

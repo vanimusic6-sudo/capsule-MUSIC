@@ -116,10 +116,11 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Six stationary, broadly overlapping bloom origins. Their elliptical
- * gradients blend into one density field instead of exposing isolated
- * spots. Mirrored pairs eliminate horizontal drift, while a small shared
- * onset keeps the surrounding screen moving from the very first frame.
+ * A composition-aligned density field: the title/header and transport
+ * deck are broad horizontal origins, while the lyrics body is approached
+ * by two gentle lateral gradients. Coordinates are viewport proportions,
+ * not measured control bounds. No arbitrary interior spots or diagonal
+ * sweep; keep the established timing and shared onset unchanged.
  */
 internal data class LyricsDensityOrigin(
     val x: Float, val y: Float,
@@ -128,12 +129,13 @@ internal data class LyricsDensityOrigin(
 )
 
 internal val LyricsDensityOrigins = listOf(
-    LyricsDensityOrigin(0.19f, 0.16f, 0.39f, 0.30f, 1f),
-    LyricsDensityOrigin(0.81f, 0.16f, 0.39f, 0.30f, 1f),
-    LyricsDensityOrigin(0.34f, 0.48f, 0.32f, 0.29f, 0.84f),
-    LyricsDensityOrigin(0.66f, 0.48f, 0.32f, 0.29f, 0.84f),
-    LyricsDensityOrigin(0.15f, 0.85f, 0.39f, 0.30f, 0.94f),
-    LyricsDensityOrigin(0.85f, 0.85f, 0.39f, 0.30f, 0.94f),
+    // A full-width header, rather than two disconnected corner spots.
+    LyricsDensityOrigin(0.50f, 0.085f, 1.10f, 0.24f, 1f),
+    // The timeline/volume/transport area reads as one optical group.
+    LyricsDensityOrigin(0.50f, 0.88f, 1.10f, 0.28f, 0.98f),
+    // The broad, mutually overlapping side gradients fill the text body.
+    LyricsDensityOrigin(0.08f, 0.40f, 0.68f, 0.34f, 0.78f),
+    LyricsDensityOrigin(0.92f, 0.40f, 0.68f, 0.34f, 0.78f),
 )
 
 internal const val LyricsDensityStagger = 0.26f
