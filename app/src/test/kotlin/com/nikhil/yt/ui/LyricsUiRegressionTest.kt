@@ -125,13 +125,17 @@ class LyricsUiRegressionTest {
         val player = source("com/nikhil/yt/ui/player/Player.kt")
         assertFalse("No scroll-down label can flash under the transitioning page",
             compact.contains("capsule_inline_lyrics_hint"))
-        assertTrue("Fullscreen uses exactly the same gradient composable as compact lyrics",
-            player.contains("if (scrollToLyrics) {\n                            // The compact preview"))
-        assertTrue(player.contains("CapsuleInlineLyricsBackdrop("))
+        val matte = player.substringAfter("// The matte gains density").substringBefore("// Ink follows")
+        assertTrue("Fullscreen uses the same gradient composable as compact lyrics",
+            matte.contains("if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)") &&
+                matte.contains("CapsuleInlineLyricsBackdrop(") &&
+                compact.contains("CapsuleInlineLyricsBackdrop("))
         assertTrue("One spring governs the inline transition",
             player.contains("val sheetOffset = animateFloatAsState(") && !player.contains("sheetEdge.animateTo("))
-        assertTrue("Ink zones must not run independent staged animations in inline mode",
-            player.contains("motionPosition = { 0f }"))
+        val ink = player.substringAfter("// Ink follows the local density clock").substringBefore("private fun playerSurfaceColor")
+        assertTrue("Ink follows the same sheet clock without a second backdrop",
+            ink.contains("lyricsDensityReveal(inkDensity)") &&
+                ink.contains("sheetOffset.value") && ink.contains("drawBackdrop = false"))
         assertTrue("The hidden regular wallpaper clock must stop in inline-fullscreen mode",
             player.contains("!(scrollToLyricsPreference && !isLandscape)"))
         assertTrue("Compact text sleeps after being covered",

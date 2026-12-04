@@ -2410,7 +2410,10 @@ class MusicService :
                     val nextStart = segments.asSequence().filter { it !in skipped && it.startMs > position }
                         .minOfOrNull { it.startMs }
                     val wait = nextStart?.let { ((it - position) / speed).toLong() - 100L } ?: 300L
-                    delay(wait.coerceIn(100L, 300L))
+                    // Even at increased playback speed, do not step over a
+                    // short (500ms) segment before the next boundary check.
+                    val maximumPollMs = (300f / speed).toLong().coerceIn(40L, 300L)
+                    delay(wait.coerceIn(minOf(100L, maximumPollMs), maximumPollMs))
                 }
             }
 

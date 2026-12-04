@@ -45,12 +45,15 @@ internal fun audioSponsorTarget(
 }
 
 internal class AudioSponsorBlock {
-    private val client = OkHttpClient.Builder()
-        .callTimeout(5, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false)
-        .connectionPool(ConnectionPool(0, 30, TimeUnit.SECONDS))
-        .build()
+    private val clientDelegate = lazy {
+        OkHttpClient.Builder()
+            .callTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectionPool(ConnectionPool(0, 30, TimeUnit.SECONDS))
+            .build()
+    }
+    private val client by clientDelegate
     private data class Cached(val segments: List<AudioSponsorSegment>, val until: Long)
     private val cache = object : LinkedHashMap<String, Cached>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?) =
@@ -67,13 +70,7 @@ internal class AudioSponsorBlock {
             cache.remove(id)
         }
         if (!online || now < retryAfterElapsed) return emptyList()
-        val url = "https://sponsor.ajay.app/api/skipSegments/".toHttpUrl().newBuilder()
-            .addPathSegment(hashPrefix(id))
-            .addQueryParameter("categories", "[\"sponsor\",\"music_offtopic\"]")
-            .addQueryParameter("actionType", "skip")
-            .addQueryParameter("service", "YouTube")
-            .addQueryParameter("trimUUIDs", "true")
-            .build()
+        val url = requestUrl(id)
         val request = Request.Builder().url(url)
             .header("User-Agent", "CapsuleMusic/SponsorBlock")
             .build()
@@ -131,7 +128,7 @@ internal class AudioSponsorBlock {
 
     fun close() {
         closed = true
-        client.dispatcher.cancelAll()
+        if (clientDelegate.isInitialized()) client.dispatcher.cancelAll()
         // No idle TLS sockets: do not evict/close them on the player looper.
         cache.clear()
     }
@@ -139,6 +136,18 @@ internal class AudioSponsorBlock {
     companion object {
         private val idPattern = Regex("[A-Za-z0-9_-]{11}")
         fun isYouTubeId(id: String): Boolean = idPattern.matches(id)
+        internal fun requestUrl(id: String): okhttp3.HttpUrl {
+            require(isYouTubeId(id))
+            return "https://sponsor.ajay.app/api/skipSegments".toHttpUrl().newBuilder()
+                .addPathSegment(hashPrefix(id))
+                .addQueryParameter("category", "sponsor")
+                .addQueryParameter("category", "music_offtopic")
+                .addQueryParameter("actionType", "skip")
+                .addQueryParameter("service", "YouTube")
+                .addQueryParameter("trimUUIDs", "true")
+                .build()
+        }
+
         internal fun hashPrefix(id: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
             val alphabet = "0123456789abcdef"

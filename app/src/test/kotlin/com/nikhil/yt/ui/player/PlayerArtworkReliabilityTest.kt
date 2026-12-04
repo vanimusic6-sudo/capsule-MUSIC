@@ -27,7 +27,9 @@ class PlayerArtworkReliabilityTest {
         assertTrue("The lyric morph freezes the actually displayed gradient",
             player.contains("frozenCardPalette = transitioningPalette.toList()"))
         assertTrue("Freeze must end when the opening animation ends, not when Lyrics closes",
-            player.contains("Freeze only the geometrical expansion"))
+            player.contains("if (showLyrics) sheetOffset.value == 0f else !lyricsLayerMounted") &&
+                player.contains("LaunchedEffect(showLyrics, lyricsAtDestination)") &&
+                player.contains("if (lyricsAtDestination) frozenCardPalette = null"))
         assertTrue(player.contains("playerArtworkField = artworkScene.field"))
         assertTrue("Text screen must use the same color source, without a second pending-scene delay",
             player.contains("capsuleLyricsSharedColors("))

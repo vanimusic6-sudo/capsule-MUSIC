@@ -24,4 +24,15 @@ class AudioSponsorBlockTest {
         assertEquals(4, AudioSponsorBlock.hashPrefix("abcdefghijk").length)
         assertEquals("5f6b", AudioSponsorBlock.hashPrefix("dQw4w9WgXcQ"))
     }
+
+    @Test fun requestUsesOfficialHashedPathAndOnlySkipCategories() {
+        val url = AudioSponsorBlock.requestUrl("dQw4w9WgXcQ")
+        assertEquals("https", url.scheme)
+        assertEquals("sponsor.ajay.app", url.host)
+        assertEquals("/api/skipSegments/5f6b", url.encodedPath)
+        assertEquals(listOf("sponsor", "music_offtopic"), url.queryParameterValues("category"))
+        assertEquals("skip", url.queryParameter("actionType"))
+        assertEquals("YouTube", url.queryParameter("service"))
+        assertFalse(url.toString().contains("dQw4w9WgXcQ"))
+    }
 }
