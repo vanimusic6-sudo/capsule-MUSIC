@@ -64,7 +64,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,8 +79,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
-import kotlin.math.ceil
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -528,29 +525,18 @@ private fun LyricsResultRow(
                 if (synced) Icon(painterResource(R.drawable.capsule_soft_sync), null,
                     tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 4.dp).size(18.dp))
             }
-            // Measure the same text in both states. The outer animated
-            // card clips the document progressively rather than changing
-            // its line wrapping/ellipsis in the middle of the motion.
-            var collapsedHeightPx by remember(preview) { mutableIntStateOf(0) }
+            // Let Text measure the real wrapped lines, including font scale,
+            // descenders and the final ellipsis. The previous custom layout
+            // reported two lines but still painted the entire document past
+            // its bounds (even across the card's bottom padding).
             Text(
                 text = preview?.takeIf { it.isNotBlank() } ?: stringResource(
                     if (preview == null) R.string.loading else R.string.capsule_lyrics_preview_unavailable),
                 style = MaterialTheme.typography.bodyMedium,
                 minLines = 2,
-                maxLines = 100,
-                overflow = TextOverflow.Clip,
-                onTextLayout = { layout ->
-                    collapsedHeightPx = if (layout.lineCount >= 2)
-                        ceil(layout.getLineBottom(1)).toInt() else layout.size.height
-                },
-                modifier = Modifier.padding(top = 4.dp).layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-                    val collapsed = collapsedHeightPx.takeIf { it > 0 } ?: 40.dp.roundToPx()
-                    val target = if (expanded) placeable.height else minOf(placeable.height, collapsed)
-                    layout(placeable.width, target.coerceIn(constraints.minHeight, constraints.maxHeight)) {
-                        placeable.placeRelative(0, 0)
-                    }
-                },
+                maxLines = if (expanded) 100 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clipToBounds(),
             )
         }
         IconButton(onClick = onExpand, enabled = enabled && !preview.isNullOrBlank()) {
