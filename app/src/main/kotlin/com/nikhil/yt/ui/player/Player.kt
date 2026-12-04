@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
@@ -73,6 +74,9 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -829,6 +833,59 @@ fun BottomSheetPlayer(
     }
 }
 
+/**
+ * Soft, asymmetric elliptical wave. The matte closes from four edges, with
+ * the top/right slightly ahead; the new ink opens from inside the same
+ * contour. The blend affects only this layer, never the window behind it.
+ * No intermediate render target is needed at either stationary endpoint.
+ */
+private fun Modifier.lyricsSpatialReveal(
+    fromEdges: Boolean,
+    coverage: () -> Float,
+): Modifier = graphicsLayer {
+    val p = coverage()
+    compositingStrategy = if (p > 0f && p < 1f)
+        CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    val p = coverage().coerceIn(0f, 1f)
+    if (p <= 0f) return@drawWithContent
+    drawContent()
+    if (p >= 1f || size.width <= 0f || size.height <= 0f) return@drawWithContent
+
+    val radiusProgress = if (fromEdges) 1f - p else p
+    val wave = lyricsSpatialWave(radiusProgress)
+    val extent = maxOf(size.width, size.height)
+    val pivot = center
+    val waveCenter = pivot + Offset(-0.06f * extent, 0.08f * extent)
+    val radius = wave.outerRadius * extent
+    val brush = if (wave.innerStop > 0f) {
+        Brush.radialGradient(
+            0f to Color.Black,
+            wave.innerStop to Color.Black,
+            1f to Color.Transparent,
+            center = waveCenter,
+            radius = radius,
+        )
+    } else {
+        Brush.radialGradient(
+            0f to Color.Black.copy(alpha = wave.centerAlpha),
+            1f to Color.Transparent,
+            center = waveCenter,
+            radius = radius,
+        )
+    }
+    withTransform({
+        scale(size.width / extent, size.height / extent, pivot)
+    }) {
+        drawRect(
+            brush = brush,
+            topLeft = pivot - Offset(extent * 0.5f, extent * 0.5f),
+            size = Size(extent, extent),
+            blendMode = if (fromEdges) BlendMode.DstOut else BlendMode.DstIn,
+        )
+    }
+}
+
 /** One short navigation transition with exact end points, no spring tail. */
 private const val LyricsPanelOpenMs = 280
 private const val LyricsPanelCloseMs = 255
@@ -1075,9 +1132,20 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // A stationary, unattenuated source. Its only visibility transition
-        // is the matte drawn above it. Stop drawing once fully covered.
-        Box(Modifier.fillMaxSize().drawWithContent {
+        // Keep the source opaque. A brief GPU defocus softens the old ink
+        // under the moving matte; never filter a live/attaching video surface.
+        val videoState = playerConnection.service.videoPlaybackState.collectAsStateWithLifecycle()
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val covered = lyricsPanelBackdropAlpha(sheetOffset.value)
+            val video = videoState.value
+            renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                covered > 0f && covered < 1f &&
+                !video.presentingVideo && !video.needsSurface
+            ) {
+                val radius = (5.dp.toPx() * covered).coerceAtLeast(0.1f)
+                BlurEffect(radius, radius, TileMode.Clamp)
+            } else null
+        }.drawWithContent {
             if (lyricsPanelSourceAlpha(sheetOffset.value) > 0f) drawContent()
         }) {
         if (scrollToLyrics) {
@@ -1192,12 +1260,11 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // Paint the opaque destination matte OVER the unchanged old scene.
-        // Do not fade the source and the matte independently: source-over
-        // already attenuates everything underneath by exactly (1 - alpha).
+        // A single spatial matte closes over the old page. Do not fade
+        // either complete screen: that would reintroduce the brightness flash.
         if (lyricsLayerMounted || lyricsPageComposed) {
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = lyricsPanelBackdropAlpha(sheetOffset.value)
+            Box(Modifier.fillMaxSize().lyricsSpatialReveal(fromEdges = true) {
+                lyricsPanelBackdropAlpha(sheetOffset.value)
             }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
                 Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
             if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
@@ -1242,7 +1309,8 @@ private fun CapsulePlayerLyricsHost(
                         scaleX = scale
                         scaleY = scale
                         translationY = lyricsPanelTravelDp(p).dp.toPx()
-                        alpha = lyricsPanelForegroundAlpha(p)
+                    }.lyricsSpatialReveal(fromEdges = false) {
+                        lyricsPanelForegroundAlpha(sheetOffset.value)
                     },
                 ) {
                     LyricsScreen(
