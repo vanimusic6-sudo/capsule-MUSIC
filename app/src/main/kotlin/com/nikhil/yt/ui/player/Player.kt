@@ -56,6 +56,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +74,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -898,6 +904,7 @@ private fun CapsulePlayerLyricsHost(
     // layout nor a lyrics-provider callback controls the transition clock.
     val matteDensity = remember { LyricsDensityMask(ink = false) }
     val inkDensity = remember { LyricsDensityMask(ink = true) }
+    val videoState = playerConnection.service.videoPlaybackState.collectAsStateWithLifecycle()
     val sheetOffset = animateFloatAsState(
         targetValue = if (showLyrics) 0f else 1f,
         animationSpec = tween(
@@ -1000,6 +1007,16 @@ private fun CapsulePlayerLyricsHost(
         // aperture, which is declared outside the scroll-only branch.
         val immersiveReflection = preparedLyricsScene
             ?.takeIf { it.frame.mediaId == mediaMetadata.id }?.bitmap
+        // Blur the already prepared artwork continuation on the worker,
+        // while the player is open. Never capture or decode a second image.
+        val softenedReflection by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, immersiveReflection) {
+            val source = immersiveReflection
+            value = if (source == null) null else source to withContext(Dispatchers.Default) {
+                capsuleLyricsSoftMatte(source)
+            }
+        }
+        val fullscreenLyricsMatte = softenedReflection
+            ?.takeIf { it.first === immersiveReflection }?.second ?: immersiveReflection
         val renderPlayer: @Composable () -> Unit = {
         Box(
             modifier =
@@ -1090,10 +1107,17 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // Keep the original screen stationary and opaque underneath the
-        // changing density. Stop its draw once all regions are covered.
+        // Blur the actual outgoing screen, not a synthetic translucent
+        // cover. Keep SurfaceView/TextureView paths unfiltered during video.
         Box(Modifier.fillMaxSize().drawWithContent {
             if (matteDensity.coverageState(1f - sheetOffset.value) != LyricsDensityLayerState.OPAQUE) drawContent()
+        }.graphicsLayer {
+            val video = videoState.value
+            val radius = lyricsOpticalBlurDp(1f - sheetOffset.value, incoming = false).dp.toPx()
+            renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                !video.presentingVideo && !video.needsSurface && radius >= 0.5f &&
+                matteDensity.coverageState(1f - sheetOffset.value) != LyricsDensityLayerState.OPAQUE
+            ) BlurEffect(radius, radius, TileMode.Clamp) else null
         }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
@@ -1217,7 +1241,7 @@ private fun CapsulePlayerLyricsHost(
                 CapsuleInlineLyricsBackdrop(
                     colors = if (design == CapsulePlayerDesign.IMMERSIVE) inlineCardColors else transitioningPalette,
                     immersive = design == CapsulePlayerDesign.IMMERSIVE,
-                    immersiveBitmap = immersiveReflection,
+                    immersiveBitmap = fullscreenLyricsMatte,
                     fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1250,6 +1274,15 @@ private fun CapsulePlayerLyricsHost(
                 Box(
                     Modifier.fillMaxSize().lyricsDensityReveal(inkDensity) {
                         sheetOffset.value
+                    }.graphicsLayer {
+                        // Filter inside the density layer so blurred glyphs
+                        // never spill across the locally opaque matte.
+                        val open = 1f - sheetOffset.value
+                        val radius = lyricsOpticalBlurDp(open, incoming = true).dp.toPx()
+                        renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                            inkDensity.coverageState(open) == LyricsDensityLayerState.PARTIAL &&
+                            radius >= 0.5f
+                        ) BlurEffect(radius, radius, TileMode.Clamp) else null
                     },
                 ) {
                     LyricsScreen(

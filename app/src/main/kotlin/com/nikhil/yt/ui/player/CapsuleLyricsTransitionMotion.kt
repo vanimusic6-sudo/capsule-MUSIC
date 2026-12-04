@@ -206,3 +206,21 @@ internal fun lyricsDensityLayerState(open: Float, ink: Boolean): LyricsDensityLa
         else -> LyricsDensityLayerState.PARTIAL
     }
 }
+
+/** True optical defocus during the handoff; exact zero at both rest states.
+ * Outgoing content loses detail early. Incoming content resolves continuously.
+ * The density field still prevents the two sets of readable controls overlapping. */
+internal fun lyricsOpticalBlurDp(open: Float, incoming: Boolean): Float {
+    val t = open.coerceIn(0f, 1f)
+    if (t == 0f || t == 1f) return 0f
+    val radius = if (incoming) {
+        val rise = lyricsDensityRamp(t / 0.30f)
+        val fall = lyricsDensityRamp((1f - t) / 0.65f)
+        11f * rise * fall
+    } else {
+        val rise = lyricsDensityRamp(t / 0.32f)
+        val fall = lyricsDensityRamp((0.74f - t) / 0.26f)
+        18f * rise * fall
+    }
+    return radius
+}

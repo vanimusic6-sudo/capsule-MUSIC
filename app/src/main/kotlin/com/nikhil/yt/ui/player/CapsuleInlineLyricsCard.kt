@@ -239,6 +239,8 @@ internal fun CapsuleInlineLyricsBackdrop(
             Brush.verticalGradient(panelStops) else null
         val inkVeil = if (fullscreenImmersion) Brush.verticalGradient(
             0f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_TOP),
+            0.35f to Color.Black.copy(alpha = 0.15f),
+            0.70f to Color.Black.copy(alpha = 0.22f),
             1f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_BOTTOM),
         ) else null
         onDrawBehind {
@@ -247,6 +249,7 @@ internal fun CapsuleInlineLyricsBackdrop(
                 // without the sharp artwork and without reflecting its floor.
                 drawImage(
                     image = immersiveBitmap,
+                    alpha = 0.97f,
                     dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
                         size.height.roundToInt().coerceAtLeast(1)),
                 )

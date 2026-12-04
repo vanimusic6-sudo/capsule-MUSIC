@@ -883,8 +883,17 @@ fun Lyrics(
                 // Opening/restoration may legitimately start far away. This path is not visible
                 // choreography, so position directly, measure, then centre once.
                 val nearby = lazyListState.layoutInfo.visibleItemsInfo.minOfOrNull { abs(it.index - targetIndex) } ?: Int.MAX_VALUE
-                if (animated && !seek && nearby <= 6) lazyListState.animateScrollToItem(targetIndex)
-                else lazyListState.scrollToItem(targetIndex)
+                if (animated && !seek && nearby <= 6) {
+                    val layout = lazyListState.layoutInfo
+                    val viewport = layout.viewportEndOffset - layout.viewportStartOffset
+                    val estimatedHeight = layout.visibleItemsInfo.map { it.size }.average()
+                        .takeIf { it.isFinite() }?.toInt() ?: 0
+                    // Enter near the centre directly, not at the list edge
+                    // followed by a second, visibly different correction.
+                    lazyListState.animateScrollToItem(
+                        targetIndex, scrollOffset = -((viewport - estimatedHeight) / 2).coerceAtLeast(0),
+                    )
+                } else lazyListState.scrollToItem(targetIndex)
                 withFrameNanos { }
                 itemInfo =
                     lazyListState.layoutInfo.visibleItemsInfo
@@ -937,7 +946,7 @@ fun Lyrics(
             } else {
                 lazyListState.animateScrollBy(
                     value = offset.toFloat(),
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 235f, visibilityThreshold = 0.5f),
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 150f, visibilityThreshold = 0.5f),
                 )
             }
         } catch (cancelled: CancellationException) {

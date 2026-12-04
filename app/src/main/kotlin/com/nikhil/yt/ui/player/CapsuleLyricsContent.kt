@@ -201,7 +201,7 @@ internal fun CapsuleLyricsBackdropLayer(
                             incomingBackground = null
                             if (field != null) {
                                 val prepared = withContext(Dispatchers.Default) {
-                                    capsuleImmersiveImageBackdropBitmap(field, 0.52f)
+                                    capsuleLyricsSoftMatte(capsuleImmersiveImageBackdropBitmap(field, 0.52f))
                                 }
                                 if (retainedBackground == null) {
                                     retainedBackground = prepared

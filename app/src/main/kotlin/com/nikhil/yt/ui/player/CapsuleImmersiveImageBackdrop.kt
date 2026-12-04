@@ -13,6 +13,7 @@ package com.nikhil.yt.ui.player
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.exp
 import kotlin.math.floor
@@ -678,4 +679,54 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
         }
     }
     return Bitmap.createBitmap(pixels, PAINT_WIDTH, PAINT_HEIGHT, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/**
+ * A second, text-only diffusion of the player's prepared photographic matte.
+ * Three separable box passes on a tiny RGB texture approximate a Gaussian.
+ * Called off the UI thread. No live full-screen blur or retained source copy.
+ */
+internal fun capsuleLyricsSoftMatte(source: ImageBitmap): ImageBitmap {
+    val w = 48
+    val h = 96
+    val original = source.asAndroidBitmap()
+    val scaled = Bitmap.createScaledBitmap(original, w, h, true)
+    val pixels = IntArray(w * h)
+    try {
+        scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+    } finally {
+        if (scaled !== original) scaled.recycle()
+    }
+    val scratch = IntArray(pixels.size)
+    fun pass(input: IntArray, output: IntArray, horizontal: Boolean, radius: Int) {
+        val length = if (horizontal) w else h
+        val lines = if (horizontal) h else w
+        val stride = if (horizontal) 1 else w
+        val divisor = radius * 2 + 1
+        for (line in 0 until lines) {
+            val base = if (horizontal) line * w else line
+            fun sample(pos: Int) = input[base + pos.coerceIn(0, length - 1) * stride]
+            var red = 0; var green = 0; var blue = 0
+            for (j in -radius..radius) {
+                val pixel = sample(j)
+                red += pixel ushr 16 and 255
+                green += pixel ushr 8 and 255
+                blue += pixel and 255
+            }
+            for (j in 0 until length) {
+                output[base + j * stride] = 0xFF000000.toInt() or
+                    ((red / divisor) shl 16) or ((green / divisor) shl 8) or (blue / divisor)
+                val remove = sample(j - radius)
+                val add = sample(j + radius + 1)
+                red += (add ushr 16 and 255) - (remove ushr 16 and 255)
+                green += (add ushr 8 and 255) - (remove ushr 8 and 255)
+                blue += (add and 255) - (remove and 255)
+            }
+        }
+    }
+    repeat(3) {
+        pass(pixels, scratch, true, 5)
+        pass(scratch, pixels, false, 8)
+    }
+    return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
 }

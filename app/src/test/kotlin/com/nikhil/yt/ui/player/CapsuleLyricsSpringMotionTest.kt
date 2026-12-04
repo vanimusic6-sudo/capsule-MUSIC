@@ -284,4 +284,20 @@ class CapsuleLyricsSpringMotionTest {
         assertEquals(0f, lyricsDensityRamp(-1f), 0f)
         assertEquals(1f, lyricsDensityRamp(2f), 0f)
     }
+    @Test fun opticalBlurResolvesWithoutEndpointFlash() {
+        for (incoming in listOf(false, true)) {
+            assertEquals(0f, lyricsOpticalBlurDp(0f, incoming), 0f)
+            assertEquals(0f, lyricsOpticalBlurDp(1f, incoming), 0f)
+            var previous = 0f
+            var maximum = 0f
+            for (step in 1..1000) {
+                val radius = lyricsOpticalBlurDp(step / 1000f, incoming)
+                assertTrue(radius in 0f..18f)
+                assertTrue(kotlin.math.abs(radius - previous) < 0.15f)
+                maximum = maxOf(maximum, radius)
+                previous = radius
+            }
+            assertTrue(maximum >= 7f)
+        }
+    }
 }

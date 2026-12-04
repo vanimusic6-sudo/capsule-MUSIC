@@ -104,7 +104,7 @@ class LyricsUiRegressionTest {
         assertTrue(card.contains("capsuleInlineLyricsImmersivePanelStops(colors)"))
         assertTrue(card.contains("Color.White.copy(alpha = 0.13f)"))
         assertTrue(card.contains("Modifier.border("))
-        assertTrue(player.contains("immersiveBitmap = immersiveReflection"))
+        assertTrue(player.contains("immersiveBitmap = fullscreenLyricsMatte"))
     }
 
     @Test

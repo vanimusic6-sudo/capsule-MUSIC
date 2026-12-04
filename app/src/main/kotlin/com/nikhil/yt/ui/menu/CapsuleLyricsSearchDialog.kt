@@ -14,11 +14,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -64,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,6 +70,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.ceil
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -123,7 +130,8 @@ private fun lyricsSourceLabel(id: String?): String =
 private enum class LyricsSearchPage { FORM, SOURCES, RESULTS }
 
 // Local row motion only; the dialog keeps its original body-only transition.
-private val LyricsSearchPageEasing = CubicBezierEasing(0.30f, 0.16f, 0.22f, 1f)
+private val LyricsSearchPageEasing = CubicBezierEasing(0.24f, 0.12f, 0.26f, 1f)
+private const val LyricsSearchPageMotionMs = 280
 
 @Composable
 internal fun CapsuleLyricsSearchDialog(
@@ -203,18 +211,28 @@ internal fun CapsuleLyricsSearchDialog(
                                 }
                             }
                         }
-                        // Roll titles through their own clipped, centered slot.
-                        // No opacity handoff and no movement of the back/close buttons.
-                        Box(Modifier.weight(1f).heightIn(min = 48.dp).clipToBounds(),
-                            contentAlignment = Alignment.Center) {
+                        // Optical roll inside a fixed title slot. Only the edge
+                        // of the slot attenuates ink, never the whole title.
+                        Box(Modifier.weight(1f).heightIn(min = 48.dp).clipToBounds()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithCache {
+                                val feather = Brush.verticalGradient(
+                                    0f to Color.Transparent, 0.18f to Color.Black,
+                                    0.82f to Color.Black, 1f to Color.Transparent,
+                                )
+                                onDrawWithContent {
+                                    drawContent()
+                                    drawRect(feather, blendMode = BlendMode.DstIn)
+                                }
+                            }, contentAlignment = Alignment.Center) {
                         AnimatedContent(
                             targetState = page,
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                             transitionSpec = {
                                 val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                slideInVertically(tween(195, easing = LyricsSearchPageEasing)) { direction * it }
-                                    .togetherWith(slideOutVertically(tween(195, easing = LyricsSearchPageEasing)) { -direction * it })
+                                slideInVertically(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)) { direction * it }
+                                    .togetherWith(slideOutVertically(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)) { -direction * it })
                                     .using(null)
                             },
                             label = "lyricsSearchTitle",
@@ -245,12 +263,11 @@ internal fun CapsuleLyricsSearchDialog(
                         targetState = page,
                         modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
                         transitionSpec = {
-                            val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                            (fadeIn(tween(170, easing = LyricsSearchPageEasing)) +
-                                slideInHorizontally(tween(195, easing = LyricsSearchPageEasing)) { direction * it / 30 })
-                                .togetherWith(fadeOut(tween(125, easing = LyricsSearchPageEasing)) +
-                                    slideOutHorizontally(tween(160, easing = LyricsSearchPageEasing)) { -direction * it / 30 })
-                                .using(SizeTransform(clip = true) { _, _ -> tween(195, easing = LyricsSearchPageEasing) })
+                            fadeIn(tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing))
+                                .togetherWith(fadeOut(tween(190, easing = LyricsSearchPageEasing)))
+                                .using(SizeTransform(clip = true) { _, _ ->
+                                    tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing)
+                                })
                         },
                         label = "lyricsSearchPage",
                     ) { target ->
@@ -334,7 +351,6 @@ internal fun CapsuleLyricsSearchDialog(
                                         LyricsResultRow(
                                             result = entry, enabled = pageInteractive,
                                             expanded = expandedIndex == index,
-                                            animateResize = !listState.isScrollInProgress,
                                             onExpand = { expandedIndex = if (expandedIndex == index) -1 else index },
                                             onApply = { close { onApply(entry) } },
                                         )
@@ -436,7 +452,6 @@ private fun LyricsResultRow(
     result: LyricsResult,
     enabled: Boolean,
     expanded: Boolean,
-    animateResize: Boolean,
     onExpand: () -> Unit,
     onApply: () -> Unit,
 ) {
@@ -445,7 +460,7 @@ private fun LyricsResultRow(
     val ink = MaterialTheme.colorScheme.onSurface
     val chevronRotation = animateFloatAsState(
         if (expanded) 180f else 0f,
-        tween(170, easing = LyricsSearchPageEasing), label = "lyricsResultChevron",
+        tween(280, easing = LyricsSearchPageEasing), label = "lyricsResultChevron",
     )
     val preview by produceState<String?>(null, result.lyrics) {
         value = null
@@ -476,10 +491,10 @@ private fun LyricsResultRow(
             .background(ink.copy(alpha = 0.045f))
             .border(1.dp, ink.copy(alpha = 0.10f), CapsuleLightPanelShape)
             .clickable(enabled = enabled, onClick = onApply)
-            // Keep the same layout node during a fling; removing and restoring
-            // animateContentSize loses its measurement and causes a second jump.
+            // Keep one non-bouncy height trajectory even while dragging.
+            // Snapping when scroll begins used to cut the expansion short.
             .animateContentSize(
-                animationSpec = if (animateResize) tween(190, easing = LyricsSearchPageEasing) else snap(),
+                animationSpec = spring(dampingRatio = 1f, stiffness = 180f),
                 alignment = Alignment.TopStart,
             )
             .padding(12.dp),
@@ -494,14 +509,29 @@ private fun LyricsResultRow(
                 if (synced) Icon(painterResource(R.drawable.capsule_soft_sync), null,
                     tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 4.dp).size(18.dp))
             }
+            // Measure the same text in both states. The outer animated
+            // card clips the document progressively rather than changing
+            // its line wrapping/ellipsis in the middle of the motion.
+            var collapsedHeightPx by remember(preview) { mutableIntStateOf(0) }
             Text(
                 text = preview?.takeIf { it.isNotBlank() } ?: stringResource(
                     if (preview == null) R.string.loading else R.string.capsule_lyrics_preview_unavailable),
                 style = MaterialTheme.typography.bodyMedium,
                 minLines = 2,
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                maxLines = 100,
+                overflow = TextOverflow.Clip,
+                onTextLayout = { layout ->
+                    collapsedHeightPx = if (layout.lineCount >= 2)
+                        ceil(layout.getLineBottom(1)).toInt() else layout.size.height
+                },
+                modifier = Modifier.padding(top = 4.dp).layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    val collapsed = collapsedHeightPx.takeIf { it > 0 } ?: 40.dp.roundToPx()
+                    val target = if (expanded) placeable.height else minOf(placeable.height, collapsed)
+                    layout(placeable.width, target.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
             )
         }
         IconButton(onClick = onExpand, enabled = enabled && !preview.isNullOrBlank()) {
