@@ -183,8 +183,9 @@ class CapsuleLyricsSpringMotionTest {
                 oldMatte = matte
                 oldInk = ink
             }
-            // Late regions are intentionally staggered; immediate response
-            // at the first origins is verified in the spatial test below.
+            // Every region reacts from the first frame, without losing
+            // the local differences verified below.
+            assertTrue(lyricsDensityCoverage(0.03f, phase, false) > 0f)
         }
     }
 
@@ -196,15 +197,18 @@ class CapsuleLyricsSpringMotionTest {
         assertEquals(1f, top, 0.00001f)
         assertTrue(middle > 0.6f)
         assertTrue(bottom > 0.8f)
-        assertTrue(gap < -0.9f)
-        assertTrue(lyricsDensityCoverage(0.03f, top, false) > 0f)
-        assertEquals(0f, lyricsDensityCoverage(0.03f, gap, false), 0f)
-        assertTrue(lyricsDensityCoverage(0.20f, top, false) > 0.6f)
-        assertEquals(0f, lyricsDensityCoverage(0.20f, gap, false), 0f)
+        assertTrue(gap > -0.2f && gap < 0.2f)
+        val first = lyricsDensityCoverage(0.03f, top, false)
+        val surrounding = lyricsDensityCoverage(0.03f, gap, false)
+        assertTrue(first > surrounding && surrounding > 0f)
+        val early = lyricsDensityCoverage(0.20f, top, false)
+        val bridge = lyricsDensityCoverage(0.20f, gap, false)
+        assertTrue(early > 0.5f && bridge > 0.1f)
+        assertTrue(early - bridge > 0.25f && early - bridge < 0.45f)
         // Early regions already display the new ink while a remote region
         // still shows part of the source. No global fade-to-empty midpoint.
-        assertTrue(lyricsDensityCoverage(0.50f, top, true) > 0.4f)
-        assertTrue(lyricsDensityCoverage(0.50f, gap, false) < 0.6f)
+        assertTrue(lyricsDensityCoverage(0.50f, top, true) > 0.15f)
+        assertTrue(lyricsDensityCoverage(0.50f, lyricsDensityPhase(0f, 0.5f), false) < 0.85f)
     }
 
     @Test fun noOppositeHorizontalSweepAtAnyHeightOrFrame() {
@@ -236,7 +240,9 @@ class CapsuleLyricsSpringMotionTest {
             )
             val maximumLocalTimeDifference =
                 (phases.maxOrNull()!! - phases.minOrNull()!!) *
-                    LyricsDensityStagger / (2f * (1f - LyricsDensityStagger))
+                    LyricsDensityStagger * (1f - LyricsDensitySharedOnset) /
+                    (2f * (1f - LyricsDensityStagger))
+            assertTrue(maximumLocalTimeDifference < 0.02f)
             assertTrue(maximumLocalTimeDifference < LyricsDensityInkStart - LyricsDensityMatteEnd)
         }
     }

@@ -116,10 +116,10 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Six distinct, stationary bloom origins. Their elliptical influence is
- * compact and feathered, rather than a single moving mask or global fade.
- * Mirrored pairs eliminate horizontal drift but each height has its own
- * origin, width, and start time.
+ * Six stationary, broadly overlapping bloom origins. Their elliptical
+ * gradients blend into one density field instead of exposing isolated
+ * spots. Mirrored pairs eliminate horizontal drift, while a small shared
+ * onset keeps the surrounding screen moving from the very first frame.
  */
 internal data class LyricsDensityOrigin(
     val x: Float, val y: Float,
@@ -128,15 +128,16 @@ internal data class LyricsDensityOrigin(
 )
 
 internal val LyricsDensityOrigins = listOf(
-    LyricsDensityOrigin(0.19f, 0.16f, 0.29f, 0.23f, 1f),
-    LyricsDensityOrigin(0.81f, 0.16f, 0.29f, 0.23f, 1f),
-    LyricsDensityOrigin(0.34f, 0.48f, 0.24f, 0.22f, 0.84f),
-    LyricsDensityOrigin(0.66f, 0.48f, 0.24f, 0.22f, 0.84f),
-    LyricsDensityOrigin(0.15f, 0.85f, 0.29f, 0.23f, 0.94f),
-    LyricsDensityOrigin(0.85f, 0.85f, 0.29f, 0.23f, 0.94f),
+    LyricsDensityOrigin(0.19f, 0.16f, 0.39f, 0.30f, 1f),
+    LyricsDensityOrigin(0.81f, 0.16f, 0.39f, 0.30f, 1f),
+    LyricsDensityOrigin(0.34f, 0.48f, 0.32f, 0.29f, 0.84f),
+    LyricsDensityOrigin(0.66f, 0.48f, 0.32f, 0.29f, 0.84f),
+    LyricsDensityOrigin(0.15f, 0.85f, 0.39f, 0.30f, 0.94f),
+    LyricsDensityOrigin(0.85f, 0.85f, 0.39f, 0.30f, 0.94f),
 )
 
-internal const val LyricsDensityStagger = 0.32f
+internal const val LyricsDensityStagger = 0.26f
+internal const val LyricsDensitySharedOnset = 0.12f
 internal const val LyricsDensityMatteEnd = 0.48f
 internal const val LyricsDensityInkStart = 0.52f
 internal const val LyricsDensityRamp = 0.22f
@@ -154,13 +155,15 @@ internal fun lyricsDensityPhase(x: Float, y: Float): Float {
     return (1f - 2f * remaining).coerceIn(-1f, 1f)
 }
 
-/** The first origins react immediately; their surrounding gradients and
- * the spaces between them have genuinely staggered local clocks. */
+/** The shared onset links the gradients without removing local timing.
+ * All regions move immediately, and early regions still lead the field. */
 internal fun lyricsDensityLocalTime(open: Float, phase: Float): Float {
+    val t = open.coerceIn(0f, 1f)
+    if (t == 0f || t == 1f) return t
     val delay = LyricsDensityStagger * (1f - phase.coerceIn(-1f, 1f)) * 0.5f
-    if (open <= delay) return 0f
-    if (open >= 1f || open >= delay + (1f - LyricsDensityStagger)) return 1f
-    return ((open - delay) / (1f - LyricsDensityStagger)).coerceIn(0f, 1f)
+    val shifted = ((t - delay) / (1f - LyricsDensityStagger)).coerceIn(0f, 1f)
+    return (LyricsDensitySharedOnset * t + (1f - LyricsDensitySharedOnset) * shifted)
+        .coerceIn(0f, 1f)
 }
 
 /** Rounded linear ramp: continuous slope with no sharp middle acceleration. */

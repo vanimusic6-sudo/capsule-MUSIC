@@ -116,7 +116,8 @@ private fun buildDensityShader(): String = buildString {
     }
     appendLine("  float phase = clamp(1.0 - 2.0 * remaining, -1.0, 1.0);")
     appendLine("  float delay = ${LyricsDensityStagger} * (1.0 - phase) * 0.5;")
-    appendLine("  float local = clamp((opened - delay) / (1.0 - ${LyricsDensityStagger}), 0.0, 1.0);")
+    appendLine("  float shifted = clamp((opened - delay) / (1.0 - ${LyricsDensityStagger}), 0.0, 1.0);")
+    appendLine("  float local = clamp(${LyricsDensitySharedOnset} * opened + (1.0 - ${LyricsDensitySharedOnset}) * shifted, 0.0, 1.0);")
     appendLine("  float covered = densityRamp(ink > 0.5 ? (local - ${LyricsDensityInkStart}) / (1.0 - ${LyricsDensityInkStart}) : local / ${LyricsDensityMatteEnd});")
     appendLine("  return half4(0.0, 0.0, 0.0, 1.0 - covered);")
     appendLine("}")
