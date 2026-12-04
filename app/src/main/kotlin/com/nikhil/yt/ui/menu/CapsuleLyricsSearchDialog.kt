@@ -201,10 +201,17 @@ internal fun CapsuleLyricsSearchDialog(
                                 }
                             }
                         }
-                        Crossfade(
+                        // Fade through a short handoff rather than superimpose two
+                        // differently sized titles. Keep the reserved header slot fixed.
+                        AnimatedContent(
                             targetState = page,
-                            modifier = Modifier.weight(1f).clipToBounds(),
-                            animationSpec = tween(150, easing = LyricsSearchPageEasing),
+                            modifier = Modifier.weight(1f).clipToBounds().height(48.dp),
+                            contentAlignment = Alignment.Center,
+                            transitionSpec = {
+                                fadeIn(tween(135, delayMillis = 65, easing = LyricsSearchPageEasing))
+                                    .togetherWith(fadeOut(tween(85, easing = LyricsSearchPageEasing)))
+                                    .using(null)
+                            },
                             label = "lyricsSearchTitle",
                         ) { target ->
                             Text(
