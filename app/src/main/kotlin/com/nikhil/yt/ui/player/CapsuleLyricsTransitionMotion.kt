@@ -116,51 +116,24 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Single coverage handoff. For every frame, the destination ink is either
- * hidden or painted over a fully opaque matte. The source remains unchanged.
- * Both directions use the same piecewise curve, and never expose two UIs.
+ * Two fronts on one continuous trajectory. Coordinates are normalized
+ * to the viewport ellipse. The farthest possible corner is sqrt(.56²+.58²).
+ * The ink trails by more than the feather, so wherever ink is visible the
+ * matte is already completely opaque. Neither page moves or scales.
  */
-private const val LyricsMatteCoveredAt = 0.50f
+internal const val LyricsSpatialFeather = 0.36f
+private const val LyricsSpatialMaxDistance = 0.81f
+internal const val LyricsSpatialHiddenRadius = LyricsSpatialMaxDistance + LyricsSpatialFeather
+private const val LyricsSpatialLag = LyricsSpatialFeather + 0.03f
 
-private fun lyricsPanelSmooth(value: Float): Float {
-    val t = value.coerceIn(0f, 1f)
+internal fun lyricsPanelInkRadius(closed: Float): Float =
+    closed.coerceIn(0f, 1f) * (LyricsSpatialHiddenRadius + LyricsSpatialLag)
+
+internal fun lyricsPanelMatteRadius(closed: Float): Float =
+    lyricsPanelInkRadius(closed) - LyricsSpatialLag
+
+/** Smooth optical falloff with zero slope at both boundaries. */
+internal fun lyricsSpatialHiddenAlpha(radius: Float, distance: Float): Float {
+    val t = ((radius - distance) / LyricsSpatialFeather).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
-}
-
-private fun lyricsPanelInkProgress(closed: Float): Float =
-    (closed / LyricsMatteCoveredAt).coerceIn(0f, 1f)
-
-internal fun lyricsPanelScale(closed: Float): Float =
-    1f - 0.01f * lyricsPanelSmooth(lyricsPanelInkProgress(closed))
-
-internal fun lyricsPanelTravelDp(closed: Float): Float =
-    12f * lyricsPanelSmooth(lyricsPanelInkProgress(closed))
-
-internal fun lyricsPanelBackdropAlpha(closed: Float): Float =
-    lyricsPanelSmooth((1f - closed) / (1f - LyricsMatteCoveredAt))
-
-// Actual uncovered fraction, not another compositing layer.
-internal fun lyricsPanelSourceAlpha(closed: Float): Float =
-    1f - lyricsPanelBackdropAlpha(closed)
-
-internal fun lyricsPanelForegroundAlpha(closed: Float): Float =
-    1f - lyricsPanelSmooth(lyricsPanelInkProgress(closed))
-
-/** Normalized feathered wave; 0.83 covers every corner of the offset ellipse. */
-internal data class LyricsSpatialWave(
-    val outerRadius: Float,
-    val innerStop: Float,
-    val centerAlpha: Float,
-)
-
-internal fun lyricsSpatialWave(progress: Float): LyricsSpatialWave {
-    val p = progress.coerceIn(0f, 1f)
-    val feather = 0.20f
-    val outer = (p * (0.83f + feather * 2f)).coerceAtLeast(0.0001f)
-    val inner = (outer - feather * 2f).coerceAtLeast(0f)
-    return LyricsSpatialWave(
-        outerRadius = outer,
-        innerStop = (inner / outer).coerceIn(0f, 1f),
-        centerAlpha = (p * (0.83f + feather * 2f) / (feather * 2f)).coerceIn(0f, 1f),
-    )
 }

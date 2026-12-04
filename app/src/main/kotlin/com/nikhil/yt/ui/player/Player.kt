@@ -19,7 +19,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import com.nikhil.yt.ui.motion.CapsuleStandardEasing
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -66,7 +66,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -75,8 +74,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -834,46 +831,44 @@ fun BottomSheetPlayer(
 }
 
 /**
- * Soft, asymmetric elliptical wave. The matte closes from four edges, with
- * the top/right slightly ahead; the new ink opens from inside the same
- * contour. The blend affects only this layer, never the window behind it.
- * No intermediate render target is needed at either stationary endpoint.
+ * One continuous asymmetric shutter. Both layers use the same stationary
+ * contour; the ink trails the matte by more than its feather width.
+ * Only the feather moves, never the page geometry.
  */
 private fun Modifier.lyricsSpatialReveal(
-    fromEdges: Boolean,
-    coverage: () -> Float,
+    outerRadius: () -> Float,
 ): Modifier = graphicsLayer {
-    val p = coverage()
-    compositingStrategy = if (p > 0f && p < 1f)
+    val radius = outerRadius()
+    compositingStrategy = if (radius > 0f && radius < LyricsSpatialHiddenRadius)
         CompositingStrategy.Offscreen else CompositingStrategy.Auto
 }.drawWithContent {
-    val p = coverage().coerceIn(0f, 1f)
-    if (p <= 0f) return@drawWithContent
+    val radius = outerRadius()
+    if (radius >= LyricsSpatialHiddenRadius) return@drawWithContent
     drawContent()
-    if (p >= 1f || size.width <= 0f || size.height <= 0f) return@drawWithContent
+    if (radius <= 0f || size.width <= 0f || size.height <= 0f) return@drawWithContent
 
-    val radiusProgress = if (fromEdges) 1f - p else p
-    val wave = lyricsSpatialWave(radiusProgress)
     val extent = maxOf(size.width, size.height)
     val pivot = center
     val waveCenter = pivot + Offset(-0.06f * extent, 0.08f * extent)
-    val radius = wave.outerRadius * extent
-    val brush = if (wave.innerStop > 0f) {
-        Brush.radialGradient(
-            0f to Color.Black,
-            wave.innerStop to Color.Black,
-            1f to Color.Transparent,
-            center = waveCenter,
-            radius = radius,
-        )
-    } else {
-        Brush.radialGradient(
-            0f to Color.Black.copy(alpha = wave.centerAlpha),
-            1f to Color.Transparent,
-            center = waveCenter,
-            radius = radius,
-        )
+    val inner = (radius - LyricsSpatialFeather).coerceAtLeast(0f)
+    // Sample a smoothstep rather than a linear ramp. The stops stay
+    // continuous even when the opaque core shrinks all the way to zero.
+    val stops = buildList {
+        add(0f to Color.Black.copy(alpha = lyricsSpatialHiddenAlpha(radius, 0f)))
+        if (inner > 0f) add(inner / radius to Color.Black)
+        for (step in 1..7) {
+            val distance = inner + (radius - inner) * (step / 8f)
+            add(distance / radius to Color.Black.copy(
+                alpha = lyricsSpatialHiddenAlpha(radius, distance),
+            ))
+        }
+        add(1f to Color.Transparent)
     }
+    val brush = Brush.radialGradient(
+        *stops.toTypedArray(),
+        center = waveCenter,
+        radius = (radius * extent).coerceAtLeast(0.001f),
+    )
     withTransform({
         scale(size.width / extent, size.height / extent, pivot)
     }) {
@@ -881,14 +876,15 @@ private fun Modifier.lyricsSpatialReveal(
             brush = brush,
             topLeft = pivot - Offset(extent * 0.5f, extent * 0.5f),
             size = Size(extent, extent),
-            blendMode = if (fromEdges) BlendMode.DstOut else BlendMode.DstIn,
+            blendMode = BlendMode.DstOut,
         )
     }
 }
 
-/** One short navigation transition with exact end points, no spring tail. */
-private const val LyricsPanelOpenMs = 280
-private const val LyricsPanelCloseMs = 255
+/** A single eased clock, without a stop or a second acceleration halfway. */
+private const val LyricsPanelOpenMs = 340
+private const val LyricsPanelCloseMs = 315
+private val LyricsPanelEasing = CubicBezierEasing(0.30f, 0f, 0.55f, 1f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -931,9 +927,7 @@ private fun CapsulePlayerLyricsHost(
         targetValue = if (showLyrics && lyricsPrepared) 0f else 1f,
         animationSpec = tween(
             durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs,
-            // Each optical phase has its own smoothstep. Easing this clock too
-            // would compress the handoff into a few fast frames and a long tail.
-            easing = LinearEasing,
+            easing = LyricsPanelEasing,
         ),
         label = "lyricsPanelMotion",
     )
@@ -1132,21 +1126,10 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // Keep the source opaque. A brief GPU defocus softens the old ink
-        // under the moving matte; never filter a live/attaching video surface.
-        val videoState = playerConnection.service.videoPlaybackState.collectAsStateWithLifecycle()
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val covered = lyricsPanelBackdropAlpha(sheetOffset.value)
-            val video = videoState.value
-            renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 &&
-                covered > 0f && covered < 1f &&
-                !video.presentingVideo && !video.needsSurface
-            ) {
-                val radius = (5.dp.toPx() * covered).coerceAtLeast(0.1f)
-                BlurEffect(radius, radius, TileMode.Clamp)
-            } else null
-        }.drawWithContent {
-            if (lyricsPanelSourceAlpha(sheetOffset.value) > 0f) drawContent()
+        // The source stays at its exact final coordinates. No animated
+        // RenderEffect or extra fullscreen blur target on any device.
+        Box(Modifier.fillMaxSize().drawWithContent {
+            if (lyricsPanelMatteRadius(sheetOffset.value) > 0f) drawContent()
         }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
@@ -1260,11 +1243,10 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // A single spatial matte closes over the old page. Do not fade
-        // either complete screen: that would reintroduce the brightness flash.
+        // The matte advances continuously across the old screen.
         if (lyricsLayerMounted || lyricsPageComposed) {
-            Box(Modifier.fillMaxSize().lyricsSpatialReveal(fromEdges = true) {
-                lyricsPanelBackdropAlpha(sheetOffset.value)
+            Box(Modifier.fillMaxSize().lyricsSpatialReveal {
+                lyricsPanelMatteRadius(sheetOffset.value)
             }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
                 Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
             if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
@@ -1290,8 +1272,8 @@ private fun CapsulePlayerLyricsHost(
             }
         }
 
-        // The new foreground can become visible only when the matte is fully
-        // opaque. On reversal it disappears before the old screen is exposed.
+        // New ink follows the same wave, but only on locally opaque matte.
+        // Closing is the exact reverse; no global blank-screen handoff.
         if (lyricsLayerMounted || lyricsPageComposed) {
             val blockTouches = !showLyrics || !lyricsAtDestination
             Box(
@@ -1302,15 +1284,8 @@ private fun CapsulePlayerLyricsHost(
                 },
             ) {
                 Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val p = sheetOffset.value.coerceIn(0f, 1f)
-                        val scale = lyricsPanelScale(p)
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = lyricsPanelTravelDp(p).dp.toPx()
-                    }.lyricsSpatialReveal(fromEdges = false) {
-                        lyricsPanelForegroundAlpha(sheetOffset.value)
+                    Modifier.fillMaxSize().lyricsSpatialReveal {
+                        lyricsPanelInkRadius(sheetOffset.value)
                     },
                 ) {
                     LyricsScreen(

@@ -161,50 +161,48 @@ class CapsuleLyricsSpringMotionTest {
         }
     }
     @Test fun panelHasExactEndpointsAndOneBoundedReversibleTrajectory() {
-        assertEquals(1f, lyricsPanelScale(0f), 0f)
-        assertEquals(0f, lyricsPanelTravelDp(0f), 0f)
-        assertEquals(12f, lyricsPanelTravelDp(1f), 0f)
-        assertEquals(1f, lyricsPanelSourceAlpha(1f), 0.00001f)
-        assertEquals(0f, lyricsPanelForegroundAlpha(1f), 0f)
-        assertEquals(0f, lyricsPanelSourceAlpha(0f), 0f)
-        assertEquals(1f, lyricsPanelForegroundAlpha(0f), 0.00001f)
-        assertEquals(1f, lyricsPanelBackdropAlpha(0f), 0f)
-        assertEquals(0f, lyricsPanelBackdropAlpha(1f), 0f)
-        for (i in 0..99) {
-            val a = i / 100f
-            val b = (i + 1) / 100f
-            assertTrue(lyricsPanelScale(a) >= lyricsPanelScale(b))
-            assertTrue(lyricsPanelTravelDp(a) <= lyricsPanelTravelDp(b))
-            assertTrue(lyricsPanelSourceAlpha(a) <= lyricsPanelSourceAlpha(b))
-            assertTrue(lyricsPanelForegroundAlpha(a) >= lyricsPanelForegroundAlpha(b))
-            assertTrue(lyricsPanelBackdropAlpha(a) >= lyricsPanelBackdropAlpha(b))
-            assertEquals(1f, lyricsPanelSourceAlpha(a) + lyricsPanelBackdropAlpha(a), 0.00001f)
-            assertEquals(0f, lyricsPanelSourceAlpha(a) * lyricsPanelForegroundAlpha(a), 0.00001f)
-            if (lyricsPanelForegroundAlpha(a) > 0f) assertEquals(1f, lyricsPanelBackdropAlpha(a), 0f)
-        }
-        assertEquals(0f, lyricsPanelForegroundAlpha(1.2f), 0f)
-        assertEquals(0f, lyricsPanelSourceAlpha(-0.2f), 0f)
-    }
-    @Test fun spatialWaveExpandsMonotonicallyAndCoversAllCorners() {
-        fun opacity(p: Float, distance: Float): Float {
-            val wave = lyricsSpatialWave(p)
-            val normalized = distance / wave.outerRadius
-            if (normalized >= 1f) return 0f
-            if (normalized <= wave.innerStop) return wave.centerAlpha
-            return wave.centerAlpha * (1f - normalized) / (1f - wave.innerStop)
-        }
-        // Far corner after the asymmetric 6% / 8% center offset.
         val farCorner = kotlin.math.sqrt(0.56f * 0.56f + 0.58f * 0.58f)
-        for (distance in listOf(0f, 0.1f, 0.4f, farCorner)) {
-            assertEquals(0f, opacity(0f, distance), 0.00001f)
-            assertEquals(1f, opacity(1f, distance), 0.00001f)
-            var previous = 0f
-            for (step in 0..100) {
-                val current = opacity(step / 100f, distance)
-                assertTrue(current + 0.00001f >= previous)
-                assertTrue(current in 0f..1.00001f)
-                previous = current
+        fun matte(closed: Float, d: Float) =
+            1f - lyricsSpatialHiddenAlpha(lyricsPanelMatteRadius(closed), d)
+        fun ink(closed: Float, d: Float) =
+            1f - lyricsSpatialHiddenAlpha(lyricsPanelInkRadius(closed), d)
+        for (point in 0..100) {
+            val d = farCorner * point / 100f
+            assertEquals(1f, matte(0f, d), 0.00001f)
+            assertEquals(1f, ink(0f, d), 0.00001f)
+            assertEquals(0f, matte(1f, d), 0.00001f)
+            assertEquals(0f, ink(1f, d), 0.00001f)
+            var oldMatte = 1f
+            var oldInk = 1f
+            for (step in 0..1000) {
+                val closed = step / 1000f
+                val a = matte(closed, d)
+                val b = ink(closed, d)
+                assertTrue(a <= oldMatte + 0.00001f)
+                assertTrue(b <= oldInk + 0.00001f)
+                assertTrue(a in 0f..1f && b in 0f..1f)
+                // No incoming ink over the uncovered old player.
+                assertEquals(0f, (1f - a) * b, 0.00001f)
+                // No per-pixel step when crossing the former phase boundary.
+                assertTrue(oldMatte - a < 0.01f)
+                assertTrue(oldInk - b < 0.01f)
+                oldMatte = a
+                oldInk = b
             }
         }
+        assertEquals(lyricsPanelInkRadius(0f), lyricsPanelInkRadius(-1f), 0f)
+        assertEquals(lyricsPanelInkRadius(1f), lyricsPanelInkRadius(2f), 0f)
+    }
+
+    @Test fun matteAndInkShareOneMovingWaveWithoutGlobalPause() {
+        val closed = 0.5f
+        val nearEdge = 0.8f
+        val nearCenter = 0.1f
+        val matteRadius = lyricsPanelMatteRadius(closed)
+        val inkRadius = lyricsPanelInkRadius(closed)
+        assertEquals(1f, 1f - lyricsSpatialHiddenAlpha(matteRadius, nearEdge), 0f)
+        assertTrue(1f - lyricsSpatialHiddenAlpha(inkRadius, nearEdge) > 0f)
+        assertTrue(lyricsSpatialHiddenAlpha(matteRadius, nearCenter) > 0f)
+        assertEquals(1f, lyricsSpatialHiddenAlpha(inkRadius, nearCenter), 0f)
     }
 }
