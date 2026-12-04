@@ -88,6 +88,7 @@ object CapsuleAudioEngine {
 
     fun markDownloadStreamClientFailed(videoId: String, clientKey: String?, httpStatusCode: Int?) {
         CapsulePlaybackSafety.markHttpStatusFailure(httpStatusCode)
+        if (httpStatusCode in setOf(401, 403, 410, 429)) return
         CapsuleInnerTubeXPlayer.markStreamClientFailed(videoId, clientKey, download = true)
     }
 
@@ -205,6 +206,7 @@ object CapsuleAudioEngine {
         httpStatusCode: Int?,
     ) {
         CapsulePlaybackSafety.markHttpStatusFailure(httpStatusCode)
+        if (httpStatusCode in setOf(401, 403, 410, 429)) return
         val resolvedClient =
             clientKey
                 ?.substringBefore('@')

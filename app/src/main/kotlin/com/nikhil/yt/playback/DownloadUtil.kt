@@ -311,7 +311,8 @@ constructor(
                     when {
                         status == 401 || status == 403 -> {
                             resumeUrls.reject(request.id, playback.streamUrl)
-                            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.recordTrack(request.id)
+                            // Raw access refusals are route/link failures,
+                            // not evidence of a permanently unavailable song.
                             false
                         }
                         status == 410 -> {

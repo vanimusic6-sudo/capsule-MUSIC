@@ -9,6 +9,7 @@ package com.nikhil.yt.playback.audio
 import androidx.media3.common.PlaybackException
 import com.nikhil.yt.innertube.YouTubeFailureClassifier
 import com.nikhil.yt.innertube.YouTubeFailureKind
+import com.nikhil.yt.utils.httpFailureStatus
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicLong
 
@@ -100,11 +101,14 @@ internal object CapsulePlaybackSafety {
         }
 
     fun classifyFailure(error: Throwable): YouTubeFailureKind {
+        val status = error.httpFailureStatus()
+        if (status == 429) return YouTubeFailureKind.RATE_LIMITED
         val text = throwableText(error)
-        val classified = YouTubeFailureClassifier.classify(text = text)
+        val classified = YouTubeFailureClassifier.classify(httpStatusCode = status, text = text)
         if (classified != YouTubeFailureKind.NONE) return classified
 
-        return if (Regex("""(^|\D)429(\D|$)""").containsMatchIn(text)) {
+        // A byte range, media id or URL containing 429 is not an HTTP status.
+        return if (Regex("""(?i)\b(?:http(?:/\d(?:\.\d)?)?|status(?: code)?|response code)[:=\s]+429\b""").containsMatchIn(text)) {
             YouTubeFailureKind.RATE_LIMITED
         } else {
             YouTubeFailureKind.NONE

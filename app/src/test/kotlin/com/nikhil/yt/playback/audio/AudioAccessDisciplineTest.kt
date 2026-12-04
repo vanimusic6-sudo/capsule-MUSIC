@@ -59,4 +59,20 @@ class AudioAccessDisciplineTest {
         now += 120_000L
         assertNull(policy.stopFor())
     }
+    @Test fun rawWireRefusalDoesNotQuarantineTheSelectedTrack() {
+        val policy = AudioAccessDiscipline({ 0L })
+        policy.recordWireRefusal()
+        assertNull(policy.stopFor("selected"))
+        assertNull(policy.stopFor("other"))
+        policy.recordRateLimit("700", wallMs = 0L)
+        assertEquals(AudioAccessStopReason.SERVER_COOLDOWN, policy.stopFor("selected")?.reason)
+        assertEquals(700_000L, policy.globalRemainingMs())
+    }
+
+    @Test fun unrelatedNumbersDoNotTriggerRateLimit() {
+        assertEquals(com.nikhil.yt.innertube.YouTubeFailureKind.NONE,
+            CapsulePlaybackSafety.classifyFailure(java.io.IOException("range 429 bytes")))
+        assertEquals(com.nikhil.yt.innertube.YouTubeFailureKind.RATE_LIMITED,
+            CapsulePlaybackSafety.classifyFailure(java.io.IOException("HTTP 429")))
+    }
 }

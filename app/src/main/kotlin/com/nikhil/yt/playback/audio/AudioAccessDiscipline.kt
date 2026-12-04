@@ -13,11 +13,11 @@ internal fun Throwable.audioAccessStopOrNull(): AudioAccessStopException? =
         .filterIsInstance<AudioAccessStopException>().firstOrNull()
 
 /**
- * A 403 is a server verdict, not a transport timeout. Stop the item; repeated
- * wire refusals also pause NEW online audio work for this process. No probes,
- * no identity changes, no URL mutation and no timers that send requests.
- * Cached bytes remain usable. A user tap or network/account change cannot
- * erase the short refusal window. This is deliberately not an IP-ban detector.
+ * Raw HTTP refusals are not item verdicts: an intermediary or a geographic
+ * restriction can produce the same code. Only confirmed content-specific
+ * verdicts may use recordTrack. Repeated wire refusals still pause NEW online
+ * work; explicit rate-limit/challenge windows cannot be erased by a retry.
+ * No probes, identity changes, URL mutation or request-sending timers.
  */
 internal class AudioAccessDiscipline(
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },

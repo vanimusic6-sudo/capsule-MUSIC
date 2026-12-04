@@ -7,6 +7,8 @@ package com.nikhil.yt.ui.menu
 import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -72,6 +74,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -212,13 +216,14 @@ internal fun CapsuleLyricsSearchDialog(
                             }
                         }
                         // Optical roll inside a fixed title slot. Only the edge
-                        // of the slot attenuates ink, never the whole title.
+                        // of the slot attenuates ink; the departing glyphs
+                        // gently defocus and dim at the end of their travel.
                         Box(Modifier.weight(1f).heightIn(min = 48.dp).clipToBounds()
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithCache {
                                 val feather = Brush.verticalGradient(
-                                    0f to Color.Transparent, 0.18f to Color.Black,
-                                    0.82f to Color.Black, 1f to Color.Transparent,
+                                    0f to Color.Transparent, 0.27f to Color.Black,
+                                    0.73f to Color.Black, 1f to Color.Transparent,
                                 )
                                 onDrawWithContent {
                                     drawContent()
@@ -237,6 +242,10 @@ internal fun CapsuleLyricsSearchDialog(
                             },
                             label = "lyricsSearchTitle",
                         ) { target ->
+                            val opticalProgress by transition.animateFloat(
+                                transitionSpec = { tween(LyricsSearchPageMotionMs, easing = LyricsSearchPageEasing) },
+                                label = "lyricsSearchTitleOptics",
+                            ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
                             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 contentAlignment = Alignment.Center) {
                             Text(
@@ -245,7 +254,16 @@ internal fun CapsuleLyricsSearchDialog(
                                     LyricsSearchPage.SOURCES -> R.string.capsule_lyrics_sources
                                     LyricsSearchPage.RESULTS -> R.string.capsule_lyrics_results
                                 }),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                    val tail = ((opticalProgress - 0.46f) / 0.54f).coerceIn(0f, 1f)
+                                    val eased = tail * tail * (3f - 2f * tail)
+                                    // The title stays crisp at rest. Defocus and dim
+                                    // only as it leaves the visible title slot.
+                                    alpha = 1f - eased * 0.86f
+                                    val radius = (4.5f * eased).dp.toPx()
+                                    renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && radius >= 0.5f)
+                                        BlurEffect(radius, radius, TileMode.Clamp) else null
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,

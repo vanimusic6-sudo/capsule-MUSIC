@@ -37,6 +37,7 @@ import com.nikhil.yt.constants.AudioQuality
 import com.nikhil.yt.constants.AudioStreamPolicy
 import com.nikhil.yt.innertube.YouTube
 import com.nikhil.yt.innertube.YouTubeFailureKind
+import com.nikhil.yt.utils.httpFailureStatus
 import com.nikhil.yt.innertube.models.response.PlayerResponse
 import com.nikhil.yt.playback.audio.potoken.PoTokenGenerator
 import io.ktor.client.HttpClient
@@ -571,13 +572,11 @@ object CapsuleInnerTubeXPlayer {
                 onlyFormatFailures = onlyFormatFailures && CapsuleAudioFallbackPolicy.formatCompatibilityFailure(
                     kind, extraction?.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM, statuses,
                 )
-                failure.audioAccessStopOrNull()?.let { stop ->
-                    if (stop.reason == AudioAccessStopReason.ACCESS_DENIED)
-                        AudioAccessGate.discipline.recordTrack(videoId)
-                    throw stop
-                }
-                if (kind == YouTubeFailureKind.FORBIDDEN) {
-                    AudioAccessGate.discipline.recordTrack(videoId)
+                failure.audioAccessStopOrNull()?.let { throw it }
+                if (kind == YouTubeFailureKind.FORBIDDEN || failure.httpFailureStatus() in setOf(401, 403, 410)) {
+                    // A response from a proxy, region gate or expired CDN
+                    // link does not establish a media-id or client verdict.
+                    // Stop this attempt without starting another profile.
                     throw AudioAccessStopException(AudioAccessStopReason.ACCESS_DENIED)
                 }
                 Timber.tag(TAG).w(

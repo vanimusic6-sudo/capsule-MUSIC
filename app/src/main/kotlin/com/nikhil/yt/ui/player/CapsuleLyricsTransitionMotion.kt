@@ -216,11 +216,11 @@ internal fun lyricsOpticalBlurDp(open: Float, incoming: Boolean): Float {
     val radius = if (incoming) {
         val rise = lyricsDensityRamp(t / 0.30f)
         val fall = lyricsDensityRamp((1f - t) / 0.65f)
-        11f * rise * fall
+        7.5f * rise * fall
     } else {
         val rise = lyricsDensityRamp(t / 0.32f)
         val fall = lyricsDensityRamp((0.74f - t) / 0.26f)
-        18f * rise * fall
+        12f * rise * fall
     }
     return radius
 }

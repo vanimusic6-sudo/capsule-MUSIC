@@ -879,25 +879,64 @@ fun Lyrics(
                 lazyListState.layoutInfo.visibleItemsInfo
                     .firstOrNull { it.index == targetIndex }
 
+            val initialLayout = lazyListState.layoutInfo
+            val viewport = initialLayout.viewportEndOffset - initialLayout.viewportStartOffset
+            val nearby = initialLayout.visibleItemsInfo.minOfOrNull { abs(it.index - targetIndex) } ?: Int.MAX_VALUE
+            val initialOffset = itemInfo?.let {
+                it.offset + it.size / 2 - (initialLayout.viewportStartOffset + viewport / 2)
+            }
+            // Long wrapped blocks and nearby offscreen lines need one
+            // continuously measured trajectory, not an estimated scroll
+            // followed by a visibly separate centering animation.
+            if (animated && !seek && viewport > 0 && nearby <= 6 &&
+                !lines[targetIndex].isInstrumental && lines.getOrNull(targetIndex - 1)?.isInstrumental != true &&
+                (initialOffset == null || abs(initialOffset) > viewport * 0.18f ||
+                    (itemInfo?.size ?: 0) > with(density) { 108.dp.toPx() })
+            ) {
+                lazyListState.scroll {
+                    var previousFrame = withFrameNanos { it }
+                    val startFrame = previousFrame
+                    var velocity = 0f
+                    var settledFrames = 0
+                    while (true) {
+                        val now = withFrameNanos { it }
+                        val dt = ((now - previousFrame) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                        previousFrame = now
+                        val layout = lazyListState.layoutInfo
+                        val visible = layout.visibleItemsInfo
+                        val height = layout.viewportEndOffset - layout.viewportStartOffset
+                        if (height <= 0 || visible.isEmpty()) break
+                        val anchor = layout.viewportStartOffset + height * 0.5f
+                        val measured = visible.firstOrNull { it.index == targetIndex }
+                        val nearest = visible.minByOrNull { abs(it.index - targetIndex) } ?: break
+                        val average = visible.map { it.size }.average().toFloat().coerceAtLeast(1f)
+                        val error = if (measured != null) measured.offset + measured.size * 0.5f - anchor
+                        else nearest.offset + nearest.size * 0.5f - anchor +
+                            (targetIndex - nearest.index) * average
+                        if (measured != null && abs(error) <= 1.5f) {
+                            settledFrames++
+                            velocity = 0f
+                            if (settledFrames >= 3) break
+                        } else {
+                            settledFrames = 0
+                            val desired = (error * 12f).coerceIn(-height * 3.5f, height * 3.5f)
+                            velocity += (desired - velocity) * (1f - exp(-dt * 22f))
+                            // Never overshoot or reverse due to an obsolete estimate.
+                            val delta = (velocity * dt).coerceIn(minOf(0f, error), maxOf(0f, error))
+                            scrollBy(delta)
+                        }
+                        // No visible final snap, even if a gesture or a new
+                        // lyric changes layout at the end of this bounded pass.
+                        if (now - startFrame >= 900_000_000L) break
+                    }
+                }
+                return
+            }
             if (itemInfo == null) {
-                // Opening/restoration may legitimately start far away. This path is not visible
-                // choreography, so position directly, measure, then centre once.
-                val nearby = lazyListState.layoutInfo.visibleItemsInfo.minOfOrNull { abs(it.index - targetIndex) } ?: Int.MAX_VALUE
-                if (animated && !seek && nearby <= 6) {
-                    val layout = lazyListState.layoutInfo
-                    val viewport = layout.viewportEndOffset - layout.viewportStartOffset
-                    val estimatedHeight = layout.visibleItemsInfo.map { it.size }.average()
-                        .takeIf { it.isFinite() }?.toInt() ?: 0
-                    // Enter near the centre directly, not at the list edge
-                    // followed by a second, visibly different correction.
-                    lazyListState.animateScrollToItem(
-                        targetIndex, scrollOffset = -((viewport - estimatedHeight) / 2).coerceAtLeast(0),
-                    )
-                } else lazyListState.scrollToItem(targetIndex)
+                // Opening/restoration and large seeks remain direct positioning.
+                lazyListState.scrollToItem(targetIndex)
                 withFrameNanos { }
-                itemInfo =
-                    lazyListState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.index == targetIndex }
+                itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
             }
 
             val measuredItem = itemInfo ?: return

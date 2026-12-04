@@ -4992,10 +4992,19 @@ class MusicService :
         val currentMediaId = player.currentMediaItem?.mediaId
         val httpStatusCode = error.httpStatusCodeOrNull()
         val accessStop = com.nikhil.yt.playback.audio.audioAccessStopFrom(error)
+        // A route can lose validated Internet while an HTTP refusal is
+        // already in flight. Never attach that refusal to this song.
+        if (currentMediaId != null && httpStatusCode in setOf(401, 403, 410) &&
+            !connectivityObserver.isCurrentlyConnected() && accessStop == null
+        ) {
+            audioResolveCoordinator.cancelMedia(currentMediaId) { playbackUrlCache.remove(currentMediaId) }
+            playbackRecoveryCoordinator.recoverFromNetworkError()
+            return
+        }
         if (httpStatusCode in setOf(401, 403) || accessStop != null) {
-            if (httpStatusCode in setOf(401, 403)) currentMediaId?.let {
-                com.nikhil.yt.playback.audio.AudioAccessGate.discipline.recordTrack(it)
-            }
+            // Raw refusals stop this attempt, not the track. A manually
+            // restored network may play it normally; explicit server-wide
+            // cooldowns remain enforced by the independent access gate.
             queueSkipBlockedForMediaId = currentMediaId
             streamRetryJob?.cancel()
             playbackRecoveryCoordinator.cancelNetworkRecovery()
@@ -5397,7 +5406,6 @@ class MusicService :
                             val context = spec.customData as? AudioCdnOpenContext
                             if (context != null) {
                                 playbackUrlCache.reject(context.mediaId, spec.uri.toString())
-                                if (status == 403) com.nikhil.yt.playback.audio.AudioAccessGate.discipline.recordTrack(context.mediaId)
                                 Timber.tag("PlaybackRecovery").i(
                                     "cdn-link-retired id=%s status=%d", context.mediaId, status,
                                 )
