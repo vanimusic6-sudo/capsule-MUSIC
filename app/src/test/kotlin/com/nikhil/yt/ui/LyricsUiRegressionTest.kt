@@ -22,11 +22,12 @@ class LyricsUiRegressionTest {
             backdrop.contains("val artworkColors = if (parentSuppliesScene) playerArtworkColors else localArtworkScene.colors"))
         assertFalse(card.contains("Color(0xFF35506C)"))
         // Both pages keep final pixel coordinates. Only the soft mask moves.
-        assertTrue(player.contains("lyricsPanelInkRadius(sheetOffset.value)"))
+        assertTrue(player.contains("lyricsDensityReveal(inkDensity)"))
         assertFalse(player.contains("alpha = lyricsPanelOpacity(p)"))
         assertFalse(player.contains("translationY = lyricsPanelTravelDp(p).dp.toPx()"))
         assertFalse(player.contains("scaleX = zoom"))
-        assertTrue(player.contains("onContentReady = { if (showLyrics) lyricsPrepared = true }"))
+        assertTrue(player.contains("targetValue = if (showLyrics) 0f else 1f"))
+        assertFalse(player.contains("lyricsPrepared"))
         assertFalse(player.contains("clipPath(aperture)"))
     }
     @Test
@@ -74,7 +75,7 @@ class LyricsUiRegressionTest {
         assertTrue("The normal fullscreen lyrics tree stays intact", player.contains("LyricsScreen("))
         assertFalse("The full page must not lift or retreat",
             player.contains("translationY = lyricsPanelTravelDp(p).dp.toPx()"))
-        assertTrue(player.contains("lyricsPanelInkRadius(sheetOffset.value)"))
+        assertTrue(player.contains("lyricsDensityReveal(inkDensity)"))
         assertFalse("A centered popup is not a matched-bounds transition",
             player.contains("scaleX = 0.90f + 0.10f * open"))
     }

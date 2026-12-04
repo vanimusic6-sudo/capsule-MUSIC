@@ -58,22 +58,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -831,60 +830,31 @@ fun BottomSheetPlayer(
 }
 
 /**
- * One continuous asymmetric shutter. Both layers use the same stationary
- * contour; the ink trails the matte by more than its feather width.
- * Only the feather moves, never the page geometry.
+ * The destination density changes across stationary, overlapping regions.
+ * No moving contour or page geometry. Only allocate an offscreen target
+ * during the actual optical handoff.
  */
-private fun Modifier.lyricsSpatialReveal(
-    outerRadius: () -> Float,
+private fun Modifier.lyricsDensityReveal(
+    mask: LyricsDensityMask,
+    closed: () -> Float,
 ): Modifier = graphicsLayer {
-    val radius = outerRadius()
-    compositingStrategy = if (radius > 0f && radius < LyricsSpatialHiddenRadius)
+    val p = closed()
+    compositingStrategy = if (p > 0f && p < 1f)
         CompositingStrategy.Offscreen else CompositingStrategy.Auto
 }.drawWithContent {
-    val radius = outerRadius()
-    if (radius >= LyricsSpatialHiddenRadius) return@drawWithContent
+    val p = closed().coerceIn(0f, 1f)
+    if (p >= 1f) return@drawWithContent
     drawContent()
-    if (radius <= 0f || size.width <= 0f || size.height <= 0f) return@drawWithContent
-
-    val extent = maxOf(size.width, size.height)
-    val pivot = center
-    val waveCenter = pivot + Offset(-0.06f * extent, 0.08f * extent)
-    val inner = (radius - LyricsSpatialFeather).coerceAtLeast(0f)
-    // Sample a smoothstep rather than a linear ramp. The stops stay
-    // continuous even when the opaque core shrinks all the way to zero.
-    val stops = buildList {
-        add(0f to Color.Black.copy(alpha = lyricsSpatialHiddenAlpha(radius, 0f)))
-        if (inner > 0f) add(inner / radius to Color.Black)
-        for (step in 1..7) {
-            val distance = inner + (radius - inner) * (step / 8f)
-            add(distance / radius to Color.Black.copy(
-                alpha = lyricsSpatialHiddenAlpha(radius, distance),
-            ))
-        }
-        add(1f to Color.Transparent)
-    }
-    val brush = Brush.radialGradient(
-        *stops.toTypedArray(),
-        center = waveCenter,
-        radius = (radius * extent).coerceAtLeast(0.001f),
-    )
-    withTransform({
-        scale(size.width / extent, size.height / extent, pivot)
-    }) {
-        drawRect(
-            brush = brush,
-            topLeft = pivot - Offset(extent * 0.5f, extent * 0.5f),
-            size = Size(extent, extent),
-            blendMode = BlendMode.DstOut,
-        )
+    if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawWithContent
+    drawIntoCanvas { canvas ->
+        mask.draw(canvas.nativeCanvas, size.width, size.height, 1f - p)
     }
 }
 
-/** A single eased clock, without a stop or a second acceleration halfway. */
-private const val LyricsPanelOpenMs = 340
-private const val LyricsPanelCloseMs = 315
-private val LyricsPanelEasing = CubicBezierEasing(0.30f, 0f, 0.55f, 1f)
+/** Responsive onset and an unhurried optical transition, with no readiness gate. */
+private const val LyricsPanelOpenMs = 465
+private const val LyricsPanelCloseMs = 440
+private val LyricsPanelEasing = CubicBezierEasing(0.22f, 0.20f, 0.45f, 1f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -920,11 +890,12 @@ private fun CapsulePlayerLyricsHost(
     transitionForegroundAlpha: () -> Float,
     onShowMenu: () -> Unit,
 ) {
-    // Mount the complete opaque page before starting the navigation motion.
-    var lyricsPrepared by remember { mutableStateOf(showLyrics) }
-    val lyricsPageComposed = showLyrics || lyricsPrepared
+    // Prepare the two small mask renderers before the tap. Neither the
+    // layout nor a lyrics-provider callback controls the transition clock.
+    val matteDensity = remember { LyricsDensityMask(ink = false) }
+    val inkDensity = remember { LyricsDensityMask(ink = true) }
     val sheetOffset = animateFloatAsState(
-        targetValue = if (showLyrics && lyricsPrepared) 0f else 1f,
+        targetValue = if (showLyrics) 0f else 1f,
         animationSpec = tween(
             durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs,
             easing = LyricsPanelEasing,
@@ -1006,19 +977,8 @@ private fun CapsulePlayerLyricsHost(
             scrollState.scrollTo(0)
         }
     }
-    // A missing/late lyric cache must never leave the UI waiting on a provider.
-    // Normally the content signals readiness after its first centered layout.
-    LaunchedEffect(showLyrics) {
-        if (showLyrics && !lyricsPrepared) {
-            withFrameNanos { }
-            lyricsPrepared = true
-        }
-    }
     LaunchedEffect(showLyrics, lyricsAtDestination) {
-        if (lyricsAtDestination) {
-            frozenCardPalette = null
-            if (!showLyrics) lyricsPrepared = false
-        }
+        if (lyricsAtDestination) frozenCardPalette = null
     }
 
     BoxWithConstraints(
@@ -1126,10 +1086,10 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // The source stays at its exact final coordinates. No animated
-        // RenderEffect or extra fullscreen blur target on any device.
+        // Keep the original screen stationary and opaque underneath the
+        // changing density. Stop its draw once all regions are covered.
         Box(Modifier.fillMaxSize().drawWithContent {
-            if (lyricsPanelMatteRadius(sheetOffset.value) > 0f) drawContent()
+            if (sheetOffset.value > 0f) drawContent()
         }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
@@ -1243,10 +1203,10 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // The matte advances continuously across the old screen.
-        if (lyricsLayerMounted || lyricsPageComposed) {
-            Box(Modifier.fillMaxSize().lyricsSpatialReveal {
-                lyricsPanelMatteRadius(sheetOffset.value)
+        // The matte gains density in several fixed regions simultaneously.
+        if (lyricsLayerMounted) {
+            Box(Modifier.fillMaxSize().lyricsDensityReveal(matteDensity) {
+                sheetOffset.value
             }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
                 Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
             if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
@@ -1272,9 +1232,9 @@ private fun CapsulePlayerLyricsHost(
             }
         }
 
-        // New ink follows the same wave, but only on locally opaque matte.
-        // Closing is the exact reverse; no global blank-screen handoff.
-        if (lyricsLayerMounted || lyricsPageComposed) {
+        // Ink follows the local density clock, not a global second phase.
+        // The same field runs backwards on close, including interrupted taps.
+        if (lyricsLayerMounted) {
             val blockTouches = !showLyrics || !lyricsAtDestination
             Box(
                 Modifier.fillMaxSize().pointerInput(blockTouches) {
@@ -1284,8 +1244,8 @@ private fun CapsulePlayerLyricsHost(
                 },
             ) {
                 Box(
-                    Modifier.fillMaxSize().lyricsSpatialReveal {
-                        lyricsPanelInkRadius(sheetOffset.value)
+                    Modifier.fillMaxSize().lyricsDensityReveal(inkDensity) {
+                        sheetOffset.value
                     },
                 ) {
                     LyricsScreen(
@@ -1294,8 +1254,7 @@ private fun CapsulePlayerLyricsHost(
                         playerArtworkColors = playerArtworkColors,
                         backdropAnimationTime = backdropAnimationTime,
                         drawBackdrop = false,
-                        isVisible = (lyricsLayerMounted || lyricsPageComposed) && !queueState.isExpanded,
-                        onContentReady = { if (showLyrics) lyricsPrepared = true },
+                        isVisible = lyricsLayerMounted && !queueState.isExpanded,
                         forceLightInk = scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE,
                         backHandlerEnabled = showLyrics && playerState.isExpandedOrExpanding,
                         modifier = Modifier.fillMaxSize(),

@@ -161,48 +161,59 @@ class CapsuleLyricsSpringMotionTest {
         }
     }
     @Test fun panelHasExactEndpointsAndOneBoundedReversibleTrajectory() {
-        val farCorner = kotlin.math.sqrt(0.56f * 0.56f + 0.58f * 0.58f)
-        fun matte(closed: Float, d: Float) =
-            1f - lyricsSpatialHiddenAlpha(lyricsPanelMatteRadius(closed), d)
-        fun ink(closed: Float, d: Float) =
-            1f - lyricsSpatialHiddenAlpha(lyricsPanelInkRadius(closed), d)
-        for (point in 0..100) {
-            val d = farCorner * point / 100f
-            assertEquals(1f, matte(0f, d), 0.00001f)
-            assertEquals(1f, ink(0f, d), 0.00001f)
-            assertEquals(0f, matte(1f, d), 0.00001f)
-            assertEquals(0f, ink(1f, d), 0.00001f)
-            var oldMatte = 1f
-            var oldInk = 1f
-            for (step in 0..1000) {
-                val closed = step / 1000f
-                val a = matte(closed, d)
-                val b = ink(closed, d)
-                assertTrue(a <= oldMatte + 0.00001f)
-                assertTrue(b <= oldInk + 0.00001f)
-                assertTrue(a in 0f..1f && b in 0f..1f)
-                // No incoming ink over the uncovered old player.
-                assertEquals(0f, (1f - a) * b, 0.00001f)
-                // No per-pixel step when crossing the former phase boundary.
-                assertTrue(oldMatte - a < 0.01f)
-                assertTrue(oldInk - b < 0.01f)
-                oldMatte = a
-                oldInk = b
+        for (y in 0..10) for (x in 0..10) {
+            val phase = lyricsDensityPhase(x / 10f, y / 10f)
+            assertTrue(phase in -1f..1f)
+            assertEquals(0f, lyricsDensityCoverage(0f, phase, false), 0f)
+            assertEquals(0f, lyricsDensityCoverage(0f, phase, true), 0f)
+            assertEquals(1f, lyricsDensityCoverage(1f, phase, false), 0f)
+            assertEquals(1f, lyricsDensityCoverage(1f, phase, true), 0f)
+            var oldMatte = 0f
+            var oldInk = 0f
+            for (step in 1..1000) {
+                val open = step / 1000f
+                val matte = lyricsDensityCoverage(open, phase, false)
+                val ink = lyricsDensityCoverage(open, phase, true)
+                assertTrue(matte >= oldMatte - 0.00001f)
+                assertTrue(ink >= oldInk - 0.00001f)
+                assertTrue(matte in 0f..1f && ink in 0f..1f)
+                assertEquals(0f, (1f - matte) * ink, 0.00001f)
+                assertTrue(matte - oldMatte < 0.01f)
+                assertTrue(ink - oldInk < 0.01f)
+                oldMatte = matte
+                oldInk = ink
             }
+            // The first frame starts changing density even in late regions.
+            assertTrue(lyricsDensityCoverage(0.03f, phase, false) > 0f)
         }
-        assertEquals(lyricsPanelInkRadius(0f), lyricsPanelInkRadius(-1f), 0f)
-        assertEquals(lyricsPanelInkRadius(1f), lyricsPanelInkRadius(2f), 0f)
     }
 
-    @Test fun matteAndInkShareOneMovingWaveWithoutGlobalPause() {
-        val closed = 0.5f
-        val nearEdge = 0.8f
-        val nearCenter = 0.1f
-        val matteRadius = lyricsPanelMatteRadius(closed)
-        val inkRadius = lyricsPanelInkRadius(closed)
-        assertEquals(1f, 1f - lyricsSpatialHiddenAlpha(matteRadius, nearEdge), 0f)
-        assertTrue(1f - lyricsSpatialHiddenAlpha(inkRadius, nearEdge) > 0f)
-        assertTrue(lyricsSpatialHiddenAlpha(matteRadius, nearCenter) > 0f)
-        assertEquals(1f, lyricsSpatialHiddenAlpha(inkRadius, nearCenter), 0f)
+    @Test fun densityStartsAtDifferentStationaryPointsNotOneCenter() {
+        val earlyTop = lyricsDensityPhase(0.08f, 0.12f)
+        val lateTop = lyricsDensityPhase(0.89f, 0.18f)
+        val lateBottom = lyricsDensityPhase(0.20f, 0.79f)
+        val earlyBottom = lyricsDensityPhase(0.88f, 0.88f)
+        assertTrue(earlyTop - lateTop > 1f)
+        assertTrue(earlyBottom - lateBottom > 1f)
+        assertTrue(lyricsDensityCoverage(0.25f, earlyTop, false) >
+            lyricsDensityCoverage(0.25f, lateTop, false) + 0.3f)
+        assertTrue(lyricsDensityCoverage(0.5f, earlyBottom, true) > 0f)
+        assertTrue(lyricsDensityCoverage(0.5f, lateBottom, false) < 1f)
+    }
+
+    @Test fun fallbackTextureCannotMixOldAndNewInkAcrossAdjacentSamples() {
+        val width = 48
+        val height = 72
+        for (y in 0 until height - 1) for (x in 0 until width - 1) {
+            val phases = listOf(
+                lyricsDensityPhase((x + 0.5f) / width, (y + 0.5f) / height),
+                lyricsDensityPhase((x + 1.5f) / width, (y + 0.5f) / height),
+                lyricsDensityPhase((x + 0.5f) / width, (y + 1.5f) / height),
+                lyricsDensityPhase((x + 1.5f) / width, (y + 1.5f) / height),
+            )
+            val maximumLocalTimeDifference =
+                (phases.maxOrNull()!! - phases.minOrNull()!!) * LyricsDensityPhaseAmount
+            assertTrue(maximumLocalTimeDifference < LyricsDensityInkStart - LyricsDensityMatteEnd)
+        }
     }
 }

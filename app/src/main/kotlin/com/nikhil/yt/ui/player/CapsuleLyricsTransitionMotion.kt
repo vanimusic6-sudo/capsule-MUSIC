@@ -116,24 +116,50 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Two fronts on one continuous trajectory. Coordinates are normalized
- * to the viewport ellipse. The farthest possible corner is sqrt(.56²+.58²).
- * The ink trails by more than the feather, so wherever ink is visible the
- * matte is already completely opaque. Neither page moves or scales.
+ * Five overlapping stationary density centers, not an expanding aperture.
+ * Values are normalized by the sum of their broad Gaussian influences.
+ * Positive phase advances a region, negative phase retards it.
  */
-internal const val LyricsSpatialFeather = 0.36f
-private const val LyricsSpatialMaxDistance = 0.81f
-internal const val LyricsSpatialHiddenRadius = LyricsSpatialMaxDistance + LyricsSpatialFeather
-private const val LyricsSpatialLag = LyricsSpatialFeather + 0.03f
+internal data class LyricsDensityCenter(val x: Float, val y: Float, val phase: Float)
 
-internal fun lyricsPanelInkRadius(closed: Float): Float =
-    closed.coerceIn(0f, 1f) * (LyricsSpatialHiddenRadius + LyricsSpatialLag)
+internal val LyricsDensityCenters = listOf(
+    LyricsDensityCenter(0.08f, 0.12f, 1.0f),
+    LyricsDensityCenter(0.89f, 0.18f, -0.82f),
+    LyricsDensityCenter(0.20f, 0.79f, -0.95f),
+    LyricsDensityCenter(0.88f, 0.88f, 0.92f),
+    LyricsDensityCenter(0.68f, 0.46f, 0.55f),
+)
 
-internal fun lyricsPanelMatteRadius(closed: Float): Float =
-    lyricsPanelInkRadius(closed) - LyricsSpatialLag
+internal const val LyricsDensitySpread = 9f
+internal const val LyricsDensityPhaseAmount = 0.23f
+internal const val LyricsDensityMatteEnd = 0.48f
+internal const val LyricsDensityInkStart = 0.53f
 
-/** Smooth optical falloff with zero slope at both boundaries. */
-internal fun lyricsSpatialHiddenAlpha(radius: Float, distance: Float): Float {
-    val t = ((radius - distance) / LyricsSpatialFeather).coerceIn(0f, 1f)
+internal fun lyricsDensityPhase(x: Float, y: Float): Float {
+    var total = 0f
+    var weighted = 0f
+    for (center in LyricsDensityCenters) {
+        val dx = x - center.x
+        val dy = y - center.y
+        val weight = kotlin.math.exp(-LyricsDensitySpread * (dx * dx + dy * dy))
+        total += weight
+        weighted += weight * center.phase
+    }
+    return (weighted / total).coerceIn(-1f, 1f)
+}
+
+/** All regions begin changing on the first frame, with different rates.
+ *  The time warp is monotonic even at the two extreme phase values. */
+internal fun lyricsDensityLocalTime(open: Float, phase: Float): Float {
+    val t = open.coerceIn(0f, 1f)
+    return (t + 4f * LyricsDensityPhaseAmount * phase.coerceIn(-1f, 1f) * t * (1f - t))
+        .coerceIn(0f, 1f)
+}
+
+internal fun lyricsDensityCoverage(open: Float, phase: Float, ink: Boolean): Float {
+    val local = lyricsDensityLocalTime(open, phase)
+    val t = if (ink) ((local - LyricsDensityInkStart) / (1f - LyricsDensityInkStart))
+        .coerceIn(0f, 1f)
+    else (local / LyricsDensityMatteEnd).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
