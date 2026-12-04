@@ -12,7 +12,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -78,7 +77,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.SubcomposeLayout
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -90,6 +90,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.window.DialogProperties
 import com.nikhil.yt.R
 import com.nikhil.yt.constants.LyricsProviderOrder
@@ -474,9 +475,12 @@ private fun LyricsResultRow(
     // Keep the compact text-first layout and its tap-to-apply behavior.
     // Only this row animates its height; the surrounding list stays fixed.
     val ink = MaterialTheme.colorScheme.onSurface
-    val chevronRotation = animateFloatAsState(
-        if (expanded) 180f else 0f,
-        tween(280, easing = LyricsSearchPageEasing), label = "lyricsResultChevron",
+    // One shared progress controls both the actual text viewport and chevron.
+    // Reversing a tap preserves the spring's current position and velocity.
+    val expansion = animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 180f, visibilityThreshold = 0.001f),
+        label = "lyricsResultExpansion",
     )
     val preview by produceState<String?>(null, result.lyrics) {
         value = null
@@ -507,12 +511,8 @@ private fun LyricsResultRow(
             .background(ink.copy(alpha = 0.045f))
             .border(1.dp, ink.copy(alpha = 0.10f), CapsuleLightPanelShape)
             .clickable(enabled = enabled, onClick = onApply)
-            // Keep one non-bouncy height trajectory even while dragging.
-            // Snapping when scroll begins used to cut the expansion short.
-            .animateContentSize(
-                animationSpec = spring(dampingRatio = 1f, stiffness = 180f),
-                alignment = Alignment.TopStart,
-            )
+            // The text viewport owns the animation, not a second outer
+            // height animation. The card follows its actual measured height.
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -525,24 +525,66 @@ private fun LyricsResultRow(
                 if (synced) Icon(painterResource(R.drawable.capsule_soft_sync), null,
                     tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 4.dp).size(18.dp))
             }
-            // Let Text measure the real wrapped lines, including font scale,
-            // descenders and the final ellipsis. The previous custom layout
-            // reported two lines but still painted the entire document past
-            // its bounds (even across the card's bottom padding).
-            Text(
+            LyricsResultPreview(
                 text = preview?.takeIf { it.isNotBlank() } ?: stringResource(
                     if (preview == null) R.string.loading else R.string.capsule_lyrics_preview_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-                minLines = 2,
-                maxLines = if (expanded) 100 else 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clipToBounds(),
+                progress = { expansion.value },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
         }
         IconButton(onClick = onExpand, enabled = enabled && !preview.isNullOrBlank()) {
             Icon(painterResource(R.drawable.expand_more),
                 stringResource(R.string.capsule_lyrics_preview),
-                Modifier.graphicsLayer { rotationZ = chevronRotation.value })
+                Modifier.graphicsLayer { rotationZ = 180f * expansion.value.coerceIn(0f, 1f) })
+        }
+    }
+}
+
+/** Use actual compact/full measurements, not an estimated two-line height. */
+internal fun lyricsResultPreviewHeight(compact: Int, full: Int, progress: Float): Int {
+    val start = compact.coerceAtLeast(0)
+    val end = full.coerceAtLeast(start)
+    return (start + (end - start) * progress.coerceIn(0f, 1f)).roundToInt().coerceIn(start, end)
+}
+
+/**
+ * Keep the expanded document as the drawing source until the closing
+ * animation actually finishes. The compact measurement supplies the exact
+ * target height, including wrapped lines, font scaling and ellipsis.
+ * Clipping belongs to this viewport, inside the card's bottom padding.
+ */
+@Composable
+internal fun LyricsResultPreview(
+    text: String,
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val style = MaterialTheme.typography.bodyMedium
+    SubcomposeLayout(modifier.clipToBounds()) { constraints ->
+        val childConstraints = constraints.copy(minHeight = 0)
+        val compact = subcompose("compact") {
+            Text(text = text, style = style, minLines = 2, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+        }.single().measure(childConstraints)
+        val fraction = progress().coerceIn(0f, 1f)
+        // At rest, do not even compose/measure the long transcript.
+        if (fraction == 0f) {
+            layout(compact.width, constraints.constrainHeight(compact.height)) {
+                compact.placeRelative(0, 0)
+            }
+        } else {
+            val full = subcompose("full") {
+                Text(text = text, style = style, minLines = 2, maxLines = 100,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+            }.single().measure(childConstraints)
+            val height = constraints.constrainHeight(
+                lyricsResultPreviewHeight(compact.height, full.height, fraction),
+            )
+            layout(full.width, height) {
+                // Never replace the full text with a two-line Text while
+                // there is still a visible expanded region below it.
+                full.placeRelative(0, 0)
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.nikhil.yt.ui.menu
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -38,16 +39,21 @@ class LyricsSearchReleaseFlowTest {
         assertFalse(dialog.contains("animateResize = !listState.isScrollInProgress"))
         assertTrue(dialog.substringAfter("private fun LyricsResultRow(").contains("verticalAlignment = Alignment.Top"))
         assertFalse(dialog.substringBefore("private fun LyricsResultRow(").contains(".animateContentSize("))
-        assertTrue(dialog.substringAfter("private fun LyricsResultRow(").contains(".animateContentSize("))
+        assertFalse(dialog.substringAfter("private fun LyricsResultRow(").contains(".animateContentSize("))
+        assertTrue(dialog.contains("progress = { expansion.value }"))
         assertFalse(dialog.contains("else snap()"))
-        assertTrue(dialog.contains("spring(dampingRatio = 1f, stiffness = 180f)"))
+        assertTrue(dialog.contains("spring(dampingRatio = 1f, stiffness = 180f, visibilityThreshold = 0.001f)"))
         assertTrue(dialog.contains("Box(Modifier.size(24.dp)"))
         assertTrue(dialog.substringAfter("private fun LyricsResultRow(").contains(".background(ink.copy(alpha = 0.045f))"))
         assertTrue(dialog.contains("verticalArrangement = Arrangement.spacedBy(7.dp)"))
         val preview = dialog.substringAfter("private fun LyricsResultRow(")
-        assertTrue(preview.contains("maxLines = if (expanded) 100 else 2"))
+        assertTrue(preview.contains("minLines = 2, maxLines = 2"))
+        assertTrue(preview.contains("minLines = 2, maxLines = 100"))
         assertTrue(preview.contains("overflow = TextOverflow.Ellipsis"))
-        assertTrue(preview.contains("Modifier.fillMaxWidth().padding(top = 4.dp).clipToBounds()"))
+        assertTrue(preview.contains("SubcomposeLayout(modifier.clipToBounds())"))
+        assertTrue(preview.contains("if (fraction == 0f)"))
+        assertTrue(preview.contains("full.placeRelative(0, 0)"))
+        assertTrue(preview.contains("lyricsResultPreviewHeight(compact.height, full.height, fraction)"))
         assertFalse(preview.contains("collapsedHeightPx"))
         assertFalse(preview.contains("maxHeight = Constraints.Infinity"))
         assertTrue(dialog.contains("target == page && !closing"))
@@ -63,5 +69,22 @@ class LyricsSearchReleaseFlowTest {
         assertTrue(dialog.contains("withContext(Dispatchers.Default)"))
         assertTrue(vm.contains("synchronized(searchLock)"))
         assertTrue(vm.contains("generation != searchGeneration"))
+    }
+    @Test fun collapseHeightFollowsTheDocumentWithoutJumpingToCompact() {
+        val compact = 53
+        val full = 1437
+        assertEquals(full, lyricsResultPreviewHeight(compact, full, 1f))
+        assertEquals(compact, lyricsResultPreviewHeight(compact, full, 0f))
+        assertEquals(745, lyricsResultPreviewHeight(compact, full, 0.5f))
+        var previous = full
+        for (step in 1000 downTo 0) {
+            val height = lyricsResultPreviewHeight(compact, full, step / 1000f)
+            assertTrue(height in compact..previous)
+            assertTrue(previous - height <= 2)
+            previous = height
+        }
+        assertEquals(compact, previous)
+        assertEquals(compact, lyricsResultPreviewHeight(compact, 30, 0.8f))
+        assertEquals(full, lyricsResultPreviewHeight(compact, full, 1.2f))
     }
 }
