@@ -162,21 +162,25 @@ class CapsuleLyricsSpringMotionTest {
     }
     @Test fun panelHasExactEndpointsAndOneBoundedReversibleTrajectory() {
         assertEquals(1f, lyricsPanelScale(0f), 0f)
-        assertEquals(0f, lyricsPanelTravel(0f), 0f)
-        assertEquals(0.12f, lyricsPanelUnderlayShade(0f), 0f)
-        assertEquals(0f, lyricsPanelRadiusDp(0f), 0f)
-        assertEquals(0f, lyricsPanelUnderlayShade(1f), 0f)
-        assertEquals(1f, lyricsPanelTravel(1f), 0f)
+        assertEquals(0f, lyricsPanelTravelDp(0f), 0f)
+        assertEquals(20f, lyricsPanelTravelDp(1f), 0f)
+        assertEquals(1f, lyricsPanelSourceAlpha(1f), 0.00001f)
+        assertEquals(0f, lyricsPanelForegroundAlpha(1f), 0f)
+        assertEquals(0f, lyricsPanelSourceAlpha(0f), 0f)
+        assertEquals(1f, lyricsPanelForegroundAlpha(0f), 0.00001f)
+        assertEquals(1f, lyricsPanelBackdropAlpha(0f), 0f)
+        assertEquals(0f, lyricsPanelBackdropAlpha(1f), 0f)
         for (i in 0..99) {
             val a = i / 100f
             val b = (i + 1) / 100f
             assertTrue(lyricsPanelScale(a) >= lyricsPanelScale(b))
-            assertTrue(lyricsPanelTravel(a) <= lyricsPanelTravel(b))
-            assertTrue(lyricsPanelRadiusDp(a) <= lyricsPanelRadiusDp(b))
-            assertTrue(lyricsPanelUnderlayShade(a) >= lyricsPanelUnderlayShade(b))
-            assertTrue(lyricsPanelScale(b) in 0.94f..1f)
+            assertTrue(lyricsPanelTravelDp(a) <= lyricsPanelTravelDp(b))
+            assertTrue(lyricsPanelSourceAlpha(a) <= lyricsPanelSourceAlpha(b))
+            assertTrue(lyricsPanelForegroundAlpha(a) >= lyricsPanelForegroundAlpha(b))
+            assertTrue(lyricsPanelBackdropAlpha(a) >= lyricsPanelBackdropAlpha(b))
+            assertTrue(minOf(lyricsPanelSourceAlpha(a), lyricsPanelForegroundAlpha(a)) < 0.02f)
         }
-        assertEquals(lyricsPanelUnderlayShade(0f), lyricsPanelUnderlayShade(-0.2f), 0f)
-        assertEquals(lyricsPanelUnderlayShade(1f), lyricsPanelUnderlayShade(1.2f), 0f)
+        assertEquals(0f, lyricsPanelForegroundAlpha(1.2f), 0f)
+        assertEquals(0f, lyricsPanelSourceAlpha(-0.2f), 0f)
     }
 }

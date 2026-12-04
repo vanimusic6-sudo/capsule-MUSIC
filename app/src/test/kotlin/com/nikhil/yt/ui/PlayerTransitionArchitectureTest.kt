@@ -170,7 +170,7 @@ class PlayerTransitionArchitectureTest {
         assertFalse(player.contains("clipPath(contour)"))
         assertTrue(player.contains("transformOrigin = TransformOrigin(0.5f, 1f)"))
         assertFalse(player.contains("alpha = lyricsPanelOpacity(p)"))
-        assertTrue(player.contains("translationY = size.height * lyricsPanelTravel(p)"))
+        assertTrue(player.contains("translationY = lyricsPanelTravelDp(p).dp.toPx()"))
         assertTrue(player.contains("scaleX = scale"))
         assertTrue(player.contains("scaleY = scale"))
         assertTrue(player.contains("durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs"))

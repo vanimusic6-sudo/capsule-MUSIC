@@ -115,17 +115,27 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** The panel stays a single aspect-correct surface. The closed fraction is
- * bounded for interrupted motion; both directions sample the same geometry.
+/**
+ * Compact fade-through of two complete player modes. Both directions use the
+ * same bounded progress. The matte is visible before the incoming ink, so
+ * controls never visibly overlap and the cover dissolves into its own colors.
  */
+private fun lyricsPanelSmooth(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
 internal fun lyricsPanelScale(closed: Float): Float =
-    1f - 0.025f * closed.coerceIn(0f, 1f)
+    1f - 0.015f * closed.coerceIn(0f, 1f)
 
-internal fun lyricsPanelTravel(closed: Float): Float =
-    closed.coerceIn(0f, 1f)
+internal fun lyricsPanelTravelDp(closed: Float): Float =
+    20f * closed.coerceIn(0f, 1f)
 
-internal fun lyricsPanelUnderlayShade(closed: Float): Float =
-    0.12f * (1f - closed.coerceIn(0f, 1f))
+internal fun lyricsPanelBackdropAlpha(closed: Float): Float =
+    lyricsPanelSmooth((1f - closed) / 0.5f)
 
-internal fun lyricsPanelRadiusDp(closed: Float): Float =
-    28f * closed.coerceIn(0f, 1f)
+internal fun lyricsPanelSourceAlpha(closed: Float): Float =
+    lyricsPanelSmooth((closed - 0.46f) / 0.54f)
+
+internal fun lyricsPanelForegroundAlpha(closed: Float): Float =
+    lyricsPanelSmooth((0.54f - closed) / 0.54f)

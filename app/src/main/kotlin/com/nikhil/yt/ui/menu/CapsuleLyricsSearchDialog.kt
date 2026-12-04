@@ -203,12 +203,14 @@ internal fun CapsuleLyricsSearchDialog(
                         }
                         // Fade through a short handoff rather than superimpose two
                         // differently sized titles. Keep the reserved header slot fixed.
+                        Box(Modifier.weight(1f).heightIn(min = 48.dp).clipToBounds(),
+                            contentAlignment = Alignment.Center) {
                         AnimatedContent(
                             targetState = page,
-                            modifier = Modifier.weight(1f).clipToBounds().height(48.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                             transitionSpec = {
-                                fadeIn(tween(135, delayMillis = 65, easing = LyricsSearchPageEasing))
+                                fadeIn(tween(125, delayMillis = 65, easing = LyricsSearchPageEasing))
                                     .togetherWith(fadeOut(tween(85, easing = LyricsSearchPageEasing)))
                                     .using(null)
                             },
@@ -221,11 +223,12 @@ internal fun CapsuleLyricsSearchDialog(
                                     LyricsSearchPage.RESULTS -> R.string.capsule_lyrics_results
                                 }),
                                 modifier = Modifier.fillMaxWidth(),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
+                        }
                         }
                         IconButton(onClick = { close(onDismiss) }, enabled = !closing) {
                             Icon(painterResource(R.drawable.close), stringResource(R.string.cancel_button))

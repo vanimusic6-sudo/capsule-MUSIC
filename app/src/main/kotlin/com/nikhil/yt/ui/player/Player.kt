@@ -829,10 +829,10 @@ fun BottomSheetPlayer(
 }
 
 /** One short navigation transition with exact end points, no spring tail. */
-private const val LyricsPanelOpenMs = 390
-private const val LyricsPanelCloseMs = 320
-private val LyricsPanelOpenEasing = CubicBezierEasing(0.22f, 0.05f, 0.18f, 1f)
-private val LyricsPanelCloseEasing = CubicBezierEasing(0.30f, 0.04f, 0.78f, 0.84f)
+private const val LyricsPanelOpenMs = 340
+private const val LyricsPanelCloseMs = 300
+private val LyricsPanelOpenEasing = CubicBezierEasing(0.32f, 0f, 0.30f, 1f)
+private val LyricsPanelCloseEasing = CubicBezierEasing(0.40f, 0f, 0.32f, 1f)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -1074,14 +1074,44 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // The previous player remains stationary and completely opaque beneath
-        // the modal. Once covered, skip drawing it and stop its decorative work.
-        Box(Modifier.fillMaxSize().drawWithContent {
-            if (sheetOffset.value != 0f || !showLyrics) {
-                drawContent()
-                val shade = lyricsPanelUnderlayShade(sheetOffset.value)
-                if (shade > 0f) drawRect(Color.Black.copy(alpha = shade))
+        // The destination matte is stationary and under the old foreground.
+        // This is especially important for Immersion's bright photographic cover.
+        if (lyricsLayerMounted || lyricsPageComposed) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                alpha = lyricsPanelBackdropAlpha(sheetOffset.value)
+            }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
+                Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
+            if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
+                CapsuleInlineLyricsBackdrop(
+                    colors = if (design == CapsulePlayerDesign.IMMERSIVE) inlineCardColors else transitioningPalette,
+                    immersive = design == CapsulePlayerDesign.IMMERSIVE,
+                    immersiveBitmap = immersiveReflection,
+                    fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                CapsuleLyricsBackdropLayer(
+                    mediaMetadata = mediaMetadata,
+                    immersiveArtworkTone = immersiveArtworkTone,
+                    playerArtworkColors = playerArtworkColors,
+                    playerArtworkField = playerArtworkField,
+                    backdropAnimationTime = backdropAnimationTime,
+                    isVisible = lyricsLayerMounted && !queueState.isExpanded,
+                    instantBackdrop = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
+            }
+        }
+
+        // Short, reversible fade-through. Do not move either page by a full
+        // screen height and never paint both sets of controls at high opacity.
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val p = sheetOffset.value
+            alpha = lyricsPanelSourceAlpha(p)
+            translationY = -8.dp.toPx() * (1f - p.coerceIn(0f, 1f))
+        }.drawWithContent {
+            if (lyricsPanelSourceAlpha(sheetOffset.value) > 0f) drawContent()
         }) {
         if (scrollToLyrics) {
             // Like a natural scrollable Now Playing document, not a swipe-to-open modal.
@@ -1195,8 +1225,8 @@ private fun CapsulePlayerLyricsHost(
         }
         }
 
-        // A real opaque modal slides from outside the viewport. The old player
-        // is never blended through its glyphs; no double-exposed controls.
+        // Only the new foreground floats in over its already visible matte.
+        // A separate page, without the full-height slide from the recording.
         if (lyricsLayerMounted || lyricsPageComposed) {
             val blockTouches = !showLyrics || !lyricsAtDestination
             Box(
@@ -1213,32 +1243,10 @@ private fun CapsulePlayerLyricsHost(
                         transformOrigin = TransformOrigin(0.5f, 1f)
                         scaleX = scale
                         scaleY = scale
-                        translationY = size.height * lyricsPanelTravel(p)
-                        clip = p > 0f
-                        shape = RoundedCornerShape(lyricsPanelRadiusDp(p).dp)
-                    }.background(if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE)
-                        Color(0xFF141414) else MaterialTheme.colorScheme.surface),
+                        translationY = lyricsPanelTravelDp(p).dp.toPx()
+                        alpha = lyricsPanelForegroundAlpha(p)
+                    },
                 ) {
-                    if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
-                        CapsuleInlineLyricsBackdrop(
-                            colors = if (design == CapsulePlayerDesign.IMMERSIVE) inlineCardColors else transitioningPalette,
-                            immersive = design == CapsulePlayerDesign.IMMERSIVE,
-                            immersiveBitmap = immersiveReflection,
-                            fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        CapsuleLyricsBackdropLayer(
-                            mediaMetadata = mediaMetadata,
-                            immersiveArtworkTone = immersiveArtworkTone,
-                            playerArtworkColors = playerArtworkColors,
-                            playerArtworkField = playerArtworkField,
-                            backdropAnimationTime = backdropAnimationTime,
-                            isVisible = lyricsLayerMounted && !queueState.isExpanded,
-                            instantBackdrop = true,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
                     LyricsScreen(
                         mediaMetadata = mediaMetadata,
                         onBackClick = onHideLyrics,
