@@ -184,6 +184,8 @@ class PlayerTransitionArchitectureTest {
         assertTrue(mask.contains("DensityTexture(ink)"))
         assertFalse(mask.contains("exp(-"))
         assertTrue(mask.contains("float densityRamp(float value)"))
+        assertTrue(mask.contains("float bloom(float2 delta, float strength)"))
+        assertTrue(mask.contains("LyricsDensityOrigins.forEach"))
         assertTrue(player.contains("coverage == LyricsDensityLayerState.PARTIAL"))
         assertTrue(player.contains("easing = LyricsPanelEasing"))
         assertTrue(player.contains("durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs"))

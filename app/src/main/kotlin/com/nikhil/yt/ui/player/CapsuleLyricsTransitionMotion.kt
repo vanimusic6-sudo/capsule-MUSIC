@@ -116,32 +116,51 @@ internal fun capsuleInlineMorphContentOpacity(progress: Float): Float {
 }
 
 /**
- * Broad stationary regions: paired upper/lower side lobes and a gentle
- * middle field. A bounded polynomial replaces the six Gaussian weights
- * and their division in each fragment. No center drift or diagonal sweep.
+ * Six distinct, stationary bloom origins. Their elliptical influence is
+ * compact and feathered, rather than a single moving mask or global fade.
+ * Mirrored pairs eliminate horizontal drift but each height has its own
+ * origin, width, and start time.
  */
-internal const val LyricsDensityPhaseAmount = 0.12f
+internal data class LyricsDensityOrigin(
+    val x: Float, val y: Float,
+    val radiusX: Float, val radiusY: Float,
+    val strength: Float,
+)
+
+internal val LyricsDensityOrigins = listOf(
+    LyricsDensityOrigin(0.19f, 0.16f, 0.29f, 0.23f, 1f),
+    LyricsDensityOrigin(0.81f, 0.16f, 0.29f, 0.23f, 1f),
+    LyricsDensityOrigin(0.34f, 0.48f, 0.24f, 0.22f, 0.84f),
+    LyricsDensityOrigin(0.66f, 0.48f, 0.24f, 0.22f, 0.84f),
+    LyricsDensityOrigin(0.15f, 0.85f, 0.29f, 0.23f, 0.94f),
+    LyricsDensityOrigin(0.85f, 0.85f, 0.29f, 0.23f, 0.94f),
+)
+
+internal const val LyricsDensityStagger = 0.32f
 internal const val LyricsDensityMatteEnd = 0.48f
 internal const val LyricsDensityInkStart = 0.52f
 internal const val LyricsDensityRamp = 0.22f
-internal const val LyricsDensityTextureWidth = 64
-internal const val LyricsDensityTextureHeight = 96
+internal const val LyricsDensityTextureWidth = 144
+internal const val LyricsDensityTextureHeight = 216
 
 internal fun lyricsDensityPhase(x: Float, y: Float): Float {
-    val h = x.coerceIn(0f, 1f) * 2f - 1f
-    val u = h * h
-    val v = y.coerceIn(0f, 1f).let { it * (1f - it) }
-    val outerWeight = 1f - 16f * v * v
-    val outer = -0.48f + 5f * u * (1f - u) + 0.10f * u
-    val middle = 0.28f - 0.80f * u
-    return (middle + (outer - middle) * outerWeight).coerceIn(-1f, 1f)
+    var remaining = 1f
+    for (origin in LyricsDensityOrigins) {
+        val dx = (x.coerceIn(0f, 1f) - origin.x) / origin.radiusX
+        val dy = (y.coerceIn(0f, 1f) - origin.y) / origin.radiusY
+        val q = (1f - dx * dx - dy * dy).coerceIn(0f, 1f)
+        remaining *= 1f - origin.strength * q * q * (3f - 2f * q)
+    }
+    return (1f - 2f * remaining).coerceIn(-1f, 1f)
 }
 
-/** All regions start together; only the rate of density differs slightly. */
+/** The first origins react immediately; their surrounding gradients and
+ * the spaces between them have genuinely staggered local clocks. */
 internal fun lyricsDensityLocalTime(open: Float, phase: Float): Float {
-    val t = open.coerceIn(0f, 1f)
-    return (t + 4f * LyricsDensityPhaseAmount * phase.coerceIn(-1f, 1f) * t * (1f - t))
-        .coerceIn(0f, 1f)
+    val delay = LyricsDensityStagger * (1f - phase.coerceIn(-1f, 1f)) * 0.5f
+    if (open <= delay) return 0f
+    if (open >= 1f || open >= delay + (1f - LyricsDensityStagger)) return 1f
+    return ((open - delay) / (1f - LyricsDensityStagger)).coerceIn(0f, 1f)
 }
 
 /** Rounded linear ramp: continuous slope with no sharp middle acceleration. */

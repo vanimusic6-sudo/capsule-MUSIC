@@ -183,23 +183,28 @@ class CapsuleLyricsSpringMotionTest {
                 oldMatte = matte
                 oldInk = ink
             }
-            // The first frame starts changing density even in late regions.
-            assertTrue(lyricsDensityCoverage(0.03f, phase, false) > 0f)
+            // Late regions are intentionally staggered; immediate response
+            // at the first origins is verified in the spatial test below.
         }
     }
 
     @Test fun densityStartsAtDifferentStationaryPointsNotOneCenter() {
-        val upperSide = lyricsDensityPhase(0.10f, 0.10f)
-        val upperCenter = lyricsDensityPhase(0.50f, 0.10f)
-        val lowerSide = lyricsDensityPhase(0.90f, 0.90f)
-        val lowerCenter = lyricsDensityPhase(0.50f, 0.90f)
-        val middleCenter = lyricsDensityPhase(0.50f, 0.50f)
-        val middleEdge = lyricsDensityPhase(0f, 0.50f)
-        assertTrue(upperSide - upperCenter > 0.8f)
-        assertTrue(lowerSide - lowerCenter > 0.8f)
-        assertTrue(middleCenter - middleEdge > 0.5f)
-        assertTrue(lyricsDensityCoverage(0.25f, upperSide, false) >
-            lyricsDensityCoverage(0.25f, upperCenter, false) + 0.18f)
+        val top = lyricsDensityPhase(0.19f, 0.16f)
+        val middle = lyricsDensityPhase(0.34f, 0.48f)
+        val bottom = lyricsDensityPhase(0.15f, 0.85f)
+        val gap = lyricsDensityPhase(0.50f, 0.16f)
+        assertEquals(1f, top, 0.00001f)
+        assertTrue(middle > 0.6f)
+        assertTrue(bottom > 0.8f)
+        assertTrue(gap < -0.9f)
+        assertTrue(lyricsDensityCoverage(0.03f, top, false) > 0f)
+        assertEquals(0f, lyricsDensityCoverage(0.03f, gap, false), 0f)
+        assertTrue(lyricsDensityCoverage(0.20f, top, false) > 0.6f)
+        assertEquals(0f, lyricsDensityCoverage(0.20f, gap, false), 0f)
+        // Early regions already display the new ink while a remote region
+        // still shows part of the source. No global fade-to-empty midpoint.
+        assertTrue(lyricsDensityCoverage(0.50f, top, true) > 0.4f)
+        assertTrue(lyricsDensityCoverage(0.50f, gap, false) < 0.6f)
     }
 
     @Test fun noOppositeHorizontalSweepAtAnyHeightOrFrame() {
@@ -230,7 +235,8 @@ class CapsuleLyricsSpringMotionTest {
                 lyricsDensityPhase((x + 1.5f) / width, (y + 1.5f) / height),
             )
             val maximumLocalTimeDifference =
-                (phases.maxOrNull()!! - phases.minOrNull()!!) * LyricsDensityPhaseAmount
+                (phases.maxOrNull()!! - phases.minOrNull()!!) *
+                    LyricsDensityStagger / (2f * (1f - LyricsDensityStagger))
             assertTrue(maximumLocalTimeDifference < LyricsDensityInkStart - LyricsDensityMatteEnd)
         }
     }
