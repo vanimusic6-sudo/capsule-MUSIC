@@ -2093,7 +2093,9 @@ fun Lyrics(
                         else auxiliaryLyricDisplayEntry(item, primaryAuxiliary, nextLineMs, isSynced)
                     }
                     val hasWordTimings = displayItem.words?.isNotEmpty() == true
-                    val displayIsRtl = if (primaryAuxiliary == null) lineIsRtl else isRtlText(primaryAuxiliary)
+                    val displayIsRtl = remember(primaryAuxiliary, lineIsRtl) {
+                        if (primaryAuxiliary == null) lineIsRtl else isRtlText(primaryAuxiliary)
+                    }
                     val hasRomanization = remember(romanizedText) { romanizedText != null }
 
                     val lineLayoutDirection = remember(displayIsRtl, primaryAuxiliary, baseLayoutDirection) {
@@ -2118,13 +2120,15 @@ fun Lyrics(
                             !hasPausedSeekPreview
                         val secondaryFontSize = (lyricsTextSize * 0.58f).coerceIn(12f, 21f).sp
                         val secondaryLineHeight = secondaryFontSize * 1.30f
-                        val secondaryAlpha by animateFloatAsState(
-                            targetValue = if (isActiveLine) 0.76f else 0.57f,
-                            animationSpec = if (!isVisible || isAppMinimized)
-                                androidx.compose.animation.core.snap()
-                            else tween(240, easing = CapsuleStandardEasing),
-                            label = "lyricAuxiliaryInk",
-                        )
+                        val secondaryAlpha = if (romanizedText != null || translatedText != null) {
+                            animateFloatAsState(
+                                targetValue = if (isActiveLine) 0.76f else 0.57f,
+                                animationSpec = if (!isVisible || isAppMinimized || languagePreparationPending)
+                                    androidx.compose.animation.core.snap()
+                                else tween(240, easing = CapsuleStandardEasing),
+                                label = "lyricAuxiliaryInk",
+                            ).value
+                        } else 0.57f
                         // Distance/focus dimming lives on the row's single animated alpha layer.
                         // Keeping a second alpha in the text color caused a brief two-phase flash
                         // whenever a line changed from upcoming -> active -> passed.
