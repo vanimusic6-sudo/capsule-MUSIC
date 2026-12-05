@@ -99,6 +99,70 @@ internal fun isRussianText(text: String): Boolean {
  * sequential and bounded; transmit lyric text only, never media/user IDs.
  * Translate neighboring lines together to retain their semantic context.
  */
+/** Bounded contextual windows, with neighbor verses included in the request
+ * but never published over the owning block. Prefer punctuation or a real
+ * stanza break instead of cutting every sixth line regardless of meaning.
+ */
+internal data class LyricTranslationBlock(
+    val core: List<LyricsEntry>,
+    val before: List<LyricsEntry>,
+    val after: List<LyricsEntry>,
+)
+
+private const val ContextBytes = 2_400
+private const val ContextLines = 18
+
+internal fun lyricTranslationBlocks(lines: List<LyricsEntry>): List<LyricTranslationBlock> {
+    val blocks = mutableListOf<LyricTranslationBlock>()
+    val stanza = mutableListOf<LyricsEntry>()
+    fun bytes(line: LyricsEntry) = line.text.toByteArray(Charsets.UTF_8).size + 1
+    fun flush() {
+        var start = 0
+        while (start < stanza.size) {
+            var end = start
+            var size = 0
+            // Reserve some room for context at the two boundaries.
+            while (end < stanza.size && end - start < ContextLines &&
+                (end == start || size + bytes(stanza[end]) <= ContextBytes - 300)) {
+                size += bytes(stanza[end++])
+            }
+            if (end < stanza.size && end - start >= 8) {
+                val boundary = (end - 1 downTo maxOf(start + 5, end - 4)).firstOrNull { i ->
+                    stanza[i].text.trimEnd().lastOrNull() in listOf('.', '!', '?', '。', '！', '？', '…')
+                }
+                if (boundary != null) end = boundary + 1
+            }
+            val core = stanza.subList(start, end).toList()
+            var remaining = ContextBytes - core.sumOf(::bytes)
+            val before = mutableListOf<LyricsEntry>()
+            val after = mutableListOf<LyricsEntry>()
+            for (offset in 1..2) {
+                stanza.getOrNull(start - offset)?.let { line ->
+                    if (bytes(line) <= remaining) { before.add(0, line); remaining -= bytes(line) }
+                }
+                stanza.getOrNull(end + offset - 1)?.let { line ->
+                    if (bytes(line) <= remaining) { after.add(line); remaining -= bytes(line) }
+                }
+            }
+            blocks += LyricTranslationBlock(core, before, after)
+            start = end
+        }
+        stanza.clear()
+    }
+    var count = 0
+    for (line in lines) {
+        if (line.isInstrumental || line.text.isBlank() || line.text.length > 500) {
+            flush()
+            continue
+        }
+        if (count >= 400) break
+        stanza += line
+        count++
+    }
+    flush()
+    return blocks
+}
+
 internal enum class RussianTranslationStatus { NOT_NEEDED, READY, PARTIAL, UNAVAILABLE }
 
 internal suspend fun prepareRussianTranslation(
@@ -108,10 +172,15 @@ internal suspend fun prepareRussianTranslation(
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
     var requests = 0
     var unavailable = false
-    suspend fun translateGroup(group: List<LyricsEntry>) {
+    suspend fun translateGroup(
+        group: List<LyricsEntry>,
+        before: List<LyricsEntry> = emptyList(),
+        after: List<LyricsEntry> = emptyList(),
+    ) {
         currentCoroutineContext().ensureActive()
         if (unavailable || requests >= 70 || group.all { it.russianTranslationFlow.value != null || isRussianText(it.text) }) return
-        val source = group.joinToString("\n") { it.text.replace('\n', ' ') }
+        val window = before + group + after
+        val source = window.joinToString("\n") { it.text.replace('\n', ' ') }
         val cached = synchronized(translationCache) { translationCache[source] }
         val translated = cached ?: run {
             requests++
@@ -129,29 +198,32 @@ internal suspend fun prepareRussianTranslation(
                 unavailable = true
                 return
             }
-            alignRussianTranslation(result, group.size)
+            alignRussianTranslation(result, window.size)
                 ?.also { aligned -> synchronized(translationCache) { translationCache[source] = aligned } }
         }
         currentCoroutineContext().ensureActive()
         if (translated == null) {
-            // A translator may join neighboring verses. Retry smaller blocks,
-            // not arbitrary reassignment of the output to lyric timestamps.
-            if (group.size > 1) {
+            // If the service merges verses, remove overlap first, then retry
+            // smaller groups. Never guess which translated line belongs where.
+            if (before.isNotEmpty() || after.isNotEmpty()) {
+                translateGroup(group)
+            } else if (group.size > 1) {
                 val middle = group.size / 2
                 translateGroup(group.take(middle))
                 translateGroup(group.drop(middle))
             }
             return
         }
-        group.zip(translated).forEach { (entry, value) ->
+        group.zip(translated.subList(before.size, before.size + group.size)).forEach { (entry, value) ->
             if (!isRussianText(entry.text) && value != entry.text &&
                 value.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' })
                 entry.russianTranslationFlow.value = value
         }
     }
-    for (group in eligible.take(400).chunked(6)) {
+    val blocks = lyricTranslationBlocks(lines)
+    for (block in blocks) {
         if (unavailable || requests >= 70) break
-        translateGroup(group)
+        translateGroup(block.core, block.before, block.after)
     }
     val foreign = eligible.filterNot { isRussianText(it.text) }
     val done = foreign.count { it.russianTranslationFlow.value != null }
