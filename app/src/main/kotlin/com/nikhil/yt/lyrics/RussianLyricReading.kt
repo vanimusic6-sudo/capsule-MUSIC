@@ -91,9 +91,9 @@ internal fun koreanToCyrillic(text: String): String = buildString {
         val next = text.getOrNull(i + 1)?.hangul()
         val previous = text.getOrNull(i - 1)?.hangul()
         val onset = when {
-            initial == 0 && (liaison || previous?.final == 0) -> "г"
-            initial == 3 && (liaison || previous?.final == 0) -> "д"
-            initial == 7 && (liaison || previous?.final == 0) -> "б"
+            initial == 0 && (liaison || (previous?.final ?: -1) in listOf(0, 4, 8, 16, 21)) -> "г"
+            initial == 3 && (liaison || previous?.final in listOf(0, 4, 8, 16, 21)) -> "д"
+            initial == 7 && (liaison || previous?.final in listOf(0, 4, 8, 16, 21)) -> "б"
             initial == 9 && syllable.vowel in listOf(2,3,6,7,12,17,20) -> "щ"
             else -> koInitial[initial]
         }
@@ -103,7 +103,10 @@ internal fun koreanToCyrillic(text: String): String = buildString {
         if (f == 0) continue
         val ending = when {
             next?.initial == 11 && f in koMoved -> {
-                transferred = koMoved[f]
+                // Palatalization before 이 (e.g. 같이, 굳이).
+                transferred = if (next.vowel == 20 && f == 25) 14
+                    else if (next.vowel == 20 && f == 7) 12
+                    else koMoved[f]
                 koClusterRemainder[f].orEmpty()
             }
             next?.initial == 11 && f == 27 -> ""
@@ -150,12 +153,40 @@ internal fun pinyinSyllableToCyrillic(value: String): String {
     return mandarinInitials[initial].orEmpty() + ending
 }
 
+// Common polyphonic lyric words that a character-by-character Han-Latin
+// transform can misread. Keep the dictionary small, deterministic and local.
+private val mandarinPhraseReadings = linkedMapOf(
+    "音乐" to "yīn yuè", "音樂" to "yīn yuè",
+    "快乐" to "kuài lè", "快樂" to "kuài lè",
+    "长大" to "zhǎng dà", "長大" to "zhǎng dà",
+    "重新" to "chóng xīn", "重复" to "chóng fù", "重複" to "chóng fù",
+    "银行" to "yín háng", "銀行" to "yín háng",
+    "行走" to "xíng zǒu", "还给" to "huán gěi", "還給" to "huán gěi",
+    "了解" to "liǎo jiě", "觉得" to "jué de", "覺得" to "jué de",
+    "睡觉" to "shuì jiào", "睡覺" to "shuì jiào",
+    "什么" to "shén me", "什麼" to "shén me",
+    "谁" to "shéi", "誰" to "shéi",
+)
+
 @RequiresApi(29)
 private fun mandarinReading(text: String): String {
     val converter = Transliterator.getInstance("Han-Latin")
     // Never interpret English words mixed into a Chinese chorus as pinyin.
     return Regex("[\\u3400-\\u9fff]+").replace(text) { match ->
-        val pinyin = converter.transliterate(match.value)
+        val han = match.value
+        val pinyin = buildString {
+            var start = 0
+            var index = 0
+            while (index < han.length) {
+                val phrase = mandarinPhraseReadings.keys.firstOrNull { han.startsWith(it, index) }
+                if (phrase == null) { index++; continue }
+                if (index > start) append(converter.transliterate(han.substring(start, index))).append(' ')
+                append(mandarinPhraseReadings.getValue(phrase)).append(' ')
+                index += phrase.length
+                start = index
+            }
+            if (start < han.length) append(converter.transliterate(han.substring(start)))
+        }.trim()
         Regex("[\\p{IsLatin}\\p{M}]+[1-5]?").replace(pinyin) { pinyinSyllableToCyrillic(it.value) }
     }
 }
