@@ -323,4 +323,45 @@ class CapsuleLyricsSpringMotionTest {
             }
         }
     }
+    @Test fun opticalVariantsAreDistinctAndNeverRepeatImmediately() {
+        val variants = LyricsDensityVariant.entries
+        assertEquals(3, variants.size)
+        for (variant in variants) {
+            val alternatives = (0..1).map { nextLyricsDensityVariant(variant, it) }
+            assertEquals(2, alternatives.distinct().size)
+            assertTrue(variant !in alternatives)
+            val signature = listOf(0.08f to 0.45f, 0.50f to 0.46f, 0.50f to 0.08f)
+                .map { (x, y) -> lyricsDensityPhase(x, y, variant) }
+            assertTrue(signature.all { it in -1f..1f })
+        }
+        assertEquals(3, variants.map { variant ->
+            listOf(0.08f to 0.45f, 0.50f to 0.46f, 0.50f to 0.08f)
+                .map { (x, y) -> lyricsDensityPhase(x, y, variant) }
+        }.distinct().size)
+    }
+
+    @Test fun everyOpticalFieldKeepsExactEndpointsAndSeparatedInk() {
+        for (variant in LyricsDensityVariant.entries) {
+            for (x in 0..10) for (y in 0..10) {
+                val phase = lyricsDensityPhase(x / 10f, y / 10f, variant)
+                var lastMatte = 0f
+                var lastInk = 0f
+                for (i in 0..200) {
+                    val open = i / 200f
+                    val matte = lyricsDensityCoverage(open, phase, false)
+                    val ink = lyricsDensityCoverage(open, phase, true)
+                    assertTrue(matte >= lastMatte - 0.00001f)
+                    assertTrue(ink >= lastInk - 0.00001f)
+                    assertEquals(0f, (1f - matte) * ink, 0.00001f)
+                    lastMatte = matte
+                    lastInk = ink
+                }
+                assertEquals(0f, lyricsDensityCoverage(0f, phase, false), 0f)
+                assertEquals(0f, lyricsDensityCoverage(0f, phase, true), 0f)
+                assertEquals(1f, lastMatte, 0.00001f)
+                assertEquals(1f, lastInk, 0.00001f)
+            }
+        }
+    }
+
 }
