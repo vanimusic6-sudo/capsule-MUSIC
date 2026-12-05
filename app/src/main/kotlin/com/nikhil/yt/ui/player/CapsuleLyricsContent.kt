@@ -8,7 +8,6 @@ package com.nikhil.yt.ui.player
 
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -50,6 +49,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.key
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -251,16 +254,38 @@ internal fun CapsuleLyricsBackdropLayer(
                 }
             }
         }
-        // Retained immersive image already has its own transition, so avoid
-        // blending two entire fullscreen backgrounds on song handover.
-        if (instantBackdrop || lyricsBackdrop == CapsuleLyricsBackdrop.ImmersiveColoring) {
-            renderBackdrop(lyricsBackdrop)
-        } else {
-            Crossfade(
-                targetState = lyricsBackdrop,
-                animationSpec = tween(630, easing = CapsuleStandardEasing),
-                label = "lyricsBackdropStyle",
-            ) { backdrop -> renderBackdrop(backdrop) }
+        // Keep the old style fully opaque underneath the incoming one.
+        // A pair of simultaneously translucent full-screen layers exposes
+        // the root background and produces a grey/black flash mid-transition.
+        var retainedStyle by remember { mutableStateOf(lyricsBackdrop) }
+        var incomingStyle by remember { mutableStateOf<CapsuleLyricsBackdrop?>(null) }
+        val styleBlend = remember { Animatable(1f) }
+        val latestStyle = rememberUpdatedState(lyricsBackdrop)
+        val latestInstant = rememberUpdatedState(instantBackdrop)
+        LaunchedEffect(Unit) {
+            snapshotFlow { latestStyle.value }.collect { next ->
+                if (next != retainedStyle) {
+                    if (latestInstant.value) {
+                        retainedStyle = next
+                        incomingStyle = null
+                    } else {
+                        styleBlend.snapTo(0f)
+                        incomingStyle = next
+                        styleBlend.animateTo(1f, tween(520, easing = CapsuleStandardEasing))
+                        retainedStyle = next
+                        incomingStyle = null
+                    }
+                }
+            }
+        }
+        listOfNotNull(retainedStyle, incomingStyle).distinct().forEach { style ->
+            key(style) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    alpha = if (style == retainedStyle) 1f else styleBlend.value
+                }) {
+                    renderBackdrop(style)
+                }
+            }
         }
     }
 }
