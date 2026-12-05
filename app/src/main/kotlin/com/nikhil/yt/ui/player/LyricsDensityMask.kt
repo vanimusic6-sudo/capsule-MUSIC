@@ -20,7 +20,10 @@ import kotlin.math.roundToInt
  * Older Android uses a tiny, reusable bilinearly filtered alpha texture with
  * the same field. No screenshots, full-resolution bitmaps or blur per frame.
  */
-internal class LyricsDensityMask(private val ink: Boolean) {
+internal class LyricsDensityMask(
+    private val ink: Boolean,
+    private val variantProvider: () -> LyricsDensityVariant = { LyricsDensityVariant.BROKEN_LIGHT },
+) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
@@ -31,7 +34,7 @@ internal class LyricsDensityMask(private val ink: Boolean) {
     fun coverageState(open: Float): LyricsDensityLayerState =
         lyricsDensityLayerState(open, ink)
 
-    fun draw(canvas: Canvas, width: Float, height: Float, open: Float, variant: LyricsDensityVariant = LyricsDensityVariant.BROKEN_LIGHT) {
+    fun draw(canvas: Canvas, width: Float, height: Float, open: Float, variant: LyricsDensityVariant = variantProvider()) {
         if (Build.VERSION.SDK_INT >= 33 && gpu != null && canvas.isHardwareAccelerated) {
             gpu.draw(canvas, paint, width, height, open, variant)
         } else {
