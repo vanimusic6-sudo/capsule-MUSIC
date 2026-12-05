@@ -818,7 +818,11 @@ fun Lyrics(
     }
     LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
         if (russianTranslation && isVisible && !isAppMinimized && allowUserInteraction) {
-            com.nikhil.yt.lyrics.prepareRussianTranslation(lines)
+            val status = com.nikhil.yt.lyrics.prepareRussianTranslation(lines)
+            if (status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE) {
+                android.widget.Toast.makeText(context, R.string.lyrics_russian_translation_unavailable,
+                    android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
