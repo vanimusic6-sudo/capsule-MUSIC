@@ -1264,7 +1264,7 @@ private fun CapsulePlayerLyricsHost(
                     playerArtworkField = playerArtworkField,
                     backdropAnimationTime = backdropAnimationTime,
                     isVisible = lyricsLayerMounted && !queueState.isExpanded,
-                    instantBackdrop = true,
+                    instantBackdrop = !lyricsAtDestination,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
