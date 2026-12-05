@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.bush.translator.Language
 import me.bush.translator.Translator
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 private val lyricTranslator by lazy { Translator() }
 private val translationCache = object : LinkedHashMap<String, List<String>>(24, 0.75f, true) {
@@ -54,7 +57,13 @@ private fun isRussianText(text: String): Boolean {
 internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
     translate: suspend (String) -> String = { source ->
-        lyricTranslator.translate(source, Language.RUSSIAN, Language.AUTO).translatedText
+        val result = lyricTranslator.translate(source, Language.RUSSIAN, Language.AUTO)
+        // Decode JSON strings properly: the dependency's translatedText
+        // accessor only unescapes newline, not quotes and Unicode escapes.
+        (result.jsonData.firstOrNull() as? JsonArray).orEmpty()
+            .mapNotNull { row ->
+                ((row as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull
+            }.joinToString("").ifBlank { result.translatedText }
     },
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
