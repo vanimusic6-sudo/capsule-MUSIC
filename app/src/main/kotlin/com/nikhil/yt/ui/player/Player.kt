@@ -57,6 +57,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -902,8 +905,10 @@ private fun CapsulePlayerLyricsHost(
 ) {
     // Prepare the two small mask renderers before the tap. Neither the
     // layout nor a lyrics-provider callback controls the transition clock.
-    val matteDensity = remember { LyricsDensityMask(ink = false) }
-    val inkDensity = remember { LyricsDensityMask(ink = true) }
+    val opticalVariant = remember { mutableStateOf(LyricsDensityVariant.BROKEN_LIGHT) }
+    var opticalCycleStarted by remember { mutableStateOf(false) }
+    val matteDensity = remember { LyricsDensityMask(ink = false, variantProvider = { opticalVariant.value }) }
+    val inkDensity = remember { LyricsDensityMask(ink = true, variantProvider = { opticalVariant.value }) }
     val videoState = playerConnection.service.videoPlaybackState.collectAsStateWithLifecycle()
     val sheetOffset = animateFloatAsState(
         targetValue = if (showLyrics) 0f else 1f,
@@ -916,6 +921,17 @@ private fun CapsulePlayerLyricsHost(
         ),
         label = "lyricsPanelMotion",
     )
+    // Keep one field for the whole open/close cycle, including a reversal
+    // halfway through. A new field is chosen only when no mask is visible.
+    LaunchedEffect(showLyrics) {
+        if (showLyrics) {
+            opticalCycleStarted = true
+        } else if (opticalCycleStarted) {
+            snapshotFlow { sheetOffset.value }.first { it >= 1f }
+            opticalVariant.value = nextLyricsDensityVariant(opticalVariant.value, Random.nextInt(2))
+            opticalCycleStarted = false
+        }
+    }
     var frozenCardPalette by remember(mediaMetadata.id) { mutableStateOf<List<Color>?>(null) }
     // Immersion is painted from its visible crop, not the generic album
     // palette. The latter is sometimes neutral even as the player has a
