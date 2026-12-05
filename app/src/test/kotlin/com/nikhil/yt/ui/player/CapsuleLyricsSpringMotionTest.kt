@@ -300,4 +300,27 @@ class CapsuleLyricsSpringMotionTest {
             assertTrue(maximum >= 7f)
         }
     }
+    @Test fun opticalOpeningSpreadsVisibleDensityAcrossFrames() {
+        for (hz in listOf(60, 90, 120)) {
+            val frames = kotlin.math.ceil(0.540f * hz).toInt()
+            for (phase in listOf(-1f, -0.5f, 0f, 0.5f, 1f)) {
+                var previousMatte = 0f
+                var previousInk = 0f
+                for (frame in 0..frames) {
+                    val open = LyricsPanelOpticalOpenEasing.transform(frame.toFloat() / frames)
+                    val matte = lyricsDensityCoverage(open, phase, false)
+                    val ink = lyricsDensityCoverage(open, phase, true) * lyricsOpticalInkGain(open)
+                    assertTrue(matte >= previousMatte - 0.00001f)
+                    assertTrue(ink >= previousInk - 0.00001f)
+                    assertTrue("Matte cannot flash at $hz Hz", matte - previousMatte < 0.14f)
+                    assertTrue("Ink cannot flash at $hz Hz", ink - previousInk < 0.14f)
+                    assertEquals(0f, (1f - matte) * ink, 0.00001f)
+                    previousMatte = matte
+                    previousInk = ink
+                }
+                assertEquals(1f, previousMatte, 0.00001f)
+                assertEquals(1f, previousInk, 0.00001f)
+            }
+        }
+    }
 }
