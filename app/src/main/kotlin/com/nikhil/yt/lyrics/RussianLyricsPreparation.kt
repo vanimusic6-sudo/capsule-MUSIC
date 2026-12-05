@@ -89,6 +89,9 @@ internal fun alignRussianTranslation(response: String, count: Int): List<String>
     return lines
 }
 
+internal fun needsRussianTranslation(line: LyricsEntry): Boolean =
+    !line.isInstrumental && line.text.length <= 500 && line.text.any(Char::isLetter) && !isRussianText(line.text)
+
 internal fun isRussianText(text: String): Boolean {
     val letters = text.filter(Char::isLetter)
     return letters.isNotEmpty() && letters.all { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' }
@@ -167,6 +170,7 @@ internal enum class RussianTranslationStatus { NOT_NEEDED, READY, PARTIAL, UNAVA
 
 internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
+    preferredLineMs: Long? = null,
     translate: suspend (String) -> String = ::requestRussianTranslation,
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
@@ -178,7 +182,7 @@ internal suspend fun prepareRussianTranslation(
         after: List<LyricsEntry> = emptyList(),
     ) {
         currentCoroutineContext().ensureActive()
-        if (unavailable || requests >= 70 || group.all { it.russianTranslationFlow.value != null || isRussianText(it.text) }) return
+        if (unavailable || requests >= 70 || group.all { it.russianTranslationFlow.value != null || !needsRussianTranslation(it) }) return
         val window = before + group + after
         val source = window.joinToString("\n") { it.text.replace('\n', ' ') }
         val cached = synchronized(translationCache) { translationCache[source] }
@@ -215,17 +219,27 @@ internal suspend fun prepareRussianTranslation(
             return
         }
         group.zip(translated.subList(before.size, before.size + group.size)).forEach { (entry, value) ->
-            if (!isRussianText(entry.text) && value != entry.text &&
+            if (needsRussianTranslation(entry) && value != entry.text &&
                 value.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' })
                 entry.russianTranslationFlow.value = value
         }
     }
-    val blocks = lyricTranslationBlocks(lines)
+    val blocks = lyricTranslationBlocks(lines).let { all ->
+        if (preferredLineMs == null) all else all.sortedBy { block ->
+            val first = block.core.first().time
+            val last = block.core.last().time
+            when {
+                preferredLineMs < first -> first - preferredLineMs
+                preferredLineMs > last -> preferredLineMs - last
+                else -> 0L
+            }
+        }
+    }
     for (block in blocks) {
         if (unavailable || requests >= 70) break
         translateGroup(block.core, block.before, block.after)
     }
-    val foreign = eligible.filterNot { isRussianText(it.text) }
+    val foreign = eligible.filter(::needsRussianTranslation)
     val done = foreign.count { it.russianTranslationFlow.value != null }
     when {
         foreign.isEmpty() -> RussianTranslationStatus.NOT_NEEDED
