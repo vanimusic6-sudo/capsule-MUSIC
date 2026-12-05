@@ -4,4 +4,8 @@
     <string name="lyrics_russian_translation_privacy">При включении текст песни отправляется в Google Переводчик.</string>
     <string name="lyrics_russian_reading_description">Японский, корейский и китайский: чтение русскими буквами.</string>
     <string name="lyrics_russian_translation_unavailable">Перевод недоступен. Проверьте интернет и откройте текст снова.</string>
+    <string name="lyrics_language_order">Основная строка текста</string>
+    <string name="lyrics_language_original">Оригинал</string>
+    <string name="lyrics_language_translation">Перевод на русский</string>
+    <string name="lyrics_language_pronunciation">Произношение</string>
 </resources>
