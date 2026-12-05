@@ -223,6 +223,53 @@ import com.nikhil.yt.ui.motion.CapsuleMotion
 import com.nikhil.yt.ui.motion.CapsuleStandardEasing
 
 
+/**
+ * Style-specific measured scroll laws. The target is remeasured on every frame.
+ * Each law returns a positive distance bounded by the actual remaining error.
+ */
+internal fun lyricStyleScrollDistance(
+    style: LyricsAnimationStyle,
+    error: Float,
+    viewport: Float,
+    dt: Float,
+    elapsed: Float,
+    velocity: Float,
+): Float {
+    if (!error.isFinite() || !viewport.isFinite() || viewport <= 0f ||
+        !dt.isFinite() || dt <= 0f || error <= 0f) return 0f
+    val t = elapsed.coerceAtLeast(0f)
+    val v = velocity.coerceAtLeast(0f)
+    val speed = when (style) {
+        LyricsAnimationStyle.APPLE -> {
+            val desired = minOf(error * 8.5f, viewport * 1.85f)
+            v + (desired - v) * (1f - exp(-12f * dt))
+        }
+        LyricsAnimationStyle.ARCHIVE_TUNE -> {
+            val desired = minOf(error * 11f, viewport * 2.25f)
+            v + (desired - v) * (1f - exp(-17f * dt))
+        }
+        LyricsAnimationStyle.BRACCATO -> {
+            val desired = minOf(error * 13f, viewport * 2.65f)
+            v + (desired - v) * (1f - exp(-24f * dt))
+        }
+        LyricsAnimationStyle.KARAOKE ->
+            minOf(error * 9f, viewport * 1.7f) * (1f - exp(-12f * t))
+        LyricsAnimationStyle.FADE ->
+            minOf(error * 7.5f, viewport * 1.45f) * (1f - exp(-16f * t))
+        LyricsAnimationStyle.GLOW -> {
+            val desired = minOf(error * 8f, viewport * 1.65f)
+            v + (desired - v) * (1f - exp(-10f * dt))
+        }
+        LyricsAnimationStyle.SLIDE ->
+            minOf(error * 12f, kotlin.math.sqrt(error * viewport * 12f),
+                viewport * 2.5f) * (1f - exp(-22f * t))
+        LyricsAnimationStyle.NONE ->
+            minOf(error * 12f, viewport * 2f) * (1f - exp(-20f * t))
+        else -> minOf(error * 10f, viewport * 2f)
+    }
+    return minOf(error, speed.coerceAtLeast(0f) * dt)
+}
+
 private val AppleMusicEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
 private val ReturnToSyncSettleEasing = CubicBezierEasing(0.22f, 0f, 0.16f, 1f)
 private val ReturnFocusEasing = CubicBezierEasing(0.24f, 0f, 0.18f, 1f)
@@ -786,6 +833,11 @@ fun Lyrics(
         initialFirstVisibleItemIndex = currentLineIndex.coerceAtLeast(0),
     )
     val seekHandoffAlpha = remember { mutableStateOf(1f) }
+    val anchoredInkAlpha = animateFloatAsState(
+        targetValue = if (!isSynced || currentLineIndex !in lines.indices || initialScrollDone) 1f else 0f,
+        animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 0f, 0.25f, 1f)),
+        label = "lyricsAnchoredInk",
+    )
     val latestContentReady = androidx.compose.runtime.rememberUpdatedState(onContentReady)
     // Cached lyrics are centered before the first visible page frame. A cache miss
     // may show the normal loading UI, but must never hold the transition on network.
@@ -925,27 +977,20 @@ fun Lyrics(
                         } else {
                             settledFrames = 0
                         }
-                        // Exact critically damped step, with a continuous
-                        // velocity state as the real row enters the viewport.
-                        // This avoids the overshoot of a delayed velocity servo.
-                        val omega = 13f
-                        val decay = exp(-omega * dt)
-                        val directedVelocity = velocity.coerceIn(
-                            minOf(0f, error * omega), maxOf(0f, error * omega),
+                        val elapsed = (now - startFrame) / 1_000_000_000f
+                        val directed = if (velocity * error > 0f) abs(velocity) else 0f
+                        val distance = lyricStyleScrollDistance(
+                            lyricsAnimationStyle, abs(error), height.toFloat(), dt, elapsed, directed,
                         )
-                        val c = omega * error - directedVelocity
-                        val remaining = (error + c * dt) * decay
-                        val delta = (error - remaining).coerceIn(minOf(0f, error), maxOf(0f, error))
-                        velocity = ((directedVelocity + omega * c * dt) * decay)
-                            .coerceIn(-height * 3f, height * 3f)
-                        val requested = delta.coerceIn(-height * 2.8f * dt, height * 2.8f * dt)
+                        val requested = if (error < 0f) -distance else distance
+                        velocity = requested / dt
                         val consumed = scrollBy(requested)
                         if (abs(requested) > 0.5f && abs(consumed) < abs(requested) * 0.5f) {
                             velocity *= 0.5f
                             if (abs(consumed) < 0.1f && measured != null) break
                         }
                         // No final snap and no second correction pass.
-                        if (now - startFrame >= 1_250_000_000L) break
+                        if (now - startFrame >= 2_000_000_000L) break
                     }
                 }
                 return
@@ -1248,6 +1293,8 @@ fun Lyrics(
         isReturningToSync,
         isVisible,
         isAppMinimized,
+        lyricsAnimationStyle,
+        isManualScrolling,
     ) {
         if (!isVisible || isAppMinimized || !isSynced) return@LaunchedEffect
         if (currentLineIndex !in lines.indices) return@LaunchedEffect
@@ -1555,7 +1602,7 @@ fun Lyrics(
                         }
                     } else {
                         translationY = 0f
-                        alpha = seekHandoffAlpha.value
+                        alpha = seekHandoffAlpha.value * anchoredInkAlpha.value
                     }
                 }
                 .smoothFadingEdge(top = 72.dp, bottom = 72.dp)
