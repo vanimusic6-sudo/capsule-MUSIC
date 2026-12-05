@@ -8,4 +8,5 @@
     <string name="lyrics_language_original">Оригинал</string>
     <string name="lyrics_language_translation">Перевод на русский</string>
     <string name="lyrics_language_pronunciation">Произношение</string>
+    <string name="lyrics_russian_translation_partial">Доступна только часть перевода. Остальные строки показаны в оригинале.</string>
 </resources>
