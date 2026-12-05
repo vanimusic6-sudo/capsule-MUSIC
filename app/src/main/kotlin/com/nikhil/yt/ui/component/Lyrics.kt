@@ -236,7 +236,7 @@ internal fun lyricStyleScrollDistance(
     velocity: Float,
 ): Float {
     if (!error.isFinite() || !viewport.isFinite() || viewport <= 0f ||
-        !dt.isFinite() || dt <= 0f || error <= 0f) return 0f
+        !dt.isFinite() || dt <= 0f || !elapsed.isFinite() || !velocity.isFinite() || error <= 0f) return 0f
     val t = elapsed.coerceAtLeast(0f)
     val v = velocity.coerceAtLeast(0f)
     val speed = when (style) {
@@ -267,7 +267,9 @@ internal fun lyricStyleScrollDistance(
             minOf(error * 12f, viewport * 2f) * (1f - exp(-20f * t))
         else -> minOf(error * 10f, viewport * 2f)
     }
-    return minOf(error, speed.coerceAtLeast(0f) * dt)
+    // Bound the residual velocity as we approach the anchor; a clamp to the
+    // entire remaining distance alone would stop the elastic styles abruptly.
+    return minOf(error, minOf(speed.coerceAtLeast(0f), error * 16f) * dt)
 }
 
 private val AppleMusicEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
