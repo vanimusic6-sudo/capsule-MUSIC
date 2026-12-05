@@ -51,6 +51,7 @@ import com.nikhil.yt.innertube.YouTube
 import com.nikhil.yt.LocalPlayerAwareWindowInsets
 import com.nikhil.yt.R
 import com.nikhil.yt.constants.*
+import com.nikhil.yt.lyrics.LyricLanguageOrder
 import com.nikhil.yt.ui.component.*
 import com.nikhil.yt.ui.utils.backToMain
 import com.nikhil.yt.utils.rememberEnumPreference
@@ -108,6 +109,7 @@ fun ContentSettings(
         )
     var showLyricsProviderPriorityDialog by remember { mutableStateOf(false) }
 
+    val (languageOrder, onLanguageOrderChange) = rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
     val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
@@ -268,6 +270,23 @@ fun ContentSettings(
 
 
         PreferenceGroupTitle(title = stringResource(R.string.lyrics))
+        ListPreference(
+            title = { Text(stringResource(R.string.lyrics_language_order)) },
+            icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
+            selectedValue = languageOrder,
+            values = LyricLanguageOrder.entries.toList(),
+            valueText = { value ->
+                stringResource(when (value) {
+                    LyricLanguageOrder.ORIGINAL -> R.string.lyrics_language_original
+                    LyricLanguageOrder.TRANSLATION -> R.string.lyrics_language_translation
+                    LyricLanguageOrder.PRONUNCIATION -> R.string.lyrics_language_pronunciation
+                })
+            },
+            onValueSelected = { value ->
+                onLanguageOrderChange(value)
+                if (value == LyricLanguageOrder.PRONUNCIATION) onRussianReadingChange(true)
+            },
+        )
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_russian_reading)) },
             description = stringResource(R.string.lyrics_russian_reading_description),
