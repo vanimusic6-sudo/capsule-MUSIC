@@ -179,6 +179,7 @@ import com.nikhil.yt.constants.LyricsRussianTranslationKey
 import com.nikhil.yt.constants.LyricsLanguageOrderKey
 import com.nikhil.yt.lyrics.LyricLanguageOrder
 import com.nikhil.yt.lyrics.primaryLyricAuxiliary
+import com.nikhil.yt.lyrics.auxiliaryLyricDisplayEntry
 import com.nikhil.yt.constants.LyricsScrollKey
 import com.nikhil.yt.constants.LyricsSyncOffsetKey
 import com.nikhil.yt.constants.LyricsTextPositionKey
@@ -2043,7 +2044,6 @@ fun Lyrics(
                             }
                         }
 
-                        val hasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
                         val romanizedText: String? =
                             if (russianReading) {
                                 val value by item.russianReadingFlow.collectAsState()
@@ -2059,6 +2059,13 @@ fun Lyrics(
                             value
                         } else null
                         val primaryAuxiliary = primaryLyricAuxiliary(languageOrder, translatedText, romanizedText)
+                        val nextLineMs = lines.getOrNull(index + 1)?.time
+                        val displayItem = remember(item, primaryAuxiliary, nextLineMs, isSynced) {
+                            if (primaryAuxiliary == null) item
+                            else auxiliaryLyricDisplayEntry(item, primaryAuxiliary, nextLineMs, isSynced)
+                        }
+                        val hasWordTimings = displayItem.words?.isNotEmpty() == true
+                        val displayIsRtl = if (primaryAuxiliary == null) lineIsRtl else false
                         val hasRomanization = remember(romanizedText) { romanizedText != null }
 
                         val effectiveAnimationStyle = lyricsAnimationStyle
@@ -2098,48 +2105,30 @@ fun Lyrics(
                             label = "appleLyricScale",
                         )
 
-                        if (primaryAuxiliary != null) {
-                            // Translated words have no source-word timestamps. Keep the line clock,
-                            // but never invent a word-by-word alignment for different languages.
-                            Text(
-                                text = primaryAuxiliary,
-                                fontSize = lyricsTextSize.sp,
-                                color = lineColor,
-                                textAlign = alignment,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
-                            )
-                            Text(
-                                text = item.text,
-                                fontSize = 16.sp,
-                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.74f else 0.50f),
-                                textAlign = alignment,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        } else if (effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
-                            val isCjk = remember(item.text) {
-                                isChinese(item.text) || isJapanese(item.text) || isKorean(item.text)
+                        if (effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
+                            val isCjk = remember(displayItem.text) {
+                                isChinese(displayItem.text) || isJapanese(displayItem.text) || isKorean(displayItem.text)
                             }
 
-                            val wordsToRender = remember(item.words, item.text, item.time, lines.size, index, lineIsRtl, isCjk) {
-                                if (hasWordTimings && item.words != null) {
-                                    val baseWords = item.words.filter { it.text.isNotBlank() }
+                            val wordsToRender = remember(displayItem.words, displayItem.text, displayItem.time, lines.size, index, displayIsRtl, isCjk) {
+                                if (hasWordTimings && displayItem.words != null) {
+                                    val baseWords = displayItem.words.filter { it.text.isNotBlank() }
                                     baseWords.flatMapIndexed { idx, word ->
                                         val prevText = baseWords.getOrNull(idx - 1)?.text
                                         val nextText = baseWords.getOrNull(idx + 1)?.text
                                         val includeSpace =
                                             if (isCjk) {
                                                 // Add space at CJK↔Latin boundaries
-                                                val currEdge = if (lineIsRtl) word.text.firstOrNull() else word.text.lastOrNull()
-                                                val neighborEdge = if (lineIsRtl) prevText?.lastOrNull() else nextText?.firstOrNull()
-                                                val neighbor = if (lineIsRtl) prevText else nextText
+                                                val currEdge = if (displayIsRtl) word.text.firstOrNull() else word.text.lastOrNull()
+                                                val neighborEdge = if (displayIsRtl) prevText?.lastOrNull() else nextText?.firstOrNull()
+                                                val neighbor = if (displayIsRtl) prevText else nextText
                                                 currEdge != null && neighborEdge != null && neighbor != null &&
                                                     (currEdge.code < 0x3000 || neighborEdge.code < 0x3000) &&
                                                     shouldAppendWordSpace(
-                                                        if (lineIsRtl) neighbor else word.text,
-                                                        if (lineIsRtl) word.text else neighbor
+                                                        if (displayIsRtl) neighbor else word.text,
+                                                        if (displayIsRtl) word.text else neighbor
                                                     )
-                                            } else if (lineIsRtl) {
+                                            } else if (displayIsRtl) {
                                                 prevText != null && shouldAppendWordSpace(prevText, word.text)
                                             } else {
                                                 nextText != null && shouldAppendWordSpace(word.text, nextText)
@@ -2158,8 +2147,8 @@ fun Lyrics(
                                                 val charEndMs = wordStartMs + (wordDuration * (charIdx + 1) / chars.size)
                                                 // Add space only at the last/first character boundary with next/prev word
                                                 val charText = when {
-                                                    includeSpace && !lineIsRtl && charIdx == chars.lastIndex -> "${char} "
-                                                    includeSpace && lineIsRtl && charIdx == 0 -> " ${char}"
+                                                    includeSpace && !displayIsRtl && charIdx == chars.lastIndex -> "${char} "
+                                                    includeSpace && displayIsRtl && charIdx == 0 -> " ${char}"
                                                     else -> char.toString()
                                                 }
                                                 Triple(charText, charStartMs to charEndMs, word.isBackground)
@@ -2167,7 +2156,7 @@ fun Lyrics(
                                         } else {
                                             val displayText = when {
                                                 !includeSpace -> word.text
-                                                lineIsRtl -> " ${word.text}"
+                                                displayIsRtl -> " ${word.text}"
                                                 else -> "${word.text} "
                                             }
                                             listOf(Triple(
@@ -2179,29 +2168,29 @@ fun Lyrics(
                                     }
                                 } else {
                                     // Simulate word timings - cache this computation
-                                    val nextLineTime = lines.getOrNull(index + 1)?.time ?: (item.time + 5000L).coerceAtLeast(item.time + 1000L)
-                                    val lineDuration = (nextLineTime - item.time).coerceAtLeast(100L)
+                                    val nextLineTime = lines.getOrNull(index + 1)?.time ?: (displayItem.time + 5000L).coerceAtLeast(displayItem.time + 1000L)
+                                    val lineDuration = (nextLineTime - displayItem.time).coerceAtLeast(100L)
                                     
                                     val splitWords = if (isCjk) {
-                                        item.text.map { it.toString() }
+                                        displayItem.text.map { it.toString() }
                                     } else {
-                                        item.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                        displayItem.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                     }
                                     val lengths = splitWords.mapIndexed { idx, wordText ->
                                         val prevText = splitWords.getOrNull(idx - 1)
                                         val nextText = splitWords.getOrNull(idx + 1)
                                         val includeSpace =
                                             if (isCjk) {
-                                                val currEdge = if (lineIsRtl) wordText.firstOrNull() else wordText.lastOrNull()
-                                                val neighborEdge = if (lineIsRtl) prevText?.lastOrNull() else nextText?.firstOrNull()
-                                                val neighbor = if (lineIsRtl) prevText else nextText
+                                                val currEdge = if (displayIsRtl) wordText.firstOrNull() else wordText.lastOrNull()
+                                                val neighborEdge = if (displayIsRtl) prevText?.lastOrNull() else nextText?.firstOrNull()
+                                                val neighbor = if (displayIsRtl) prevText else nextText
                                                 currEdge != null && neighborEdge != null && neighbor != null &&
                                                     (currEdge.code < 0x3000 || neighborEdge.code < 0x3000) &&
                                                     shouldAppendWordSpace(
-                                                        if (lineIsRtl) neighbor else wordText,
-                                                        if (lineIsRtl) wordText else neighbor
+                                                        if (displayIsRtl) neighbor else wordText,
+                                                        if (displayIsRtl) wordText else neighbor
                                                     )
-                                            } else if (lineIsRtl) {
+                                            } else if (displayIsRtl) {
                                                 prevText != null && shouldAppendWordSpace(prevText, wordText)
                                             } else {
                                                 nextText != null && shouldAppendWordSpace(wordText, nextText)
@@ -2214,7 +2203,7 @@ fun Lyrics(
                                     splitWords.mapIndexed { idx, wordText ->
                                         val wordDuration = (lineDuration * (lengths[idx].toDouble() / totalLength)).toLong()
                                         
-                                        val startTime = item.time + currentOffset
+                                        val startTime = displayItem.time + currentOffset
                                         val endTime = startTime + wordDuration
                                         currentOffset += wordDuration
                                         
@@ -2222,16 +2211,16 @@ fun Lyrics(
                                         val nextText = splitWords.getOrNull(idx + 1)
                                         val includeSpace =
                                             if (isCjk) {
-                                                val currEdge = if (lineIsRtl) wordText.firstOrNull() else wordText.lastOrNull()
-                                                val neighborEdge = if (lineIsRtl) prevText?.lastOrNull() else nextText?.firstOrNull()
-                                                val neighbor = if (lineIsRtl) prevText else nextText
+                                                val currEdge = if (displayIsRtl) wordText.firstOrNull() else wordText.lastOrNull()
+                                                val neighborEdge = if (displayIsRtl) prevText?.lastOrNull() else nextText?.firstOrNull()
+                                                val neighbor = if (displayIsRtl) prevText else nextText
                                                 currEdge != null && neighborEdge != null && neighbor != null &&
                                                     (currEdge.code < 0x3000 || neighborEdge.code < 0x3000) &&
                                                     shouldAppendWordSpace(
-                                                        if (lineIsRtl) neighbor else wordText,
-                                                        if (lineIsRtl) wordText else neighbor
+                                                        if (displayIsRtl) neighbor else wordText,
+                                                        if (displayIsRtl) wordText else neighbor
                                                     )
-                                            } else if (lineIsRtl) {
+                                            } else if (displayIsRtl) {
                                                 prevText != null && shouldAppendWordSpace(prevText, wordText)
                                             } else {
                                                 nextText != null && shouldAppendWordSpace(wordText, nextText)
@@ -2239,7 +2228,7 @@ fun Lyrics(
                                         val displayText =
                                             when {
                                                 !includeSpace -> wordText
-                                                lineIsRtl -> " $wordText"
+                                                displayIsRtl -> " $wordText"
                                                 else -> "$wordText "
                                             }
                                         
@@ -2276,7 +2265,7 @@ fun Lyrics(
                                         startTime = wordStartMs,
                                         endTime = wordEndMs,
                                         currentTimeProvider = karaokeCurrentTimeProvider,
-                                        isRtl = lineIsRtl,
+                                        isRtl = displayIsRtl,
                                         fontSize = lyricsTextSize.sp,
                                         textColor = lyricsBaseColor,
                                         inactiveAlpha = KaraokeWordBaseAlpha,
@@ -2287,7 +2276,7 @@ fun Lyrics(
                                 }
                             }
                         } else if (effectiveAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE || effectiveAnimationStyle == LyricsAnimationStyle.BRACCATO) {
-                            if (hasWordTimings && item.words != null) {
+                            if (hasWordTimings && displayItem.words != null) {
                                 val archiveTuneMaxFontSize = lyricsTextSize.sp
                                 FlowRow(
                                     modifier =
@@ -2302,14 +2291,14 @@ fun Lyrics(
                                         },
                                     verticalArrangement = Arrangement.spacedBy(verticalLineSpacing),
                                 ) {
-                                    item.words.forEachIndexed { wordIndex, word ->
-                                        val nextText = item.words.getOrNull(wordIndex + 1)?.text
+                                    displayItem.words.forEachIndexed { wordIndex, word ->
+                                        val nextText = displayItem.words.getOrNull(wordIndex + 1)?.text
                                         val displayText =
                                             if (
                                                 nextText != null &&
                                                 shouldAppendWordSpace(word.text, nextText)
                                             ) {
-                                                if (lineIsRtl) " ${word.text}" else "${word.text} "
+                                                if (displayIsRtl) " ${word.text}" else "${word.text} "
                                             } else {
                                                 word.text
                                             }
@@ -2320,7 +2309,7 @@ fun Lyrics(
                                                 startTime = (word.startTime * 1000).toLong(),
                                                 endTime = (word.endTime * 1000).toLong(),
                                                 playbackPosition = playbackPositionState,
-                                                isRtl = lineIsRtl,
+                                                isRtl = displayIsRtl,
                                                 fontSize = archiveTuneMaxFontSize,
                                                 textColor = lyricsBaseColor,
                                                 isBackground = word.isBackground,
@@ -2333,7 +2322,7 @@ fun Lyrics(
                                             startTime = (word.startTime * 1000).toLong(),
                                             endTime = (word.endTime * 1000).toLong(),
                                             playbackPosition = playbackPositionState,
-                                            isRtl = lineIsRtl,
+                                            isRtl = displayIsRtl,
                                             fontSize = archiveTuneMaxFontSize,
                                             textColor = lyricsBaseColor,
                                             isBackground = word.isBackground,
@@ -2349,7 +2338,7 @@ fun Lyrics(
                                 }
                             } else {
                                 Text(
-                                    text = item.text,
+                                    text = displayItem.text,
                                     fontSize = lyricsTextSize.sp * 0.96f,
                                     color = if (isActiveLine) lyricsBaseColor else lineColor,
                                     textAlign = alignment,
@@ -2357,9 +2346,9 @@ fun Lyrics(
                                     lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
                                 )
                             }
-                        } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.APPLE) {
+                        } else if (hasWordTimings && displayItem.words != null && effectiveAnimationStyle == LyricsAnimationStyle.APPLE) {
                             val styledText = buildAnnotatedString {
-                                item.words.forEachIndexed { wordIndex, word ->
+                                displayItem.words.forEachIndexed { wordIndex, word ->
                                     val wordStartMs = (word.startTime * 1000).toLong()
                                     val wordEndMs = (word.endTime * 1000).toLong()
                                     val wordDuration = wordEndMs - wordStartMs
@@ -2405,7 +2394,7 @@ fun Lyrics(
                                         append(word.text)
                                     }
 
-                                    if (wordIndex < item.words.size - 1) {
+                                    if (wordIndex < displayItem.words.size - 1) {
                                         append(" ")
                                     }
                                 }
@@ -2425,7 +2414,7 @@ fun Lyrics(
                                             scaleY = appleVisualScale
                                         },
                             )
-                        } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.FADE) {
+                        } else if (hasWordTimings && displayItem.words != null && effectiveAnimationStyle == LyricsAnimationStyle.FADE) {
                             /*
                              * Keep one typography/layout path for the whole lifetime of the row.
                              * The old implementation swapped inactive Medium plain Text for active
@@ -2434,7 +2423,7 @@ fun Lyrics(
                              */
                             val styledText =
                                 buildAnnotatedString {
-                                    item.words.forEachIndexed { wordIndex, word ->
+                                    displayItem.words.forEachIndexed { wordIndex, word ->
                                         val wordStartMs = (word.startTime * 1000).toLong()
                                         val wordEndMs = (word.endTime * 1000).toLong()
                                         val wordDuration = (wordEndMs - wordStartMs).coerceAtLeast(1L)
@@ -2493,7 +2482,7 @@ fun Lyrics(
                                             append(word.text)
                                         }
 
-                                        if (wordIndex < item.words.size - 1) append(" ")
+                                        if (wordIndex < displayItem.words.size - 1) append(" ")
                                     }
                                 }
 
@@ -2503,14 +2492,14 @@ fun Lyrics(
                                 textAlign = alignment,
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
                             )
-                        } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.GLOW) {
+                        } else if (hasWordTimings && displayItem.words != null && effectiveAnimationStyle == LyricsAnimationStyle.GLOW) {
                             /*
                              * Same measured text in active/inactive states. Glow is paint-only now:
                              * no Medium -> Bold layout swap when focus changes.
                              */
                             val styledText =
                                 buildAnnotatedString {
-                                    item.words.forEachIndexed { wordIndex, word ->
+                                    displayItem.words.forEachIndexed { wordIndex, word ->
                                         val wordStartMs = (word.startTime * 1000).toLong()
                                         val wordEndMs = (word.endTime * 1000).toLong()
                                         val wordDuration = (wordEndMs - wordStartMs).coerceAtLeast(1L)
@@ -2602,7 +2591,7 @@ fun Lyrics(
                                             append(word.text)
                                         }
 
-                                        if (wordIndex < item.words.size - 1) append(" ")
+                                        if (wordIndex < displayItem.words.size - 1) append(" ")
                                     }
                                 }
 
@@ -2612,11 +2601,11 @@ fun Lyrics(
                                 textAlign = alignment,
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
                             )
-                        } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.SLIDE) {
+                        } else if (hasWordTimings && displayItem.words != null && effectiveAnimationStyle == LyricsAnimationStyle.SLIDE) {
                             val firstWordStartMs =
-                                (item.words.firstOrNull()?.startTime?.times(1000))?.toLong() ?: 0L
+                                (displayItem.words.firstOrNull()?.startTime?.times(1000))?.toLong() ?: 0L
                             val lastWordEndMs =
-                                (item.words.lastOrNull()?.endTime?.times(1000))?.toLong() ?: 0L
+                                (displayItem.words.lastOrNull()?.endTime?.times(1000))?.toLong() ?: 0L
                             val lineDuration = (lastWordEndMs - firstWordStartMs).coerceAtLeast(1L)
                             val isLineActive =
                                 isActiveLine &&
@@ -2646,7 +2635,7 @@ fun Lyrics(
                                                 SpanStyle(
                                                     brush =
                                                         rtlAwareHorizontalGradient(
-                                                            isRtl = lineIsRtl,
+                                                            isRtl = displayIsRtl,
                                                             0.0f to lyricsBaseColor,
                                                             (fillProgress * 0.95f)
                                                                 .coerceIn(0f, 1f) to lyricsBaseColor,
@@ -2692,7 +2681,7 @@ fun Lyrics(
                                         }
 
                                     withStyle(stableStyle) {
-                                        append(item.text)
+                                        append(displayItem.text)
                                     }
                                 }
 
@@ -2702,9 +2691,9 @@ fun Lyrics(
                                 textAlign = alignment,
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
                             )
-                        } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
+                        } else if (hasWordTimings && displayItem.words != null && effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
                             val styledText = buildAnnotatedString {
-                                item.words.forEachIndexed { wordIndex, word ->
+                                displayItem.words.forEachIndexed { wordIndex, word ->
                                     val wordStartMs = (word.startTime * 1000).toLong()
                                     val wordEndMs = (word.endTime * 1000).toLong()
                                     val wordDuration = (wordEndMs - wordStartMs).coerceAtLeast(1L)
@@ -2726,7 +2715,7 @@ fun Lyrics(
                                         val glowIntensity = (fillProgress + breatheEffect).coerceIn(0f, 1.0f)
 
                                         val wordBrush = rtlAwareHorizontalGradient(
-                                            isRtl = lineIsRtl,
+                                            isRtl = displayIsRtl,
                                             0.0f to lyricsBaseColor,
                                             (fillProgress * 0.85f).coerceIn(0f, 0.99f) to lyricsBaseColor,
                                             fillProgress.coerceIn(0.01f, 0.99f) to lyricsBaseColor.copy(alpha = 0.85f),
@@ -2782,7 +2771,7 @@ fun Lyrics(
                                         }
                                     }
 
-                                    if (wordIndex < item.words.size - 1) {
+                                    if (wordIndex < displayItem.words.size - 1) {
                                         append(" ")
                                     }
                                 }
@@ -2794,10 +2783,10 @@ fun Lyrics(
                                 textAlign = alignment,
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing).sp
                             )
-                        } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.APPLE) {
+                        } else if (hasWordTimings && displayItem.words != null && effectiveAnimationStyle == LyricsAnimationStyle.APPLE) {
 
                             val styledText = buildAnnotatedString {
-                                item.words.forEachIndexed { wordIndex, word ->
+                                displayItem.words.forEachIndexed { wordIndex, word ->
                                     val wordStartMs = (word.startTime * 1000).toLong()
                                     val wordEndMs = (word.endTime * 1000).toLong()
                                     val wordDuration = wordEndMs - wordStartMs
@@ -2838,7 +2827,7 @@ fun Lyrics(
                                         append(word.text)
                                     }
 
-                                    if (wordIndex < item.words.size - 1) {
+                                    if (wordIndex < displayItem.words.size - 1) {
                                         append(" ")
                                     }
                                 }
@@ -2870,7 +2859,7 @@ fun Lyrics(
                                         )
                                     )
                                 ) {
-                                    append(item.text)
+                                    append(displayItem.text)
                                 }
                             }
 
@@ -2900,7 +2889,7 @@ fun Lyrics(
                             val fill = fillProgress.value
 
                             val slideBrush = rtlAwareHorizontalGradient(
-                                isRtl = lineIsRtl,
+                                isRtl = displayIsRtl,
                                 0.0f to lyricsBaseColor.copy(alpha = SlideWordBaseAlpha),
                                 (fill * 0.7f).coerceIn(0f, 1f) to lyricsBaseColor.copy(alpha = 0.9f),
                                 fill to lyricsBaseColor,
@@ -2914,7 +2903,7 @@ fun Lyrics(
                                         brush = slideBrush
                                     )
                                 ) {
-                                    append(item.text)
+                                    append(displayItem.text)
                                 }
                             }
 
@@ -2928,9 +2917,9 @@ fun Lyrics(
                             )
                         } else if (isActiveLine && effectiveAnimationStyle == LyricsAnimationStyle.APPLE && !reduceMotionDuringScroll) {
 
-                            val styledText = if (item.words != null) {
+                            val styledText = if (displayItem.words != null) {
                                 buildAnnotatedString {
-                                    item.words.forEachIndexed { idx, word ->
+                                    displayItem.words.forEachIndexed { idx, word ->
                                         if (word.isBackground) {
                                             withStyle(SpanStyle(fontSize = appleLayoutFontSize * 0.7f)) {
                                                 append(word.text)
@@ -2938,10 +2927,10 @@ fun Lyrics(
                                         } else {
                                             append(word.text)
                                         }
-                                        if (idx < item.words.size - 1) append(" ")
+                                        if (idx < displayItem.words.size - 1) append(" ")
                                     }
                                 }
-                            } else AnnotatedString(item.text)
+                            } else AnnotatedString(displayItem.text)
 
                             Text(
                                 text = styledText,
@@ -2961,9 +2950,9 @@ fun Lyrics(
                             )
                         } else {
 
-                            val styledText = if (item.words != null) {
+                            val styledText = if (displayItem.words != null) {
                                 buildAnnotatedString {
-                                    item.words.forEachIndexed { idx, word ->
+                                    displayItem.words.forEachIndexed { idx, word ->
                                         if (word.isBackground) {
                                             withStyle(SpanStyle(fontSize = lyricsTextSize.sp * 0.7f)) {
                                                 append(word.text)
@@ -2971,10 +2960,10 @@ fun Lyrics(
                                         } else {
                                             append(word.text)
                                         }
-                                        if (idx < item.words.size - 1) append(" ")
+                                        if (idx < displayItem.words.size - 1) append(" ")
                                     }
                                 }
-                            } else AnnotatedString(item.text)
+                            } else AnnotatedString(displayItem.text)
 
                             Text(
                                 text = styledText,
@@ -2984,6 +2973,15 @@ fun Lyrics(
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
                                 modifier = Modifier
+                            )
+                        }
+                        if (primaryAuxiliary != null) {
+                            Text(
+                                text = item.text,
+                                fontSize = 16.sp,
+                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.74f else 0.50f),
+                                textAlign = alignment,
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         if (russianReading || romanizeJapaneseLyrics || romanizeKoreanLyrics) {
