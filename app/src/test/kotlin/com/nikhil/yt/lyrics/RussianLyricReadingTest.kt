@@ -97,4 +97,34 @@ class RussianLyricReadingTest {
         assertTrue(requests.first().contains("Context line 23"))
         assertEquals((0 until 24).map { "Строка $it" }, verse.map { it.russianTranslationFlow.value })
     }
+
+    @Test fun fullAndCompactSurfacesReuseCompletedTranslationWithoutSharingTimings() = runTest {
+        val compact = listOf(LyricsEntry(1000L, "A shared translation document fixture"))
+        val full = listOf(LyricsEntry(7000L, "A shared translation document fixture"))
+        var calls = 0
+        val first = prepareRussianTranslationForDisplay(compact, 1000L) {
+            calls++
+            "Общий перевод документа"
+        }
+        val second = prepareRussianTranslationForDisplay(full, 7000L) {
+            calls++
+            error("The completed document should be reused")
+        }
+        assertEquals(RussianTranslationStatus.READY, first)
+        assertEquals(RussianTranslationStatus.READY, second)
+        assertEquals(1, calls)
+        assertEquals("Общий перевод документа", full.single().russianTranslationFlow.value)
+        assertEquals(7000L, full.single().time)
+        assertEquals(1000L, compact.single().time)
+    }
+
+    @Test fun partialDisplayResultIsNotTreatedAsCompletedDocument() = runTest {
+        val first = listOf(LyricsEntry(0L, "An unavailable display document fixture"))
+        val second = listOf(LyricsEntry(0L, "An unavailable display document fixture"))
+        val unavailable = prepareRussianTranslationForDisplay(first, null) { error("Unavailable") }
+        val retry = prepareRussianTranslationForDisplay(second, null) { "Теперь доступно" }
+        assertEquals(RussianTranslationStatus.UNAVAILABLE, unavailable)
+        assertEquals(RussianTranslationStatus.READY, retry)
+        assertEquals("Теперь доступно", second.single().russianTranslationFlow.value)
+    }
 }
