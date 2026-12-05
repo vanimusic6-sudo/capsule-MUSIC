@@ -176,6 +176,9 @@ import com.nikhil.yt.constants.LyricsRomanizeJapaneseKey
 import com.nikhil.yt.constants.LyricsRomanizeKoreanKey
 import com.nikhil.yt.constants.LyricsRussianReadingKey
 import com.nikhil.yt.constants.LyricsRussianTranslationKey
+import com.nikhil.yt.constants.LyricsLanguageOrderKey
+import com.nikhil.yt.lyrics.LyricLanguageOrder
+import com.nikhil.yt.lyrics.primaryLyricAuxiliary
 import com.nikhil.yt.constants.LyricsScrollKey
 import com.nikhil.yt.constants.LyricsSyncOffsetKey
 import com.nikhil.yt.constants.LyricsTextPositionKey
@@ -660,6 +663,7 @@ fun Lyrics(
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
     val russianReading by rememberPreference(LyricsRussianReadingKey, java.util.Locale.getDefault().language == "ru")
     val russianTranslation by rememberPreference(LyricsRussianTranslationKey, false)
+    val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
@@ -2054,6 +2058,7 @@ fun Lyrics(
                             val value by item.russianTranslationFlow.collectAsState()
                             value
                         } else null
+                        val primaryAuxiliary = primaryLyricAuxiliary(languageOrder, translatedText, romanizedText)
                         val hasRomanization = remember(romanizedText) { romanizedText != null }
 
                         val effectiveAnimationStyle = lyricsAnimationStyle
@@ -2093,7 +2098,25 @@ fun Lyrics(
                             label = "appleLyricScale",
                         )
 
-                        if (effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
+                        if (primaryAuxiliary != null) {
+                            // Translated words have no source-word timestamps. Keep the line clock,
+                            // but never invent a word-by-word alignment for different languages.
+                            Text(
+                                text = primaryAuxiliary,
+                                fontSize = lyricsTextSize.sp,
+                                color = lineColor,
+                                textAlign = alignment,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = (lyricsTextSize * lyricsLineSpacing).sp,
+                            )
+                            Text(
+                                text = item.text,
+                                fontSize = 16.sp,
+                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.74f else 0.50f),
+                                textAlign = alignment,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        } else if (effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
                             val isCjk = remember(item.text) {
                                 isChinese(item.text) || isJapanese(item.text) || isKorean(item.text)
                             }
@@ -2966,9 +2989,9 @@ fun Lyrics(
                         if (russianReading || romanizeJapaneseLyrics || romanizeKoreanLyrics) {
 
                             val romanizedFontSize = 16.sp
-                            romanizedText?.let { romanized ->
+                            romanizedText?.takeUnless { languageOrder == LyricLanguageOrder.PRONUNCIATION && primaryAuxiliary != null }?.let { romanized ->
 
-                                if (!russianReading && hasWordTimings && item.words != null && item.words.isNotEmpty() && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
+                                if (primaryAuxiliary == null && !russianReading && hasWordTimings && item.words != null && item.words.isNotEmpty() && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
 
                                     val romanizedWords = remember(romanized) { romanized.split(" ") }
                                     val mainWords = item.words
@@ -3165,7 +3188,7 @@ fun Lyrics(
                                 }
                             }
                             }
-                        translatedText?.let { translation ->
+                        translatedText?.takeUnless { languageOrder == LyricLanguageOrder.TRANSLATION && primaryAuxiliary != null }?.let { translation ->
                             Text(
                                 text = translation,
                                 fontSize = 16.sp,
