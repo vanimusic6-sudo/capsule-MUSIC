@@ -908,8 +908,8 @@ private fun CapsulePlayerLyricsHost(
     val sheetOffset = animateFloatAsState(
         targetValue = if (showLyrics) 0f else 1f,
         animationSpec = tween(
-            durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs,
-            easing = LyricsPanelEasing,
+            durationMillis = if (showLyrics) LyricsPanelOpenMs + 70 else LyricsPanelCloseMs,
+            easing = if (showLyrics) CubicBezierEasing(0.32f, 0f, 0.25f, 1f) else LyricsPanelEasing,
         ),
         label = "lyricsPanelMotion",
     )
@@ -941,7 +941,7 @@ private fun CapsulePlayerLyricsHost(
     // directly; for atomic Immersion/Star/Scene swaps, make one smooth
     // transition HERE and share its result between compact and expanded text.
     val inlineSurfaceActive by remember(showLyrics, scrollToLyrics, scrollState) {
-        derivedStateOf { showLyrics || (scrollToLyrics && scrollState.value > 0) }
+        derivedStateOf { showLyrics || sheetOffset.value != 1f || (scrollToLyrics && scrollState.value > 0) }
     }
     val inlineTarget = capsuleLyricsSharedColors(
         frozenDuringOpening = frozenCardPalette,
@@ -957,9 +957,9 @@ private fun CapsulePlayerLyricsHost(
             capsuleInlineLyricsSceneColors(inlineSceneColors, warmedImmersiveTone)
         else inlineSceneColors
     }
+    // Keep the palette animation mounted for the entire handoff, including closing.
     val transitioningPalette = if (
-        scrollToLyrics && inlineSurfaceActive && !playerPaletteAlreadyAnimated &&
-            preparedLyricsScene?.frame?.mediaId != mediaMetadata.id
+        inlineSurfaceActive && (design == CapsulePlayerDesign.IMMERSIVE || !playerPaletteAlreadyAnimated)
     ) {
         inlineTarget.mapIndexed { index, target ->
             animateColorAsState(
@@ -972,6 +972,15 @@ private fun CapsulePlayerLyricsHost(
         inlineTarget
     }
     // Normal-player decorative clocks sleep only after the mode handoff ends.
+    val transitioningCardColors = if (inlineSurfaceActive && design == CapsulePlayerDesign.IMMERSIVE) {
+        inlineCardColors.mapIndexed { index, color ->
+            animateColorAsState(
+                targetValue = color,
+                animationSpec = tween(550, easing = CapsuleStandardEasing),
+                label = "lyricsCardColor$index",
+            ).value
+        }
+    } else inlineCardColors
     val playerMotionActive by remember(showLyrics) {
         derivedStateOf { (!showLyrics || sheetOffset.value != 0f) && !queueState.isExpanded }
     }
@@ -1015,8 +1024,10 @@ private fun CapsulePlayerLyricsHost(
                 capsuleLyricsSoftMatte(source)
             }
         }
+        // Only hand off a finished matte; the lyrics backdrop retains the preceding
+        // image while this worker is preparing the new one.
         val fullscreenLyricsMatte = softenedReflection
-            ?.takeIf { it.first === immersiveReflection }?.second ?: immersiveReflection
+            ?.takeIf { it.first === immersiveReflection }?.second
         val renderPlayer: @Composable () -> Unit = {
         Box(
             modifier =
@@ -1211,7 +1222,7 @@ private fun CapsulePlayerLyricsHost(
                 Box(Modifier.fillMaxWidth().height(viewportHeight)) { renderPlayer() }
                 CapsuleInlineLyricsCard(
                     colors = if (design == CapsulePlayerDesign.IMMERSIVE)
-                        inlineCardColors else transitioningPalette,
+                        transitioningCardColors else transitioningPalette,
                     immersive = design == CapsulePlayerDesign.IMMERSIVE,
                     visible = onScreen && playerState.isExpandedOrExpanding &&
                         lyricsCardReady && compactPreviewActive,
@@ -1239,7 +1250,7 @@ private fun CapsulePlayerLyricsHost(
                 Color(0xFF141414) else MaterialTheme.colorScheme.surface)) {
             if (scrollToLyrics || design == CapsulePlayerDesign.IMMERSIVE) {
                 CapsuleInlineLyricsBackdrop(
-                    colors = if (design == CapsulePlayerDesign.IMMERSIVE) inlineCardColors else transitioningPalette,
+                    colors = if (design == CapsulePlayerDesign.IMMERSIVE) transitioningCardColors else transitioningPalette,
                     immersive = design == CapsulePlayerDesign.IMMERSIVE,
                     immersiveBitmap = fullscreenLyricsMatte,
                     fullscreenImmersion = design == CapsulePlayerDesign.IMMERSIVE,
@@ -1278,6 +1289,10 @@ private fun CapsulePlayerLyricsHost(
                         // Filter inside the density layer so blurred glyphs
                         // never spill across the locally opaque matte.
                         val open = 1f - sheetOffset.value
+                        // A gentle global ink ramp supplements the local mask so that
+                        // fully prepared glyphs cannot suddenly appear at its front.
+                        val inkPhase = ((open - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                        alpha = inkPhase * inkPhase * (3f - 2f * inkPhase)
                         val radius = lyricsOpticalBlurDp(open, incoming = true).dp.toPx()
                         renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 &&
                             inkDensity.coverageState(open) == LyricsDensityLayerState.PARTIAL &&
