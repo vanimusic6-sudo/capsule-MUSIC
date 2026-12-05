@@ -669,7 +669,10 @@ fun Lyrics(
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
     val lyricsEntity by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
-    val lyrics = remember(lyricsEntity) { lyricsEntity?.lyrics?.trim() }
+    // The flow may still hold the previous track for one composition.
+    val lyrics = remember(lyricsEntity, mediaMetadata?.id) {
+        lyricsEntity?.takeIf { it.id == mediaMetadata?.id }?.lyrics?.trim()
+    }
 
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -815,31 +818,52 @@ fun Lyrics(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(lines, russianReading, romanizeJapaneseLyrics, romanizeKoreanLyrics, isVisible, isAppMinimized) {
-        if (isVisible && !isAppMinimized) {
-            if (russianReading) com.nikhil.yt.lyrics.prepareRussianReadings(lines)
-            else com.nikhil.yt.lyrics.prepareLyricsRomanization(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics)
+    val needsReading = remember(lines, russianReading) {
+        russianReading && lines.any {
+            when (com.nikhil.yt.lyrics.readingScript(it.text)) {
+                com.nikhil.yt.lyrics.ReadingScript.JAPANESE,
+                com.nikhil.yt.lyrics.ReadingScript.KOREAN,
+                com.nikhil.yt.lyrics.ReadingScript.MANDARIN -> true
+                else -> false
+            }
         }
     }
-    val needsTranslation = remember(lines, russianTranslation, allowUserInteraction) {
-        russianTranslation && allowUserInteraction && lines.any { com.nikhil.yt.lyrics.needsRussianTranslation(it) }
+    var readingPrepared by remember(lines, russianReading) { mutableStateOf(!needsReading) }
+    LaunchedEffect(lines, russianReading, romanizeJapaneseLyrics, romanizeKoreanLyrics, isVisible, isAppMinimized) {
+        if (isVisible && !isAppMinimized) {
+            if (russianReading) {
+                if (!readingPrepared) {
+                    kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                        com.nikhil.yt.lyrics.prepareRussianReadings(lines)
+                    }
+                    readingPrepared = true
+                }
+            } else {
+                com.nikhil.yt.lyrics.prepareLyricsRomanization(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics)
+            }
+        }
     }
-    var translationPrepared by remember(lines, russianTranslation, allowUserInteraction) {
+    val needsTranslation = remember(lines, russianTranslation) {
+        russianTranslation && lines.any { com.nikhil.yt.lyrics.needsRussianTranslation(it) }
+    }
+    var translationPrepared by remember(lines, russianTranslation) {
         mutableStateOf(!needsTranslation || lines.all {
             !com.nikhil.yt.lyrics.needsRussianTranslation(it) || it.russianTranslationFlow.value != null
         })
     }
-    val translationPending = needsTranslation && !translationPrepared
+    val languagePreparationPending = (needsTranslation && !translationPrepared) ||
+        (needsReading && !readingPrepared)
     LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
-        if (translationPending && isVisible && !isAppMinimized) {
-            // Commit the first visible layout only after the bounded preparation
-            // finishes. Cancellation on close or track change does not mark it ready.
-            val status = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
-                com.nikhil.yt.lyrics.prepareRussianTranslation(lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time)
-            }
+        if (needsTranslation && !translationPrepared && isVisible && !isAppMinimized) {
+            val status = com.nikhil.yt.lyrics.prepareRussianTranslationForDisplay(
+                lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time,
+            )
             translationPrepared = true
-            if (status == null || status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE ||
-                status == com.nikhil.yt.lyrics.RussianTranslationStatus.PARTIAL) {
+            // Compact and full hosts share results; only the interactive host
+            // announces failure. Never show a toast from a passive card.
+            if (allowUserInteraction && (status == null ||
+                status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE ||
+                status == com.nikhil.yt.lyrics.RussianTranslationStatus.PARTIAL)) {
                 val hasPartial = lines.any { it.russianTranslationFlow.value != null }
                 android.widget.Toast.makeText(context,
                     if (hasPartial) R.string.lyrics_russian_translation_partial else R.string.lyrics_russian_translation_unavailable,
@@ -847,9 +871,18 @@ fun Lyrics(
             }
         }
     }
+    // Keep cached opens free of a one-frame spinner flash.
+    var showLanguageLoader by remember(lines, russianTranslation, russianReading) { mutableStateOf(false) }
+    LaunchedEffect(languagePreparationPending, isVisible) {
+        showLanguageLoader = false
+        if (languagePreparationPending && isVisible) {
+            delay(180L)
+            showLanguageLoader = true
+        }
+    }
 
     LyricsFrameDiagnostics(
-        enabled = isVisible && !isAppMinimized && isPlaying && isSynced,
+        enabled = isVisible && !isAppMinimized && isPlaying && isSynced && !languagePreparationPending,
         style = lyricsAnimationStyle.name,
     )
 
@@ -872,15 +905,15 @@ fun Lyrics(
     )
     val seekHandoffAlpha = remember { mutableStateOf(1f) }
     val anchoredInkAlpha = animateFloatAsState(
-        targetValue = if (!translationPending && (!isSynced || currentLineIndex !in lines.indices || initialScrollDone)) 1f else 0f,
+        targetValue = if (!languagePreparationPending && (!isSynced || currentLineIndex !in lines.indices || initialScrollDone)) 1f else 0f,
         animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 0f, 0.25f, 1f)),
         label = "lyricsAnchoredInk",
     )
     val latestContentReady = androidx.compose.runtime.rememberUpdatedState(onContentReady)
     // Center the prepared document before revealing its ink. Keep the player
     // controls available while the bounded translation request is pending.
-    LaunchedEffect(isVisible, lyrics, isSynced, initialScrollDone, currentLineIndex in lines.indices, mediaMetadata?.id, translationPending) {
-        if (isVisible && !translationPending && (!isSynced || lines.isEmpty() || currentLineIndex !in lines.indices || initialScrollDone)) {
+    LaunchedEffect(isVisible, lyrics, isSynced, initialScrollDone, currentLineIndex in lines.indices, mediaMetadata?.id, languagePreparationPending) {
+        if (isVisible && !languagePreparationPending && (!isSynced || lines.isEmpty() || currentLineIndex !in lines.indices || initialScrollDone)) {
             withFrameNanos { }
             latestContentReady.value()
         }
@@ -1231,9 +1264,10 @@ fun Lyrics(
         pausedSeekLineIndex,
         seekRevision,
         sliderPreviewPosition,
+        languagePreparationPending,
     ) {
-        // Return-to-sync samples its own target; restart this clock only after it finishes.
-        if (!isVisible || isAppMinimized || isReturningToSync) return@LaunchedEffect
+        // No display-rate playback clock while the document is hidden for preparation.
+        if (!isVisible || isAppMinimized || isReturningToSync || languagePreparationPending) return@LaunchedEffect
         if (lyrics.isNullOrEmpty() || (!lyrics.startsWith("[") && !isTtml(lyrics))) {
             currentLineIndex = -1
             currentPlaybackPosition = 0L
@@ -1333,9 +1367,9 @@ fun Lyrics(
         isAppMinimized,
         lyricsAnimationStyle,
         isManualScrolling,
-        translationPending,
+        languagePreparationPending,
     ) {
-        if (translationPending) {
+        if (languagePreparationPending) {
             initialScrollDone = false
             return@LaunchedEffect
         }
@@ -1348,6 +1382,14 @@ fun Lyrics(
         }
 
         if (!initialScrollDone) {
+            // Preparation can take several seconds while playback continues.
+            // Recenter on the real playhead before the first visible frame.
+            val position = sliderPositionProvider() ?: playerConnection.player.currentPosition
+            val liveIndex = findCurrentLineIndex(lines, position, leadMs = lineSyncLeadMs, instrumentalLeadMs = userOffsetMs)
+            if (!hasPausedSeekPreview && liveIndex in lines.indices && liveIndex != currentLineIndex) {
+                currentLineIndex = liveIndex
+                return@LaunchedEffect
+            }
             shouldScrollToFirstLine = false
             // Opening/foregrounding is state restoration, not choreography: land on the live line
             // immediately so the user never waits for the next lyric transition to regain focus.
@@ -1605,7 +1647,7 @@ fun Lyrics(
             flingBehavior = rememberCapsuleFlingBehavior(),
             overscrollEffect = null,
             state = lazyListState,
-            userScrollEnabled = allowUserInteraction && hasDisplayableLyrics && !isReturningToSync && !translationPending,
+            userScrollEnabled = allowUserInteraction && hasDisplayableLyrics && !isReturningToSync && !languagePreparationPending,
             contentPadding = WindowInsets.systemBarsIgnoringVisibility
                 .only(WindowInsetsSides.Top)
                 .add(WindowInsets(top = maxHeight / 2, bottom = maxHeight / 2))
@@ -1614,7 +1656,7 @@ fun Lyrics(
                 .graphicsLayer {
                     val bridge = returnBridgeProgress.value
                     val anchored = !isSynced || currentLineIndex !in lines.indices || initialScrollDone
-                    if (!anchored || translationPending) {
+                    if (!anchored || languagePreparationPending) {
                         // The sheet's optical reveal runs independently, but
                         // an uncentered lyric list must never travel into view.
                         translationY = 0f
@@ -1883,7 +1925,7 @@ fun Lyrics(
                         .fillMaxWidth()
                         // Removed .clip() to prevent glow clipping
                         .combinedClickable(
-                            enabled = allowUserInteraction && !translationPending && !isReturningToSync && notePhase != InstrumentalNotePhase.UPCOMING,
+                            enabled = allowUserInteraction && !languagePreparationPending && !isReturningToSync && notePhase != InstrumentalNotePhase.UPCOMING,
                             onClick = {
                                 if (isSelectionModeActive && item.isInstrumental) {
                                     // A timing marker is not text that can be shared.
@@ -2076,7 +2118,7 @@ fun Lyrics(
                             } else {
                                 null
                             }
-                        val translatedText = if (russianTranslation && allowUserInteraction) {
+                        val translatedText = if (russianTranslation) {
                             val value by item.russianTranslationFlow.collectAsState()
                             value
                         } else null
@@ -3229,7 +3271,7 @@ fun Lyrics(
             }
         }
 
-            if (translationPending) {
+            if (languagePreparationPending && showLanguageLoader) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     androidx.compose.material3.CircularProgressIndicator(
                         modifier = Modifier.size(30.dp),
