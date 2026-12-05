@@ -1,0 +1,5 @@
+<resources>
+    <string name="lyrics_russian_reading">Russian pronunciation</string>
+    <string name="lyrics_russian_translation">Russian translation (online)</string>
+    <string name="lyrics_russian_translation_privacy">Lyrics are sent to Google Translate when enabled.</string>
+</resources>
