@@ -14,7 +14,11 @@ private class LyricIdiomRule(
     val natural: (MatchResult) -> String,
 )
 
-private fun insensitive(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+// Explicit Unicode boundaries keep Cyrillic matching identical on Android
+// and JDK versions where \b defaults to ASCII word characters.
+private const val UnicodeBoundary = """(?:(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_])|(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_]))"""
+private fun insensitive(pattern: String) =
+    Regex(pattern.replace("""\b""", UnicodeBoundary), RegexOption.IGNORE_CASE)
 
 private fun preserveCase(match: MatchResult, replacement: String): String =
     if (match.value.firstOrNull()?.isUpperCase() == true) {
