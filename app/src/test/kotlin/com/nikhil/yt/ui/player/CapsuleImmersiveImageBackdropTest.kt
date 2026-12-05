@@ -400,6 +400,23 @@ class CapsuleImmersiveImageBackdropTest {
         }
     }
 
+    @Test fun contactFrostBuildsBeforeTheArtworkEndsWithoutAnOpacityShelf() {
+        for (deep in listOf(false, true)) {
+            assertEquals(0f, immersiveContactFrostMix(0f, deep), 0f)
+            assertEquals(1f, immersiveContactFrostMix(1f, deep), 0f)
+            assertEquals(0f, immersiveContactFrostMix(Float.NaN, deep), 0f)
+            var previous = 0f
+            for (i in 1..1000) {
+                val value = immersiveContactFrostMix(i / 1000f, deep)
+                assertTrue(value >= previous - 0.000001f)
+                assertTrue(value - previous < 0.017f)
+                previous = value
+            }
+        }
+        assertEquals(1f, immersiveContactFrostMix(0.78f, false), 0.00001f)
+        assertEquals(1f, immersiveContactFrostMix(0.90f, true), 0.00001f)
+    }
+
     @Test fun glossyFinishIsBoundedAndDoesNotAddLightToBlackOrWhite() {
         assertEquals(1f, immersiveGlossGain(0f, 0f, 1f), 0f)
         assertEquals(1f, immersiveGlossGain(1f, 1f, 1f), 0f)
@@ -409,7 +426,7 @@ class CapsuleImmersiveImageBackdropTest {
             val peak = i / 100f
             for (j in 0..i) {
                 val gain = immersiveGlossGain(j / 100f, peak, 1f)
-                assertTrue(gain in 1f..1.24f)
+                assertTrue(gain in 1f..1.15f)
                 assertTrue(peak * gain <= 1.00001f)
             }
         }
