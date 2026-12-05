@@ -1021,16 +1021,22 @@ private fun CapsulePlayerLyricsHost(
             ?.takeIf { it.frame.mediaId == mediaMetadata.id }?.bitmap
         // Blur the already prepared artwork continuation on the worker,
         // while the player is open. Never capture or decode a second image.
-        val softenedReflection by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, immersiveReflection) {
-            val source = immersiveReflection
-            value = if (source == null) null else source to withContext(Dispatchers.Default) {
+        val softenedReflection by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, immersiveReflection, design) {
+            if (design != CapsulePlayerDesign.IMMERSIVE) {
+                value = null
+                return@produceState
+            }
+            // Keep the previous ready image during a temporary missing scene.
+            // Only replace it once the worker has completed the newest matte.
+            val source = immersiveReflection ?: return@produceState
+            if (value?.first === source) return@produceState
+            value = source to withContext(Dispatchers.Default) {
                 capsuleLyricsSoftMatte(source)
             }
         }
-        // Only hand off a finished matte; the lyrics backdrop retains the preceding
-        // image while this worker is preparing the new one.
-        val fullscreenLyricsMatte = softenedReflection
-            ?.takeIf { it.first === immersiveReflection }?.second
+        // A single ready matte survives opening, closing and track preparation.
+        // No neutral placeholder or second blur fade on each tap.
+        val fullscreenLyricsMatte = softenedReflection?.second
         val renderPlayer: @Composable () -> Unit = {
         Box(
             modifier =
