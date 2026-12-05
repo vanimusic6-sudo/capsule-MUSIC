@@ -4,4 +4,8 @@
     <string name="lyrics_russian_translation_privacy">Lyrics are sent to Google Translate when enabled.</string>
     <string name="lyrics_russian_reading_description">Japanese, Korean and Mandarin pronunciation in Cyrillic.</string>
     <string name="lyrics_russian_translation_unavailable">Translation unavailable. Check your connection and reopen lyrics.</string>
+    <string name="lyrics_language_order">Primary lyric line</string>
+    <string name="lyrics_language_original">Original</string>
+    <string name="lyrics_language_translation">Russian translation</string>
+    <string name="lyrics_language_pronunciation">Pronunciation</string>
 </resources>
