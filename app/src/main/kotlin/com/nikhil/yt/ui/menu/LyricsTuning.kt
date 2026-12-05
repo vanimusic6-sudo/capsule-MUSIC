@@ -29,6 +29,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nikhil.yt.R
 import com.nikhil.yt.constants.LyricsSyncOffsetKey
+import com.nikhil.yt.constants.LyricsRussianReadingKey
+import com.nikhil.yt.constants.LyricsRussianTranslationKey
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.padding
 import com.nikhil.yt.constants.LyricsTextPositionKey
 import com.nikhil.yt.ui.component.CapsuleMenuBlack
 import com.nikhil.yt.ui.component.CapsuleMenuTileGap
@@ -47,6 +51,8 @@ internal fun LyricsTuning() {
     val (position, onPositionChange) =
         rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
     val (storedOffsetMs, onOffsetChange) = rememberPreference(LyricsSyncOffsetKey, defaultValue = 0)
+    val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, java.util.Locale.getDefault().language == "ru")
+    val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
     val offsetMs = clampOffset(storedOffsetMs)
     val positions = listOf(LyricsPosition.LEFT, LyricsPosition.CENTER, LyricsPosition.RIGHT)
     val ink = MaterialTheme.colorScheme.onSurface
@@ -161,6 +167,36 @@ internal fun LyricsTuning() {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = CapsuleMenuTileShape,
+            color = CapsuleMenuBlack,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.lyrics_russian_reading),
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = russianReading, onCheckedChange = onRussianReadingChange)
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = CapsuleMenuTileShape,
+            color = CapsuleMenuBlack,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.lyrics_russian_translation),
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.lyrics_russian_translation_privacy),
+                        color = mutedInk, style = MaterialTheme.typography.labelSmall)
+                }
+                Switch(checked = russianTranslation, onCheckedChange = onRussianTranslationChange)
             }
         }
     }
