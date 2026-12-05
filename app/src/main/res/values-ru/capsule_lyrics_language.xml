@@ -1,0 +1,5 @@
+<resources>
+    <string name="lyrics_russian_reading">Произношение по-русски</string>
+    <string name="lyrics_russian_translation">Перевод на русский (онлайн)</string>
+    <string name="lyrics_russian_translation_privacy">При включении текст песни отправляется в Google Переводчик.</string>
+</resources>
