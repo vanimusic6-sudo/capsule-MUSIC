@@ -59,27 +59,47 @@ internal suspend fun prepareRussianTranslation(
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
     var requests = 0
-    for (group in eligible.take(400).chunked(6)) {
+    var unavailable = false
+    suspend fun translateGroup(group: List<LyricsEntry>) {
         currentCoroutineContext().ensureActive()
-        if (group.all { it.russianTranslationFlow.value != null || isRussianText(it.text) }) continue
+        if (unavailable || requests >= 70 || group.all { it.russianTranslationFlow.value != null || isRussianText(it.text) }) return
         val source = group.joinToString("\n") { it.text.replace('\n', ' ') }
         val cached = synchronized(translationCache) { translationCache[source] }
         val translated = cached ?: run {
-            if (requests >= 70) return@withContext
             requests++
             val result = try {
                 withTimeoutOrNull(12_000L) { translate(source) }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { return@withContext }
-            result?.let { alignRussianTranslation(it, group.size) }
+            catch (_: Exception) {
+                unavailable = true
+                return
+            }
+            if (result == null) {
+                unavailable = true
+                return
+            }
+            alignRussianTranslation(result, group.size)
                 ?.also { aligned -> synchronized(translationCache) { translationCache[source] = aligned } }
         }
         currentCoroutineContext().ensureActive()
-        if (translated != null) {
-            group.zip(translated).forEach { (entry, value) ->
-                if (!isRussianText(entry.text) && value != entry.text && value.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' })
-                    entry.russianTranslationFlow.value = value
+        if (translated == null) {
+            // A translator may join neighboring verses. Retry smaller blocks,
+            // not arbitrary reassignment of the output to lyric timestamps.
+            if (group.size > 1) {
+                val middle = group.size / 2
+                translateGroup(group.take(middle))
+                translateGroup(group.drop(middle))
             }
+            return
         }
+        group.zip(translated).forEach { (entry, value) ->
+            if (!isRussianText(entry.text) && value != entry.text &&
+                value.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' })
+                entry.russianTranslationFlow.value = value
+        }
+    }
+    for (group in eligible.take(400).chunked(6)) {
+        if (unavailable || requests >= 70) break
+        translateGroup(group)
     }
 }
