@@ -821,12 +821,12 @@ fun Lyrics(
             else com.nikhil.yt.lyrics.prepareLyricsRomanization(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics)
         }
     }
-    val needsTranslation = russianTranslation && allowUserInteraction &&
-        lines.any { !it.isInstrumental && it.text.isNotBlank() && !com.nikhil.yt.lyrics.isRussianText(it.text) }
+    val needsTranslation = remember(lines, russianTranslation, allowUserInteraction) {
+        russianTranslation && allowUserInteraction && lines.any { com.nikhil.yt.lyrics.needsRussianTranslation(it) }
+    }
     var translationPrepared by remember(lines, russianTranslation, allowUserInteraction) {
         mutableStateOf(!needsTranslation || lines.all {
-            it.isInstrumental || it.text.isBlank() || com.nikhil.yt.lyrics.isRussianText(it.text) ||
-                it.russianTranslationFlow.value != null
+            !com.nikhil.yt.lyrics.needsRussianTranslation(it) || it.russianTranslationFlow.value != null
         })
     }
     val translationPending = needsTranslation && !translationPrepared
@@ -835,11 +835,14 @@ fun Lyrics(
             // Commit the first visible layout only after the bounded preparation
             // finishes. Cancellation on close or track change does not mark it ready.
             val status = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
-                com.nikhil.yt.lyrics.prepareRussianTranslation(lines)
+                com.nikhil.yt.lyrics.prepareRussianTranslation(lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time)
             }
             translationPrepared = true
-            if (status == null || status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE) {
-                android.widget.Toast.makeText(context, R.string.lyrics_russian_translation_unavailable,
+            if (status == null || status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE ||
+                status == com.nikhil.yt.lyrics.RussianTranslationStatus.PARTIAL) {
+                val hasPartial = lines.any { it.russianTranslationFlow.value != null }
+                android.widget.Toast.makeText(context,
+                    if (hasPartial) R.string.lyrics_russian_translation_partial else R.string.lyrics_russian_translation_unavailable,
                     android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -874,8 +877,8 @@ fun Lyrics(
         label = "lyricsAnchoredInk",
     )
     val latestContentReady = androidx.compose.runtime.rememberUpdatedState(onContentReady)
-    // Cached lyrics are centered before the first visible page frame. A cache miss
-    // may show the normal loading UI, but must never hold the transition on network.
+    // Center the prepared document before revealing its ink. Keep the player
+    // controls available while the bounded translation request is pending.
     LaunchedEffect(isVisible, lyrics, isSynced, initialScrollDone, currentLineIndex in lines.indices, mediaMetadata?.id, translationPending) {
         if (isVisible && !translationPending && (!isSynced || lines.isEmpty() || currentLineIndex !in lines.indices || initialScrollDone)) {
             withFrameNanos { }
@@ -1880,7 +1883,7 @@ fun Lyrics(
                         .fillMaxWidth()
                         // Removed .clip() to prevent glow clipping
                         .combinedClickable(
-                            enabled = allowUserInteraction && !isReturningToSync && notePhase != InstrumentalNotePhase.UPCOMING,
+                            enabled = allowUserInteraction && !translationPending && !isReturningToSync && notePhase != InstrumentalNotePhase.UPCOMING,
                             onClick = {
                                 if (isSelectionModeActive && item.isInstrumental) {
                                     // A timing marker is not text that can be shared.
