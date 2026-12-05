@@ -400,6 +400,34 @@ class CapsuleImmersiveImageBackdropTest {
         }
     }
 
+    @Test fun glossyFinishIsBoundedAndDoesNotAddLightToBlackOrWhite() {
+        assertEquals(1f, immersiveGlossGain(0f, 0f, 1f), 0f)
+        assertEquals(1f, immersiveGlossGain(1f, 1f, 1f), 0f)
+        assertEquals(1f, immersiveGlossGain(0.4f, 0.6f, 0f), 0f)
+        assertTrue(immersiveGlossGain(0.4f, 0.6f, 1f) > 1.05f)
+        for (i in 0..100) {
+            val peak = i / 100f
+            for (j in 0..i) {
+                val gain = immersiveGlossGain(j / 100f, peak, 1f)
+                assertTrue(gain in 1f..1.24f)
+                assertTrue(peak * gain <= 1.00001f)
+            }
+        }
+    }
+
+    @Test fun sheenIsBroadAndChangesContinuouslyAcrossThePage() {
+        val stage = 0.60f
+        assertEquals(1f, immersiveGlossSheen(0.38f, stage + 0.10f, stage), 0.00001f)
+        for (row in 0..100) for (column in 0..100) {
+            val x = column / 100f
+            val y = row / 100f
+            val value = immersiveGlossSheen(x, y, stage)
+            assertTrue(value in 0f..1f)
+            assertTrue(abs(value - immersiveGlossSheen(x + 0.01f, y, stage)) < 0.04f)
+            assertTrue(abs(value - immersiveGlossSheen(x, y + 0.01f, stage)) < 0.05f)
+        }
+    }
+
     private fun preview(bitmap: Bitmap, name: String) {
         val path = File("build/video-morph-preview/$name.png")
         path.parentFile.mkdirs()
