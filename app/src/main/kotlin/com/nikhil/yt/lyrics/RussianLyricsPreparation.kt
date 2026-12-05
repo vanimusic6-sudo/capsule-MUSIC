@@ -10,6 +10,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -249,5 +251,50 @@ internal suspend fun prepareRussianTranslation(
         done == foreign.size -> RussianTranslationStatus.READY
         done > 0 -> RussianTranslationStatus.PARTIAL
         else -> RussianTranslationStatus.UNAVAILABLE
+    }
+}
+
+
+/**
+ * Compact and full-screen lyric hosts own separate parsed entries. Share the
+ * completed document (not its mutable timing entries) and serialize preparation
+ * so opening the fullscreen page cannot double the translation workload.
+ * The cache is memory-only, bounded, and never stores media identifiers.
+ */
+private val displayTranslationMutex = Mutex()
+private data class TranslationDocumentLine(val text: String, val instrumental: Boolean)
+private val displayTranslationCache =
+    object : LinkedHashMap<List<TranslationDocumentLine>, List<String?>>(8, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<List<TranslationDocumentLine>, List<String?>>?,
+        ) = size > 8
+    }
+
+internal suspend fun prepareRussianTranslationForDisplay(
+    lines: List<LyricsEntry>,
+    preferredLineMs: Long?,
+    timeoutMs: Long = 18_000L,
+    translate: suspend (String) -> String = ::requestRussianTranslation,
+): RussianTranslationStatus? = withContext(Dispatchers.IO) {
+    val key = if (lines.size <= 400 && lines.sumOf { it.text.length.toLong() } <= 32_000L) {
+        lines.map { TranslationDocumentLine(it.text, it.isInstrumental) }
+    } else null
+    withTimeoutOrNull(timeoutMs) {
+        displayTranslationMutex.withLock {
+            val cached = key?.let { displayTranslationCache[it] }
+            if (cached != null) {
+                currentCoroutineContext().ensureActive()
+                lines.zip(cached).forEach { (line, value) ->
+                    line.russianTranslationFlow.value = value
+                }
+                RussianTranslationStatus.READY
+            } else {
+                val status = prepareRussianTranslation(lines, preferredLineMs, translate)
+                if (status == RussianTranslationStatus.READY && key != null) {
+                    displayTranslationCache[key] = lines.map { it.russianTranslationFlow.value }
+                }
+                status
+            }
+        }
     }
 }
