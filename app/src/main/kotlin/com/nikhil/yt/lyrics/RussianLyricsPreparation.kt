@@ -1,6 +1,6 @@
 /*
  * Capsule MUSIC — contextual Russian lyric translation and local readings.
- * GPL-3.0. Uses the existing MIT-licensed therealbush/translator dependency.
+ * GPL-3.0. Uses the existing Ktor HTTP transport.
  */
 package com.nikhil.yt.lyrics
 
@@ -10,13 +10,58 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import me.bush.translator.Language
-import me.bush.translator.Translator
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.Json
+import timber.log.Timber
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-private val lyricTranslator by lazy { Translator() }
+private val lyricTranslationClient by lazy {
+    HttpClient(OkHttp) {
+        followRedirects = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = 5_000
+            requestTimeoutMillis = 10_000
+            socketTimeoutMillis = 8_000
+        }
+    }
+}
+
+/** Parse only the translated sentence fragments. Optional pronunciation and
+ * dictionary fields may be missing; they must never invalidate a translation. */
+internal fun parseRussianTranslationResponse(body: String): String? {
+    if (body.length > 128_000) return null
+    return try {
+        val root = Json.parseToJsonElement(body) as? JsonArray ?: return null
+        val sentences = root.firstOrNull() as? JsonArray ?: return null
+        sentences.mapNotNull { row ->
+            ((row as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull
+        }.joinToString("").takeIf { it.isNotBlank() }
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+private suspend fun requestRussianTranslation(source: String): String {
+    val response = lyricTranslationClient.get("https://translate.googleapis.com/translate_a/single") {
+        parameter("client", "gtx")
+        parameter("sl", "auto")
+        parameter("tl", "ru")
+        parameter("dt", "t")
+        parameter("q", source)
+    }
+    check(response.status.isSuccess()) { "Translation HTTP ${response.status.value}" }
+    return requireNotNull(parseRussianTranslationResponse(response.bodyAsText())) {
+        "Invalid translation response"
+    }
+}
 private val translationCache = object : LinkedHashMap<String, List<String>>(24, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 48
 }
@@ -56,15 +101,7 @@ private fun isRussianText(text: String): Boolean {
  */
 internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
-    translate: suspend (String) -> String = { source ->
-        val result = lyricTranslator.translate(source, Language.RUSSIAN, Language.AUTO)
-        // Decode JSON strings properly: the dependency's translatedText
-        // accessor only unescapes newline, not quotes and Unicode escapes.
-        (result.jsonData.firstOrNull() as? JsonArray).orEmpty()
-            .mapNotNull { row ->
-                ((row as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull
-            }.joinToString("").ifBlank { result.translatedText }
-    },
+    translate: suspend (String) -> String = ::requestRussianTranslation,
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
     var requests = 0
@@ -80,10 +117,13 @@ internal suspend fun prepareRussianTranslation(
                 withTimeoutOrNull(12_000L) { translate(source) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
+                // Do not log the exception message or URL: they may contain lyrics.
+                Timber.tag("LyricsTranslation").w("Translation request failed")
                 unavailable = true
                 return
             }
             if (result == null) {
+                Timber.tag("LyricsTranslation").w("Translation request timed out")
                 unavailable = true
                 return
             }
