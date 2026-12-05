@@ -108,6 +108,8 @@ fun ContentSettings(
         )
     var showLyricsProviderPriorityDialog by remember { mutableStateOf(false) }
 
+    val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
+    val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, defaultValue = true)
@@ -266,6 +268,20 @@ fun ContentSettings(
 
 
         PreferenceGroupTitle(title = stringResource(R.string.lyrics))
+        SwitchPreference(
+            title = { Text(stringResource(R.string.lyrics_russian_reading)) },
+            description = stringResource(R.string.lyrics_russian_reading_description),
+            icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
+            checked = russianReading,
+            onCheckedChange = onRussianReadingChange,
+        )
+        SwitchPreference(
+            title = { Text(stringResource(R.string.lyrics_russian_translation)) },
+            description = stringResource(R.string.lyrics_russian_translation_privacy),
+            icon = { Icon(painterResource(R.drawable.translate), null) },
+            checked = russianTranslation,
+            onCheckedChange = onRussianTranslationChange,
+        )
         if (advancedSettings) {
                 SwitchPreference(
                     title = { Text("Better Lyrics · Portato (QQ)") },
@@ -333,19 +349,21 @@ fun ContentSettings(
                 )
         }
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
-            icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
-            checked = lyricsRomanizeJapanese,
-            onCheckedChange = onLyricsRomanizeJapaneseChange,
-        )
+        if (advancedSettings && !russianReading) {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
+                checked = lyricsRomanizeJapanese,
+                onCheckedChange = onLyricsRomanizeJapaneseChange,
+            )
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.lyrics_romanize_korean)) },
-            icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
-            checked = lyricsRomanizeKorean,
-            onCheckedChange = onLyricsRomanizeKoreanChange,
-        )
+            SwitchPreference(
+                title = { Text(stringResource(R.string.lyrics_romanize_korean)) },
+                icon = { Icon(painterResource(R.drawable.capsule_setting_text), null) },
+                checked = lyricsRomanizeKorean,
+                onCheckedChange = onLyricsRomanizeKoreanChange,
+            )
+        }
         if (advancedSettings) {
             // Queue lyrics pre-load settings
             SwitchPreference(
