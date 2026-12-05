@@ -57,4 +57,19 @@ class RussianLyricReadingTest {
         assertEquals(100L, a.time)
         assertEquals("The moon is rising", a.text)
     }
+    @Test fun translationParserAcceptsMissingOptionalFieldsAndPreservesNewlines() {
+        val response = """[[["Привет\n","Hello"],["Мир","World"]],null,"en"]"""
+        assertEquals("Привет\nМир", parseRussianTranslationResponse(response))
+        assertNull(parseRussianTranslationResponse("[]"))
+        assertNull(parseRussianTranslationResponse("not json"))
+        assertNull(parseRussianTranslationResponse("""[[[null]]]"""))
+    }
+
+    @Test fun translationFailureIsReportedAndOriginalLyricsRemainIntact() = runTest {
+        val line = LyricsEntry(100, "A foreign line")
+        val status = prepareRussianTranslation(listOf(line)) { error("Unavailable") }
+        assertEquals(RussianTranslationStatus.UNAVAILABLE, status)
+        assertNull(line.russianTranslationFlow.value)
+        assertEquals("A foreign line", line.text)
+    }
 }
