@@ -3,4 +3,5 @@
     <string name="lyrics_russian_translation">Перевод на русский (онлайн)</string>
     <string name="lyrics_russian_translation_privacy">При включении текст песни отправляется в Google Переводчик.</string>
     <string name="lyrics_russian_reading_description">Японский, корейский и китайский: чтение русскими буквами.</string>
+    <string name="lyrics_russian_translation_unavailable">Перевод недоступен. Проверьте интернет и откройте текст снова.</string>
 </resources>
