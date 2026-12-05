@@ -5,6 +5,7 @@
 package com.nikhil.yt.ui.player
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.core.CubicBezierEasing
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -137,6 +138,19 @@ internal val LyricsDensityOrigins = listOf(
     LyricsDensityOrigin(0.08f, 0.40f, 0.68f, 0.34f, 0.78f),
     LyricsDensityOrigin(0.92f, 0.40f, 0.68f, 0.34f, 0.78f),
 )
+
+/**
+ * Keep most of the 540 ms opening available to the actual optical handoff.
+ * Regional density already smooths its endpoints; a second strongly eased
+ * clock concentrates their entire reveal around the midpoint.
+ */
+internal val LyricsPanelOpticalOpenEasing = CubicBezierEasing(0.25f, 0.12f, 0.75f, 0.88f)
+
+/** A shallow reversible ink gain, with visibility owned by the density mask. */
+internal fun lyricsOpticalInkGain(open: Float): Float {
+    val t = open.coerceIn(0f, 1f)
+    return 0.72f + 0.28f * t * t * (3f - 2f * t)
+}
 
 internal const val LyricsDensityStagger = 0.26f
 internal const val LyricsDensitySharedOnset = 0.12f
