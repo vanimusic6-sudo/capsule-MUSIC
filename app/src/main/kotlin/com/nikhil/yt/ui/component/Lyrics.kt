@@ -3161,7 +3161,6 @@ fun Lyrics(
                                 }
                             }
                             }
-                        }
                         translatedText?.let { translation ->
                             Text(
                                 text = translation,
@@ -3175,6 +3174,7 @@ fun Lyrics(
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
+                        }
                         }
                     }
                     }
