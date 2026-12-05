@@ -282,7 +282,8 @@ class LyricsUiRegressionTest {
         assertTrue(lyrics.contains("archiveTuneMaxFontSize = lyricsTextSize.sp"))
         assertTrue(lyrics.contains("fontSize = archiveTuneMaxFontSize"))
         assertTrue(lyrics.contains("(0.96f + 0.04f * wave * safeLineFocus).coerceIn(0.96f, 1f)"))
-        assertTrue(lyrics.contains("if (hasWordTimings && item.words != null)"))
+        assertTrue(lyrics.contains("if (hasWordTimings && displayItem.words != null)"))
+        assertTrue(lyrics.contains("auxiliaryLyricDisplayEntry(item, primaryAuxiliary, nextLineMs, isSynced)"))
         assertTrue(lyrics.contains("val fontWeight = FontWeight.Bold"))
     }
 
