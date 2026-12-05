@@ -220,8 +220,11 @@ internal suspend fun prepareRussianTranslation(
         }
         group.zip(translated.subList(before.size, before.size + group.size)).forEach { (entry, value) ->
             if (needsRussianTranslation(entry) && value != entry.text &&
-                value.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' })
-                entry.russianTranslationFlow.value = value
+                value.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' }) {
+                // Edit on publication, including cache hits. Cache the provider's
+                // raw aligned result rather than a version-specific correction.
+                entry.russianTranslationFlow.value = refineRussianLyricTranslation(entry.text, value)
+            }
         }
     }
     val blocks = lyricTranslationBlocks(lines).let { all ->
