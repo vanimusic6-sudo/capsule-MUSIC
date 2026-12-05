@@ -139,6 +139,37 @@ internal val LyricsDensityOrigins = listOf(
     LyricsDensityOrigin(0.92f, 0.40f, 0.68f, 0.34f, 0.78f),
 )
 
+/** Three stationary optical fields, with a common clock and no moving UI geometry. */
+internal enum class LyricsDensityVariant {
+    BROKEN_LIGHT, SIDE_BLOOM, CENTER_BLOOM;
+
+    val origins: List<LyricsDensityOrigin>
+        get() = when (this) {
+            BROKEN_LIGHT -> LyricsDensityOrigins
+            SIDE_BLOOM -> LyricsSideBloomOrigins
+            CENTER_BLOOM -> LyricsCenterBloomOrigins
+        }
+}
+
+private val LyricsSideBloomOrigins = listOf(
+    LyricsDensityOrigin(0.02f, 0.47f, 0.70f, 0.68f, 0.96f),
+    LyricsDensityOrigin(0.98f, 0.47f, 0.70f, 0.68f, 0.96f),
+    LyricsDensityOrigin(0.50f, 0.10f, 1.10f, 0.28f, 0.60f),
+    LyricsDensityOrigin(0.50f, 0.89f, 1.10f, 0.32f, 0.73f),
+)
+
+private val LyricsCenterBloomOrigins = listOf(
+    LyricsDensityOrigin(0.50f, 0.46f, 0.85f, 0.42f, 0.98f),
+    LyricsDensityOrigin(0.50f, 0.70f, 0.76f, 0.34f, 0.76f),
+    LyricsDensityOrigin(0.50f, 0.08f, 1.10f, 0.28f, 0.62f),
+    LyricsDensityOrigin(0.50f, 0.92f, 1.10f, 0.24f, 0.68f),
+)
+
+/** Select one of the two other fields; never repeat the immediately previous one. */
+internal fun nextLyricsDensityVariant(previous: LyricsDensityVariant, alternative: Int): LyricsDensityVariant =
+    LyricsDensityVariant.entries[(previous.ordinal + 1 + alternative.coerceIn(0, 1)) %
+        LyricsDensityVariant.entries.size]
+
 /**
  * Keep most of the 540 ms opening available to the actual optical handoff.
  * Regional density already smooths its endpoints; a second strongly eased
@@ -160,9 +191,9 @@ internal const val LyricsDensityRamp = 0.22f
 internal const val LyricsDensityTextureWidth = 144
 internal const val LyricsDensityTextureHeight = 216
 
-internal fun lyricsDensityPhase(x: Float, y: Float): Float {
+internal fun lyricsDensityPhase(x: Float, y: Float, variant: LyricsDensityVariant = LyricsDensityVariant.BROKEN_LIGHT): Float {
     var remaining = 1f
-    for (origin in LyricsDensityOrigins) {
+    for (origin in variant.origins) {
         val dx = (x.coerceIn(0f, 1f) - origin.x) / origin.radiusX
         val dy = (y.coerceIn(0f, 1f) - origin.y) / origin.radiusY
         val q = (1f - dx * dx - dy * dy).coerceIn(0f, 1f)
