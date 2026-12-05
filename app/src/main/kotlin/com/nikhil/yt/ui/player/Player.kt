@@ -860,7 +860,7 @@ private fun Modifier.lyricsDensityReveal(
 }
 
 /** Responsive onset and an unhurried optical transition, with no readiness gate. */
-private const val LyricsPanelOpenMs = 425
+private const val LyricsPanelOpenMs = 540
 private const val LyricsPanelCloseMs = 410
 // Direct response followed by a short, controlled settle. Local gradients
 // already provide their own smooth acceleration and must not be eased twice.
@@ -908,8 +908,11 @@ private fun CapsulePlayerLyricsHost(
     val sheetOffset = animateFloatAsState(
         targetValue = if (showLyrics) 0f else 1f,
         animationSpec = tween(
-            durationMillis = if (showLyrics) LyricsPanelOpenMs + 70 else LyricsPanelCloseMs,
-            easing = if (showLyrics) CubicBezierEasing(0.32f, 0f, 0.25f, 1f) else LyricsPanelEasing,
+            durationMillis = if (showLyrics) LyricsPanelOpenMs else LyricsPanelCloseMs,
+            // The mask already has its own eased, staggered regional ramps.
+            // A second steep ease-in-out compresses the visible light into
+            // a handful of frames; use a nearly uniform optical clock.
+            easing = if (showLyrics) LyricsPanelOpticalOpenEasing else LyricsPanelEasing,
         ),
         label = "lyricsPanelMotion",
     )
@@ -1289,10 +1292,10 @@ private fun CapsulePlayerLyricsHost(
                         // Filter inside the density layer so blurred glyphs
                         // never spill across the locally opaque matte.
                         val open = 1f - sheetOffset.value
-                        // A gentle global ink ramp supplements the local mask so that
-                        // fully prepared glyphs cannot suddenly appear at its front.
-                        val inkPhase = ((open - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                        alpha = inkPhase * inkPhase * (3f - 2f * inkPhase)
+                        // The regional mask already fades the ink. Keep only
+                        // a shallow optical attenuation, rather than multiplying
+                        // by a second near-zero ramp that delays the visible text.
+                        alpha = lyricsOpticalInkGain(open)
                         val radius = lyricsOpticalBlurDp(open, incoming = true).dp.toPx()
                         renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 &&
                             inkDensity.coverageState(open) == LyricsDensityLayerState.PARTIAL &&
