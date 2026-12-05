@@ -72,4 +72,29 @@ class RussianLyricReadingTest {
         assertNull(line.russianTranslationFlow.value)
         assertEquals("A foreign line", line.text)
     }
+
+    @Test fun contextWindowsCoverEachLineExactlyOnceWithoutCrossingStanzas() {
+        val verse = (0 until 24).map { LyricsEntry(it * 1000L, "A verse line number $it") }
+        val breakLine = LyricsEntry(24_000L, "", isInstrumental = true)
+        val chorus = (25 until 29).map { LyricsEntry(it * 1000L, "A chorus line number $it") }
+        val blocks = lyricTranslationBlocks(verse + breakLine + chorus)
+        assertEquals(verse + chorus, blocks.flatMap { it.core })
+        assertTrue(blocks.first().after.isNotEmpty())
+        assertTrue(blocks[1].before.isNotEmpty())
+        assertTrue(blocks[1].after.isEmpty())
+        assertTrue(blocks.last().before.isEmpty())
+        assertTrue(blocks.all { (it.before + it.core + it.after).joinToString("\n") { row -> row.text }.toByteArray(Charsets.UTF_8).size <= 2400 })
+    }
+
+    @Test fun translationStartsWithCurrentVerseAndPreservesOverlappingOwnership() = runTest {
+        val verse = (0 until 24).map { LyricsEntry(it * 1000L, "Context line $it") }
+        val requests = mutableListOf<String>()
+        val status = prepareRussianTranslation(verse, preferredLineMs = 23_000L) { source ->
+            requests += source
+            source.lines().joinToString("\n") { "Строка " + it.substringAfterLast(' ') }
+        }
+        assertEquals(RussianTranslationStatus.READY, status)
+        assertTrue(requests.first().contains("Context line 23"))
+        assertEquals((0 until 24).map { "Строка $it" }, verse.map { it.russianTranslationFlow.value })
+    }
 }
