@@ -85,14 +85,15 @@ internal fun koreanToCyrillic(text: String): String = buildString {
     for (i in text.indices) {
         val syllable = text[i].hangul()
         if (syllable == null) { append(text[i]); transferred = null; continue }
+        val liaison = transferred != null
         val initial = transferred ?: syllable.initial
         transferred = null
         val next = text.getOrNull(i + 1)?.hangul()
         val previous = text.getOrNull(i - 1)?.hangul()
         val onset = when {
-            initial == 0 && previous != null && previous.final == 0 -> "г"
-            initial == 3 && previous != null && previous.final == 0 -> "д"
-            initial == 7 && previous != null && previous.final == 0 -> "б"
+            initial == 0 && (liaison || previous?.final == 0) -> "г"
+            initial == 3 && (liaison || previous?.final == 0) -> "д"
+            initial == 7 && (liaison || previous?.final == 0) -> "б"
             initial == 9 && syllable.vowel in listOf(2,3,6,7,12,17,20) -> "щ"
             else -> koInitial[initial]
         }
@@ -159,7 +160,7 @@ private fun mandarinReading(text: String): String {
     }
 }
 
-suspend fun russianLyricReading(text: String, script: ReadingScript): String? = withContext(Dispatchers.Default) {
+internal suspend fun russianLyricReading(text: String, script: ReadingScript): String? = withContext(Dispatchers.Default) {
     val result = when (script) {
         ReadingScript.JAPANESE -> LyricsUtils.romanizeJapaneseForRussian(text)
         ReadingScript.KOREAN -> koreanToCyrillic(text)
