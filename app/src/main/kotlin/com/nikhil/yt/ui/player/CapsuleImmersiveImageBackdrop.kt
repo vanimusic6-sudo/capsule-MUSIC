@@ -256,7 +256,7 @@ internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean)
     // Only decode the lower half into the working texture, with padding above
     // the visible strip so the convolution never clamps at the fade boundary.
     val stripH = (fullH * (1f - IMMERSIVE_BLUR_STRIP_START)).toInt().coerceAtLeast(2)
-    val h = (fullH * 0.58f).toInt().coerceAtLeast(stripH + 1)
+    val h = (fullH * 0.72f).toInt().coerceAtLeast(stripH + 1)
     val left = ((width - cropWidth) * 0.5f).toInt().coerceIn(0, width - 1)
     val cropTop = (height - cropHeight) * 0.5f
     val top = (cropTop + cropHeight * (1f - h.toFloat() / fullH)).toInt().coerceIn(0, height - 1)
@@ -310,17 +310,20 @@ internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean)
     val soft = source.copyOfRange(offset * w, source.size)
     // Intermediate optical level: interpolate neighbouring blur strengths
     // instead of crossfading two very different images at the join.
-    pass(source, scratch, true, 7)
-    pass(scratch, source, false, 7)
+    pass(source, scratch, true, 10)
+    pass(scratch, source, false, 10)
     val medium = source.copyOfRange(offset * w, source.size)
-    pass(source, scratch, true, 15)
-    pass(scratch, source, false, 15)
+    pass(source, scratch, true, 23)
+    pass(scratch, source, false, 23)
     val result = IntArray(w * stripH)
     for (y in 0 until stripH) {
         val fraction = IMMERSIVE_BLUR_STRIP_START +
             (1f - IMMERSIVE_BLUR_STRIP_START) * y / (stripH - 1)
-        val firstMix = immersiveSmootherStep(0.66f, 0.82f, fraction)
-        val secondMix = immersiveSmootherStep(0.77f, 0.97f, fraction)
+        // Build the optical softness before the cover reaches its edge.
+        // The fully diffused image, not a partially readable duplicate,
+        // meets our existing spatial colour field.
+        val firstMix = immersiveContactFrostMix(fraction, deep = false)
+        val secondMix = immersiveContactFrostMix(fraction, deep = true)
         val alpha = (immersiveBlurredPhotoAlpha(fraction) * 255f + 0.5f).toInt().coerceIn(0, 255)
         for (x in 0 until w) {
             val i = y * w + x
@@ -345,6 +348,19 @@ internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean)
 private fun immersiveSmootherStep(start: Float, end: Float, value: Float): Float {
     val t = ((value - start) / (end - start)).coerceIn(0f, 1f)
     return t * t * t * (t * (t * 6f - 15f) + 10f)
+}
+
+/**
+ * Progressive contact frost, independently implemented using the existing
+ * three precomputed blur levels. Both ramps have zero endpoint derivatives.
+ * Visual reference: Mochy Music, CoverFrost / BlurredCover / CoverReflection
+ * (realidkroo/Mochy-Music, GPL-3.0, 5edfcfb808de8311f105b30d29208f0351a72ccb).
+ * Unlike a reflection, this keeps Capsule's non-mirrored spatial colour field.
+ */
+internal fun immersiveContactFrostMix(fraction: Float, deep: Boolean): Float {
+    if (!fraction.isFinite()) return 0f
+    return if (deep) immersiveSmootherStep(0.72f, 0.89f, fraction)
+    else immersiveSmootherStep(0.65f, 0.77f, fraction)
 }
 
 internal fun immersivePhotoFeatherAlpha(fraction: Float): Float {
@@ -571,7 +587,7 @@ internal fun immersiveMatteChannel(channel: Float, luminance: Float, strength: F
 internal fun immersiveGlossGain(luminance: Float, peak: Float, strength: Float): Float {
     val l = luminance.coerceIn(0f, 1f)
     val headroom = 1f - peak.coerceIn(0f, 1f)
-    return 1f + 0.24f * strength.coerceIn(0f, 1f) * (4f * l * (1f - l)) * headroom
+    return 1f + 0.15f * strength.coerceIn(0f, 1f) * (4f * l * (1f - l)) * headroom
 }
 
 /** Broad, feathered reflection with no visible contour or stripe. */
