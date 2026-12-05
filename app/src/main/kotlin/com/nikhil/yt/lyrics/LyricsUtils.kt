@@ -275,6 +275,48 @@ object LyricsUtils {
         return high.coerceIn(0, lines.lastIndex)
     }
 
+    /** Dictionary readings, with particle pronunciation and gemination preserved. */
+    internal suspend fun romanizeJapaneseForRussian(text: String): String = withContext(Dispatchers.Default) {
+        kuromojiTokenizer.tokenize(text).joinToString("") { token ->
+            val surface = token.surface
+            val reading = token.reading?.takeIf { it.isNotBlank() && it != "*" } ?: surface
+            if (surface.none { it in '\u3040'..'\u30ff' || it in '\u3400'..'\u9fff' }) {
+                surface
+            } else {
+                val kana = reading.map { if (it in '\u3041'..'\u3096') (it.code + 0x60).toChar() else it }.joinToString("")
+                val latin = when {
+                    token.partOfSpeechLevel1 == "助詞" && surface == "は" -> "wa"
+                    token.partOfSpeechLevel1 == "助詞" && surface == "へ" -> "e"
+                    else -> buildString {
+                        var index = 0
+                        while (index < kana.length) {
+                            val ch = kana[index]
+                            val pair = kana.substring(index, (index + 2).coerceAtMost(kana.length))
+                            when {
+                                ch == 'ッ' -> {
+                                    val next = kana.getOrNull(index + 1)?.let { KANA_ROMAJI_MAP[it.toString()] }
+                                    next?.firstOrNull()?.let { append(it) }
+                                    index++
+                                }
+                                ch == 'ー' -> {
+                                    lastOrNull()?.takeIf { it in "aeiou" }?.let { append(it) }
+                                    index++
+                                }
+                                pair.length == 2 && pair in KANA_ROMAJI_MAP -> {
+                                    append(KANA_ROMAJI_MAP.getValue(pair)); index += 2
+                                }
+                                else -> {
+                                    append(KANA_ROMAJI_MAP[ch.toString()] ?: ch.toString()); index++
+                                }
+                            }
+                        }
+                    }
+                }
+                japaneseRomajiToCyrillic(latin) + " "
+            }
+        }.trim().replace(Regex(" +"), " ")
+    }
+
     /**
      * Converts a Katakana string to Romaji.
      * This optimized version uses a pre-defined map and StringBuilder for better performance
