@@ -174,6 +174,8 @@ import com.nikhil.yt.constants.DarkModeKey
 import com.nikhil.yt.constants.LyricsClickKey
 import com.nikhil.yt.constants.LyricsRomanizeJapaneseKey
 import com.nikhil.yt.constants.LyricsRomanizeKoreanKey
+import com.nikhil.yt.constants.LyricsRussianReadingKey
+import com.nikhil.yt.constants.LyricsRussianTranslationKey
 import com.nikhil.yt.constants.LyricsScrollKey
 import com.nikhil.yt.constants.LyricsSyncOffsetKey
 import com.nikhil.yt.constants.LyricsTextPositionKey
@@ -656,6 +658,8 @@ fun Lyrics(
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
+    val russianReading by rememberPreference(LyricsRussianReadingKey, java.util.Locale.getDefault().language == "ru")
+    val russianTranslation by rememberPreference(LyricsRussianTranslationKey, false)
     val scope = rememberCoroutineScope()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
@@ -806,9 +810,15 @@ fun Lyrics(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics, isVisible, isAppMinimized) {
+    LaunchedEffect(lines, russianReading, romanizeJapaneseLyrics, romanizeKoreanLyrics, isVisible, isAppMinimized) {
         if (isVisible && !isAppMinimized) {
-            com.nikhil.yt.lyrics.prepareLyricsRomanization(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics)
+            if (russianReading) com.nikhil.yt.lyrics.prepareRussianReadings(lines)
+            else com.nikhil.yt.lyrics.prepareLyricsRomanization(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics)
+        }
+    }
+    LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
+        if (russianTranslation && isVisible && !isAppMinimized && allowUserInteraction) {
+            com.nikhil.yt.lyrics.prepareRussianTranslation(lines)
         }
     }
 
@@ -2027,12 +2037,19 @@ fun Lyrics(
 
                         val hasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
                         val romanizedText: String? =
-                            if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                            if (russianReading) {
+                                val value by item.russianReadingFlow.collectAsState()
+                                value
+                            } else if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
                                 val value by item.romanizedTextFlow.collectAsState()
                                 value
                             } else {
                                 null
                             }
+                        val translatedText = if (russianTranslation && allowUserInteraction) {
+                            val value by item.russianTranslationFlow.collectAsState()
+                            value
+                        } else null
                         val hasRomanization = remember(romanizedText) { romanizedText != null }
 
                         val effectiveAnimationStyle = lyricsAnimationStyle
@@ -2942,12 +2959,12 @@ fun Lyrics(
                                 modifier = Modifier
                             )
                         }
-                        if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                        if (russianReading || romanizeJapaneseLyrics || romanizeKoreanLyrics) {
 
                             val romanizedFontSize = 16.sp
                             romanizedText?.let { romanized ->
 
-                                if (hasWordTimings && item.words != null && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
+                                if (!russianReading && hasWordTimings && item.words != null && item.words.isNotEmpty() && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
 
                                     val romanizedWords = remember(romanized) { romanized.split(" ") }
                                     val mainWords = item.words
@@ -3144,6 +3161,20 @@ fun Lyrics(
                                 }
                             }
                             }
+                        }
+                        translatedText?.let { translation ->
+                            Text(
+                                text = translation,
+                                fontSize = 16.sp,
+                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.74f else 0.50f),
+                                textAlign = when (lyricsTextPosition) {
+                                    LyricsPosition.LEFT -> TextAlign.Start
+                                    LyricsPosition.CENTER -> TextAlign.Center
+                                    LyricsPosition.RIGHT -> TextAlign.End
+                                },
+                                fontWeight = FontWeight.Normal,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                     }
                     }
