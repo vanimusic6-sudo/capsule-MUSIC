@@ -89,7 +89,7 @@ internal fun alignRussianTranslation(response: String, count: Int): List<String>
     return lines
 }
 
-private fun isRussianText(text: String): Boolean {
+internal fun isRussianText(text: String): Boolean {
     val letters = text.filter(Char::isLetter)
     return letters.isNotEmpty() && letters.all { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' }
 }
@@ -99,6 +99,8 @@ private fun isRussianText(text: String): Boolean {
  * sequential and bounded; transmit lyric text only, never media/user IDs.
  * Translate neighboring lines together to retain their semantic context.
  */
+internal enum class RussianTranslationStatus { NOT_NEEDED, READY, PARTIAL, UNAVAILABLE }
+
 internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
     translate: suspend (String) -> String = ::requestRussianTranslation,
@@ -150,5 +152,13 @@ internal suspend fun prepareRussianTranslation(
     for (group in eligible.take(400).chunked(6)) {
         if (unavailable || requests >= 70) break
         translateGroup(group)
+    }
+    val foreign = eligible.filterNot { isRussianText(it.text) }
+    val done = foreign.count { it.russianTranslationFlow.value != null }
+    when {
+        foreign.isEmpty() -> RussianTranslationStatus.NOT_NEEDED
+        done == foreign.size -> RussianTranslationStatus.READY
+        done > 0 -> RussianTranslationStatus.PARTIAL
+        else -> RussianTranslationStatus.UNAVAILABLE
     }
 }
