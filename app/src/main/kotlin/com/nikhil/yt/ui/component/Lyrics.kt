@@ -150,6 +150,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -2071,8 +2072,34 @@ fun Lyrics(
 
                     val baseLayoutDirection = LocalLayoutDirection.current
                     val lineIsRtl = remember(item.text) { isRtlText(item.text) }
-                    val lineLayoutDirection = remember(lineIsRtl, baseLayoutDirection) {
-                        if (lineIsRtl) LayoutDirection.Rtl else baseLayoutDirection
+                    val romanizedText: String? =
+                        if (russianReading) {
+                            val value by item.russianReadingFlow.collectAsState()
+                            value
+                        } else if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                            val value by item.romanizedTextFlow.collectAsState()
+                            value
+                        } else {
+                            null
+                        }
+                    val translatedText = if (russianTranslation) {
+                        val value by item.russianTranslationFlow.collectAsState()
+                        value
+                    } else null
+                    val primaryAuxiliary = primaryLyricAuxiliary(languageOrder, translatedText, romanizedText)
+                    val nextLineMs = lines.getOrNull(index + 1)?.time
+                    val displayItem = remember(item, primaryAuxiliary, nextLineMs, isSynced) {
+                        if (primaryAuxiliary == null) item
+                        else auxiliaryLyricDisplayEntry(item, primaryAuxiliary, nextLineMs, isSynced)
+                    }
+                    val hasWordTimings = displayItem.words?.isNotEmpty() == true
+                    val displayIsRtl = if (primaryAuxiliary == null) lineIsRtl else isRtlText(primaryAuxiliary)
+                    val hasRomanization = remember(romanizedText) { romanizedText != null }
+
+                    val lineLayoutDirection = remember(displayIsRtl, primaryAuxiliary, baseLayoutDirection) {
+                        if (displayIsRtl) LayoutDirection.Rtl
+                        else if (primaryAuxiliary != null) LayoutDirection.Ltr
+                        else baseLayoutDirection
                     }
 
                     CompositionLocalProvider(LocalLayoutDirection provides lineLayoutDirection) {
@@ -2089,6 +2116,15 @@ fun Lyrics(
                             ) {
                         val isActiveLine = index == displayedCurrentLineIndex && isSynced &&
                             !hasPausedSeekPreview
+                        val secondaryFontSize = (lyricsTextSize * 0.58f).coerceIn(12f, 21f).sp
+                        val secondaryLineHeight = secondaryFontSize * 1.30f
+                        val secondaryAlpha by animateFloatAsState(
+                            targetValue = if (isActiveLine) 0.76f else 0.57f,
+                            animationSpec = if (!isVisible || isAppMinimized)
+                                androidx.compose.animation.core.snap()
+                            else tween(240, easing = CapsuleStandardEasing),
+                            label = "lyricAuxiliaryInk",
+                        )
                         // Distance/focus dimming lives on the row's single animated alpha layer.
                         // Keeping a second alpha in the text color caused a brief two-phase flash
                         // whenever a line changed from upcoming -> active -> passed.
@@ -2107,30 +2143,6 @@ fun Lyrics(
                                 LyricsPosition.RIGHT -> TextAlign.End
                             }
                         }
-
-                        val romanizedText: String? =
-                            if (russianReading) {
-                                val value by item.russianReadingFlow.collectAsState()
-                                value
-                            } else if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
-                                val value by item.romanizedTextFlow.collectAsState()
-                                value
-                            } else {
-                                null
-                            }
-                        val translatedText = if (russianTranslation) {
-                            val value by item.russianTranslationFlow.collectAsState()
-                            value
-                        } else null
-                        val primaryAuxiliary = primaryLyricAuxiliary(languageOrder, translatedText, romanizedText)
-                        val nextLineMs = lines.getOrNull(index + 1)?.time
-                        val displayItem = remember(item, primaryAuxiliary, nextLineMs, isSynced) {
-                            if (primaryAuxiliary == null) item
-                            else auxiliaryLyricDisplayEntry(item, primaryAuxiliary, nextLineMs, isSynced)
-                        }
-                        val hasWordTimings = displayItem.words?.isNotEmpty() == true
-                        val displayIsRtl = if (primaryAuxiliary == null) lineIsRtl else false
-                        val hasRomanization = remember(romanizedText) { romanizedText != null }
 
                         val effectiveAnimationStyle = lyricsAnimationStyle
 
@@ -3042,15 +3054,20 @@ fun Lyrics(
                         if (primaryAuxiliary != null) {
                             Text(
                                 text = item.text,
-                                fontSize = 16.sp,
-                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.74f else 0.50f),
+                                fontSize = secondaryFontSize,
+                                lineHeight = secondaryLineHeight,
+                                color = lyricsBaseColor.copy(alpha = secondaryAlpha),
                                 textAlign = alignment,
+                                fontWeight = FontWeight.Medium,
+                                style = LocalTextStyle.current.copy(
+                                    textDirection = if (lineIsRtl) TextDirection.Rtl else TextDirection.Ltr,
+                                ),
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         if (russianReading || romanizeJapaneseLyrics || romanizeKoreanLyrics) {
 
-                            val romanizedFontSize = 16.sp
+                            val romanizedFontSize = secondaryFontSize
                             romanizedText?.takeUnless { languageOrder == LyricLanguageOrder.PRONUNCIATION && primaryAuxiliary != null }?.let { romanized ->
 
                                 if (primaryAuxiliary == null && !russianReading && hasWordTimings && item.words != null && item.words.isNotEmpty() && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
@@ -3226,6 +3243,7 @@ fun Lyrics(
                                     Text(
                                         text = romanizedStyledText,
                                         fontSize = romanizedFontSize,
+                                        lineHeight = secondaryLineHeight,
                                         textAlign = when (lyricsTextPosition) {
                                             LyricsPosition.LEFT -> TextAlign.Start
                                             LyricsPosition.CENTER -> TextAlign.Center
@@ -3238,7 +3256,9 @@ fun Lyrics(
                                     Text(
                                         text = romanized,
                                         fontSize = romanizedFontSize,
-                                        color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.6f else 0.5f),
+                                        lineHeight = secondaryLineHeight,
+                                        color = lyricsBaseColor.copy(alpha = secondaryAlpha),
+                                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                                         textAlign = when (lyricsTextPosition) {
                                             LyricsPosition.LEFT -> TextAlign.Start
                                             LyricsPosition.CENTER -> TextAlign.Center
@@ -3253,8 +3273,10 @@ fun Lyrics(
                         translatedText?.takeUnless { languageOrder == LyricLanguageOrder.TRANSLATION && primaryAuxiliary != null }?.let { translation ->
                             Text(
                                 text = translation,
-                                fontSize = 16.sp,
-                                color = lyricsBaseColor.copy(alpha = if (isActiveLine) 0.74f else 0.50f),
+                                fontSize = secondaryFontSize,
+                                lineHeight = secondaryLineHeight,
+                                color = lyricsBaseColor.copy(alpha = secondaryAlpha),
+                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                                 textAlign = when (lyricsTextPosition) {
                                     LyricsPosition.LEFT -> TextAlign.Start
                                     LyricsPosition.CENTER -> TextAlign.Center
