@@ -235,9 +235,14 @@ internal fun CapsuleInlineLyricsBackdrop(
     // Do not discard a prepared matte on a track change. Only the newest
     // fully prepared image can replace it. Sequential collection lets a
     // running blend settle instead of snapping back on rapid track skips.
-    val retainedMatte = remember { mutableStateOf<ImageBitmap?>(null) }
-    val incomingMatte = remember { mutableStateOf<ImageBitmap?>(null) }
-    val matteBlend = remember { Animatable(1f) }
+    // A prepared matte is the initial destination, not a new track transition.
+    // Reopening the same song must not fade from a second, differently coloured
+    // fallback while the player-to-lyrics optical mask is already running.
+    val retainedMatte = remember(immersive, fullscreenImmersion) {
+        mutableStateOf(immersiveBitmap.takeIf { immersive && fullscreenImmersion })
+    }
+    val incomingMatte = remember(immersive, fullscreenImmersion) { mutableStateOf<ImageBitmap?>(null) }
+    val matteBlend = remember(immersive, fullscreenImmersion) { Animatable(1f) }
     val latestMatte = rememberUpdatedState(immersiveBitmap)
     LaunchedEffect(immersive, fullscreenImmersion) {
         if (!immersive || !fullscreenImmersion) {
@@ -264,7 +269,12 @@ internal fun CapsuleInlineLyricsBackdrop(
             capsuleInlineLyricsImmersivePanelStops(colors) else emptyList()
     }
     Box(modifier.drawWithCache {
-        val fallback = if (immersive) Brush.horizontalGradient(stops)
+        // On a genuinely missing matte, use a muted palette with the same
+        // dark paper policy. A saturated/near-white seam is not a whole-page
+        // background and used to flash before the prepared matte appeared.
+        val fallback = if (fullscreenImmersion) {
+            Brush.horizontalGradient(capsuleInlineLyricsStops(colors))
+        } else if (immersive) Brush.horizontalGradient(stops)
             else Brush.verticalGradient(capsuleInlineLyricsStops(colors))
         val panel = if (immersive && !fullscreenImmersion)
             Brush.verticalGradient(panelStops) else null
