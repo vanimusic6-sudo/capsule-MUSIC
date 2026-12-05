@@ -821,10 +821,24 @@ fun Lyrics(
             else com.nikhil.yt.lyrics.prepareLyricsRomanization(lines, romanizeJapaneseLyrics, romanizeKoreanLyrics)
         }
     }
+    val needsTranslation = russianTranslation && allowUserInteraction &&
+        lines.any { !it.isInstrumental && it.text.isNotBlank() && !com.nikhil.yt.lyrics.isRussianText(it.text) }
+    var translationPrepared by remember(lines, russianTranslation, allowUserInteraction) {
+        mutableStateOf(!needsTranslation || lines.all {
+            it.isInstrumental || it.text.isBlank() || com.nikhil.yt.lyrics.isRussianText(it.text) ||
+                it.russianTranslationFlow.value != null
+        })
+    }
+    val translationPending = needsTranslation && !translationPrepared
     LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
-        if (russianTranslation && isVisible && !isAppMinimized && allowUserInteraction) {
-            val status = com.nikhil.yt.lyrics.prepareRussianTranslation(lines)
-            if (status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE) {
+        if (translationPending && isVisible && !isAppMinimized) {
+            // Commit the first visible layout only after the bounded preparation
+            // finishes. Cancellation on close or track change does not mark it ready.
+            val status = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
+                com.nikhil.yt.lyrics.prepareRussianTranslation(lines)
+            }
+            translationPrepared = true
+            if (status == null || status == com.nikhil.yt.lyrics.RussianTranslationStatus.UNAVAILABLE) {
                 android.widget.Toast.makeText(context, R.string.lyrics_russian_translation_unavailable,
                     android.widget.Toast.LENGTH_SHORT).show()
             }
@@ -855,15 +869,15 @@ fun Lyrics(
     )
     val seekHandoffAlpha = remember { mutableStateOf(1f) }
     val anchoredInkAlpha = animateFloatAsState(
-        targetValue = if (!isSynced || currentLineIndex !in lines.indices || initialScrollDone) 1f else 0f,
+        targetValue = if (!translationPending && (!isSynced || currentLineIndex !in lines.indices || initialScrollDone)) 1f else 0f,
         animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 0f, 0.25f, 1f)),
         label = "lyricsAnchoredInk",
     )
     val latestContentReady = androidx.compose.runtime.rememberUpdatedState(onContentReady)
     // Cached lyrics are centered before the first visible page frame. A cache miss
     // may show the normal loading UI, but must never hold the transition on network.
-    LaunchedEffect(isVisible, lyrics, isSynced, initialScrollDone, currentLineIndex in lines.indices, mediaMetadata?.id) {
-        if (isVisible && (!isSynced || lines.isEmpty() || currentLineIndex !in lines.indices || initialScrollDone)) {
+    LaunchedEffect(isVisible, lyrics, isSynced, initialScrollDone, currentLineIndex in lines.indices, mediaMetadata?.id, translationPending) {
+        if (isVisible && !translationPending && (!isSynced || lines.isEmpty() || currentLineIndex !in lines.indices || initialScrollDone)) {
             withFrameNanos { }
             latestContentReady.value()
         }
@@ -1316,7 +1330,12 @@ fun Lyrics(
         isAppMinimized,
         lyricsAnimationStyle,
         isManualScrolling,
+        translationPending,
     ) {
+        if (translationPending) {
+            initialScrollDone = false
+            return@LaunchedEffect
+        }
         if (!isVisible || isAppMinimized || !isSynced) return@LaunchedEffect
         if (currentLineIndex !in lines.indices) return@LaunchedEffect
 
@@ -1583,7 +1602,7 @@ fun Lyrics(
             flingBehavior = rememberCapsuleFlingBehavior(),
             overscrollEffect = null,
             state = lazyListState,
-            userScrollEnabled = allowUserInteraction && hasDisplayableLyrics && !isReturningToSync,
+            userScrollEnabled = allowUserInteraction && hasDisplayableLyrics && !isReturningToSync && !translationPending,
             contentPadding = WindowInsets.systemBarsIgnoringVisibility
                 .only(WindowInsetsSides.Top)
                 .add(WindowInsets(top = maxHeight / 2, bottom = maxHeight / 2))
@@ -1592,7 +1611,7 @@ fun Lyrics(
                 .graphicsLayer {
                     val bridge = returnBridgeProgress.value
                     val anchored = !isSynced || currentLineIndex !in lines.indices || initialScrollDone
-                    if (!anchored) {
+                    if (!anchored || translationPending) {
                         // The sheet's optical reveal runs independently, but
                         // an uncentered lyric list must never travel into view.
                         translationY = 0f
@@ -3206,6 +3225,16 @@ fun Lyrics(
                 }
             }
         }
+
+            if (translationPending) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(30.dp),
+                        color = lyricsBaseColor.copy(alpha = 0.72f),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
 
             AnimatedVisibility(
                 visible =
