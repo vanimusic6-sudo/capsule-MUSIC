@@ -385,9 +385,11 @@ private fun gaussianWeights(size: Int, sigma: Float) = FloatArray(size * size).a
     }
 }
 
-private val backdropHorizontalWeights = gaussianWeights(PAGE_COLUMNS, PAGE_COLUMNS * 0.16f)
-private val backdropVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.12f)
-private val legacyBackdropVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.10f)
+// Slightly wider kernels on the existing field, without changing sampling
+// coordinates, texture size, or the sharp-photo feather.
+private val backdropHorizontalWeights = gaussianWeights(PAGE_COLUMNS, PAGE_COLUMNS * 0.18f)
+private val backdropVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.14f)
+private val legacyBackdropVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.12f)
 
 private class SplineAxis(output: Int, source: Int) {
     val indices = IntArray(output * 4)
@@ -561,6 +563,25 @@ internal fun immersiveMatteChannel(channel: Float, luminance: Float, strength: F
     return (diffuse + 0.10f * s * diffuse * (1f - diffuse)).coerceIn(0f, 1f)
 }
 
+/**
+ * A subtle coloured glass reflection baked into the diffuse field. A single
+ * RGB gain preserves hue; black has no emitted light and bright colours have
+ * limited headroom. The solid-ground path remains horizontally uniform.
+ */
+internal fun immersiveGlossGain(luminance: Float, peak: Float, strength: Float): Float {
+    val l = luminance.coerceIn(0f, 1f)
+    val headroom = 1f - peak.coerceIn(0f, 1f)
+    return 1f + 0.24f * strength.coerceIn(0f, 1f) * (4f * l * (1f - l)) * headroom
+}
+
+/** Broad, feathered reflection with no visible contour or stripe. */
+internal fun immersiveGlossSheen(pageX: Float, pageY: Float, stage: Float): Float {
+    val x = (pageX - 0.38f) / 0.82f
+    val y = (pageY - (stage + 0.10f)) / 0.42f
+    val lobe = (1f - x * x - y * y).coerceIn(0f, 1f)
+    return lobe * lobe
+}
+
 /** Full photographic continuation, baked once on a worker. */
 internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stageFraction: Float): ImageBitmap {
     val stage = stageFraction.coerceIn(0.35f, 0.75f)
@@ -650,8 +671,9 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
             if (groundChannels != null && groundMix >= 1f) {
                 val luma = 0.2126f * groundChannels[0] + 0.7152f * groundChannels[1] +
                     0.0722f * groundChannels[2]
+                val gain = immersiveGlossGain(luma, groundChannels.maxOrNull() ?: 0f, matte * 0.55f)
                 fun channel(c: Int) = (immersiveMatteChannel(groundChannels[c], luma, matte) *
-                    (1f - scrim) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                    gain * (1f - scrim) * 255f + 0.5f).toInt().coerceIn(0, 255)
                 pixels[y * PAINT_WIDTH + x] = 0xFF000000.toInt() or
                     (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
                 continue
@@ -672,8 +694,13 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
             val g = reconstructedChannel(1)
             val b = reconstructedChannel(2)
             val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+            val sheen = immersiveGlossSheen((x + 0.5f) / PAINT_WIDTH, pageY, stage)
+            // Fade into the uniform solid-ground finish before its exact
+            // boundary, so a solid sleeve cannot develop a lateral stripe.
+            val glossStrength = matte * (sheen * (1f - groundMix) + 0.55f * groundMix)
+            val gain = immersiveGlossGain(luma, maxOf(r, g, b), glossStrength)
             fun channel(value: Float) = (immersiveMatteChannel(value, luma, matte) *
-                (1f - scrim) * 255f + 0.5f + dither).toInt().coerceIn(0, 255)
+                gain * (1f - scrim) * 255f + 0.5f + dither).toInt().coerceIn(0, 255)
             pixel = pixel or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
             pixels[y * PAINT_WIDTH + x] = pixel
         }
