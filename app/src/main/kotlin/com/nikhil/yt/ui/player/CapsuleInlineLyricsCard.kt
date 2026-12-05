@@ -19,6 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import com.nikhil.yt.ui.motion.CapsuleStandardEasing
+import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -224,6 +232,29 @@ internal fun CapsuleInlineLyricsBackdrop(
     // the player and left a gray/old gradient after a series of rapid skips.
     // Use those SAME prepared/animated colors, at the SAME frame, with one
     // inexpensive draw-cache brush and no independent timing coroutine.
+    // Do not discard a prepared matte on a track change. Only the newest
+    // fully prepared image can replace it. Sequential collection lets a
+    // running blend settle instead of snapping back on rapid track skips.
+    val retainedMatte = remember { mutableStateOf<ImageBitmap?>(null) }
+    val incomingMatte = remember { mutableStateOf<ImageBitmap?>(null) }
+    val matteBlend = remember { Animatable(1f) }
+    val latestMatte = rememberUpdatedState(immersiveBitmap)
+    LaunchedEffect(immersive, fullscreenImmersion) {
+        if (!immersive || !fullscreenImmersion) {
+            retainedMatte.value = null
+            incomingMatte.value = null
+            return@LaunchedEffect
+        }
+        snapshotFlow { latestMatte.value }.collect { next ->
+            if (next != null && next !== retainedMatte.value) {
+                matteBlend.snapTo(0f)
+                incomingMatte.value = next
+                matteBlend.animateTo(1f, tween(560, easing = CapsuleStandardEasing))
+                retainedMatte.value = next
+                incomingMatte.value = null
+            }
+        }
+    }
     val stops = remember(colors, immersive) {
         if (immersive) capsuleInlineLyricsImmersiveStops(colors)
         else capsuleInlineLyricsStops(colors)
@@ -244,15 +275,16 @@ internal fun CapsuleInlineLyricsBackdrop(
             1f to Color.Black.copy(alpha = FULLSCREEN_LYRICS_VEIL_BOTTOM),
         ) else null
         onDrawBehind {
-            if (immersive && immersiveBitmap != null && fullscreenImmersion) {
-                // Fullscreen text uses the entire prepared Immersion matte,
-                // without the sharp artwork and without reflecting its floor.
-                drawImage(
-                    image = immersiveBitmap,
-                    alpha = 0.97f,
-                    dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
-                        size.height.roundToInt().coerceAtLeast(1)),
-                )
+            if (immersive && fullscreenImmersion) {
+                val dst = IntSize(size.width.roundToInt().coerceAtLeast(1),
+                    size.height.roundToInt().coerceAtLeast(1))
+                val previous = retainedMatte.value
+                val incoming = incomingMatte.value
+                if (previous == null) drawRect(fallback)
+                else drawImage(image = previous, dstSize = dst)
+                if (incoming != null) {
+                    drawImage(image = incoming, alpha = matteBlend.value, dstSize = dst)
+                }
                 inkVeil?.let { drawRect(it) }
             } else if (immersive && immersiveBitmap != null) {
                 // Inline lyrics reveal the same lower photo crop as the
