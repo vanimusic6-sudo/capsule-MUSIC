@@ -28,6 +28,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.nikhil.yt.lyrics.OpusLyricModelPack
+import com.nikhil.yt.lyrics.OpusPackState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -112,6 +119,12 @@ fun ContentSettings(
     val (languageOrder, onLanguageOrderChange) = rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
     val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
+    val (opusLocal, onOpusLocalChange) = rememberPreference(LyricsOpusLocalKey, false)
+    val opusPackState by OpusLyricModelPack.state.collectAsState()
+    val opusScope = rememberCoroutineScope()
+    LaunchedEffect(opusLocal) {
+        if (opusLocal) OpusLyricModelPack.refresh(context.applicationContext)
+    }
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, defaultValue = true)
@@ -295,8 +308,44 @@ fun ContentSettings(
             onCheckedChange = onRussianReadingChange,
         )
         SwitchPreference(
+            title = { Text(stringResource(R.string.lyrics_opus_local)) },
+            description = stringResource(R.string.lyrics_opus_description),
+            icon = { Icon(painterResource(R.drawable.translate), null) },
+            checked = opusLocal,
+            onCheckedChange = onOpusLocalChange,
+        )
+        if (opusLocal) {
+            TextButton(
+                onClick = {
+                    opusScope.launch {
+                        if (opusPackState == OpusPackState.READY) {
+                            OpusLyricModelPack.remove(context.applicationContext)
+                        } else {
+                            OpusLyricModelPack.install(context.applicationContext)
+                        }
+                    }
+                },
+                enabled = opusPackState != OpusPackState.DOWNLOADING,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Text(stringResource(when (opusPackState) {
+                    OpusPackState.DOWNLOADING -> R.string.lyrics_opus_downloading
+                    OpusPackState.READY -> R.string.lyrics_opus_remove
+                    else -> R.string.lyrics_opus_download
+                }))
+            }
+            if (opusPackState == OpusPackState.READY || opusPackState == OpusPackState.FAILED) {
+                Text(
+                    stringResource(if (opusPackState == OpusPackState.READY)
+                        R.string.lyrics_opus_ready else R.string.lyrics_opus_download_failed),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_russian_translation)) },
-            description = stringResource(R.string.lyrics_russian_translation_privacy),
+            description = stringResource(if (opusLocal) R.string.lyrics_opus_description else R.string.lyrics_russian_translation_privacy),
             icon = { Icon(painterResource(R.drawable.translate), null) },
             checked = russianTranslation,
             onCheckedChange = onRussianTranslationChange,
