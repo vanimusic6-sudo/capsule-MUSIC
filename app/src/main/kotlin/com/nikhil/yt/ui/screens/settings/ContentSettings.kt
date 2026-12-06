@@ -124,16 +124,10 @@ fun ContentSettings(
     val mlKitPackState by MlKitLyricsBridge.state.collectAsState()
     val mlKitScope = rememberCoroutineScope()
     LaunchedEffect(mlKitLocal) {
-        if (mlKitLocal) {
-            MlKitLyricsBridge.refresh(context.applicationContext)
-            while (mlKitLocal && MlKitLyricsBridge.state.value == MlKitPackState.DOWNLOADING) {
-                kotlinx.coroutines.delay(1000)
-                MlKitLyricsBridge.refresh(context.applicationContext)
-            }
-        }
+        if (mlKitLocal) MlKitLyricsBridge.refresh(context.applicationContext)
     }
     LaunchedEffect(mlKitLocal, mlKitPackState) {
-        if (mlKitLocal && mlKitPackState == MlKitPackState.DOWNLOADING) {
+        while (mlKitLocal && MlKitLyricsBridge.state.value == MlKitPackState.DOWNLOADING) {
             kotlinx.coroutines.delay(1500)
             MlKitLyricsBridge.refresh(context.applicationContext)
         }
