@@ -174,6 +174,7 @@ internal enum class RussianTranslationStatus { NOT_NEEDED, READY, PARTIAL, UNAVA
 internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
     preferredLineMs: Long? = null,
+    cacheNamespace: String = "google-v1",
     translate: suspend (String) -> String = ::requestRussianTranslation,
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
@@ -188,7 +189,8 @@ internal suspend fun prepareRussianTranslation(
         if (unavailable || requests >= 70 || group.all { it.russianTranslationFlow.value != null || !needsRussianTranslation(it) }) return
         val window = before + group + after
         val source = window.joinToString("\n") { it.text.replace('\n', ' ') }
-        val cached = synchronized(translationCache) { translationCache[source] }
+        val cacheKey = "$cacheNamespace\u0000$source"
+        val cached = synchronized(translationCache) { translationCache[cacheKey] }
         val translated = cached ?: run {
             requests++
             val result = try {
@@ -206,7 +208,7 @@ internal suspend fun prepareRussianTranslation(
                 return
             }
             alignRussianTranslation(result, window.size)
-                ?.also { aligned -> synchronized(translationCache) { translationCache[source] = aligned } }
+                ?.also { aligned -> synchronized(translationCache) { translationCache[cacheKey] = aligned } }
         }
         currentCoroutineContext().ensureActive()
         if (translated == null) {
@@ -264,10 +266,11 @@ internal suspend fun prepareRussianTranslation(
  */
 private val displayTranslationMutex = Mutex()
 private data class TranslationDocumentLine(val text: String, val instrumental: Boolean)
+private data class TranslationDocumentKey(val backend: String, val lines: List<TranslationDocumentLine>)
 private val displayTranslationCache =
-    object : LinkedHashMap<List<TranslationDocumentLine>, List<String?>>(8, 0.75f, true) {
+    object : LinkedHashMap<TranslationDocumentKey, List<String?>>(8, 0.75f, true) {
         override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<List<TranslationDocumentLine>, List<String?>>?,
+            eldest: MutableMap.MutableEntry<TranslationDocumentKey, List<String?>>?,
         ) = size > 8
     }
 
@@ -275,10 +278,11 @@ internal suspend fun prepareRussianTranslationForDisplay(
     lines: List<LyricsEntry>,
     preferredLineMs: Long?,
     timeoutMs: Long = 18_000L,
+    cacheNamespace: String = "google-v1",
     translate: suspend (String) -> String = ::requestRussianTranslation,
 ): RussianTranslationStatus? = withContext(Dispatchers.IO) {
     val key = if (lines.size <= 400 && lines.sumOf { it.text.length.toLong() } <= 32_000L) {
-        lines.map { TranslationDocumentLine(it.text, it.isInstrumental) }
+        TranslationDocumentKey(cacheNamespace, lines.map { TranslationDocumentLine(it.text, it.isInstrumental) })
     } else null
     withTimeoutOrNull(timeoutMs) {
         displayTranslationMutex.withLock {
@@ -290,7 +294,7 @@ internal suspend fun prepareRussianTranslationForDisplay(
                 }
                 RussianTranslationStatus.READY
             } else {
-                val status = prepareRussianTranslation(lines, preferredLineMs, translate)
+                val status = prepareRussianTranslation(lines, preferredLineMs, cacheNamespace, translate)
                 if (status == RussianTranslationStatus.READY && key != null) {
                     displayTranslationCache[key] = lines.map { it.russianTranslationFlow.value }
                 }
