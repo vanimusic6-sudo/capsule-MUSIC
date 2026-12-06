@@ -1,6 +1,6 @@
 <resources>
     <string name="lyrics_russian_reading">Произношение по-русски</string>
-    <string name="lyrics_russian_translation">Перевод на русский (онлайн)</string>
+    <string name="lyrics_russian_translation">Перевод на русский</string>
     <string name="lyrics_russian_translation_privacy">При включении текст песни отправляется в Google Переводчик.</string>
     <string name="lyrics_russian_reading_description">Японский, корейский и китайский: чтение русскими буквами.</string>
     <string name="lyrics_russian_translation_unavailable">Перевод недоступен. Проверьте интернет и откройте текст снова.</string>
@@ -9,4 +9,12 @@
     <string name="lyrics_language_translation">Перевод на русский</string>
     <string name="lyrics_language_pronunciation">Произношение</string>
     <string name="lyrics_russian_translation_partial">Доступна только часть перевода. Остальные строки показаны в оригинале.</string>
+    <string name="lyrics_opus_local">OPUS-MT Tiny (офлайн)</string>
+    <string name="lyrics_opus_description">Английский → русский. Текст песен не отправляется в сеть.</string>
+    <string name="lyrics_opus_download">Скачать языковой пакет (~23 МБ)</string>
+    <string name="lyrics_opus_downloading">Языковой пакет загружается…</string>
+    <string name="lyrics_opus_ready">Языковой пакет установлен</string>
+    <string name="lyrics_opus_download_failed">Не удалось загрузить пакет. Повторите попытку.</string>
+    <string name="lyrics_opus_remove">Удалить языковой пакет</string>
+    <string name="lyrics_opus_unavailable">Локальный перевод недоступен. Проверьте наличие пакета и язык песни.</string>
 </resources>
