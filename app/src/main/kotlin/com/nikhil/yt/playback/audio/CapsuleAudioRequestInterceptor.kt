@@ -30,6 +30,7 @@ internal class CapsuleAudioRequestInterceptor(
             // OkHttp interceptors must throw IOException, not an uncaught runtime exception.
             throw IOException(it.message, it)
         }
+        val routeGeneration = access.routeSnapshot()
         access.stopFor()?.let { throw it }
         val response = chain.proceed(request)
         val mediaHost = host == "googlevideo.com" || host.endsWith(".googlevideo.com")
@@ -50,7 +51,7 @@ internal class CapsuleAudioRequestInterceptor(
             throw AudioWireEntitlementException(signal)
         }
         if (response.code == 403 && signal !in setOf(YouTubeFailureKind.BOT_CHECK, YouTubeFailureKind.RATE_LIMITED))
-            access.recordWireRefusal()
+            access.recordWireRefusal(routeGeneration)
 
         when (signal) {
             YouTubeFailureKind.RATE_LIMITED -> {

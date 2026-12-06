@@ -69,6 +69,37 @@ class AudioAccessDisciplineTest {
         assertEquals(700_000L, policy.globalRemainingMs())
     }
 
+    @Test fun heuristicRefusalCooldownIsResetOnNetworkChangeButStaleResponsesAreIgnored() {
+        val policy = AudioAccessDiscipline({ 0L })
+        val oldRoute = policy.routeSnapshot()
+        repeat(3) { policy.recordWireRefusal(oldRoute) }
+        assertEquals(120_000L, policy.globalRemainingMs())
+        policy.onNetworkChanged()
+        assertNull(policy.stopFor())
+        repeat(3) { policy.recordWireRefusal(oldRoute) }
+        assertNull(policy.stopFor())
+        val newRoute = policy.routeSnapshot()
+        repeat(3) { policy.recordWireRefusal(newRoute) }
+        assertEquals(120_000L, policy.globalRemainingMs())
+    }
+
+    @Test fun explicitServerLimitsAndTrackVerdictsSurviveNetworkHandoff() {
+        val policy = AudioAccessDiscipline({ 0L })
+        policy.recordTrack("restricted")
+        policy.recordChallenge()
+        policy.onNetworkChanged()
+        assertEquals(120_000L, policy.globalRemainingMs())
+        policy.recordRateLimit("900", wallMs = 0L)
+        policy.onNetworkChanged()
+        assertEquals(900_000L, policy.globalRemainingMs())
+
+        val trackOnly = AudioAccessDiscipline({ 0L })
+        trackOnly.recordTrack("restricted")
+        trackOnly.onNetworkChanged()
+        assertEquals(AudioAccessStopReason.TRACK_REFUSED, trackOnly.stopFor("restricted")?.reason)
+        assertNull(trackOnly.stopFor("other"))
+    }
+
     @Test fun unrelatedNumbersDoNotTriggerRateLimit() {
         assertEquals(com.nikhil.yt.innertube.YouTubeFailureKind.NONE,
             CapsulePlaybackSafety.classifyFailure(java.io.IOException("range 429 bytes")))

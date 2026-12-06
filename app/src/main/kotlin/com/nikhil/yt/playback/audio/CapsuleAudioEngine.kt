@@ -189,6 +189,7 @@ object CapsuleAudioEngine {
     }
 
     fun onNetworkChanged() {
+        AudioAccessGate.discipline.onNetworkChanged()
         lastResolvedClientByVideoId.clear()
         CapsuleInnerTubeXPlayer.onNetworkChanged()
         // Network changes invalidate signed URLs, not the server's explicit rate-limit.

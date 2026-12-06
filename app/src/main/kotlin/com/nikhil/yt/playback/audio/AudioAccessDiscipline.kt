@@ -29,7 +29,19 @@ internal class AudioAccessDiscipline(
     init { require(trackQuietMs > 0 && burstWindowMs > 0 && globalQuietMs > 0 && burstLimit > 0) }
     private val tracks = LinkedHashMap<String, Long>(16, .75f, true)
     private val refusals = ArrayDeque<Long>()
+    // Heuristic route health is distinct from explicit server access limits.
+    private var routeQuietUntil = 0L
     private var globalUntil = 0L
+    private var routeGeneration = 0L
+
+    @Synchronized fun routeSnapshot(): Long = routeGeneration
+
+    @Synchronized fun onNetworkChanged() {
+        routeGeneration++
+        routeQuietUntil = 0L
+        refusals.clear()
+        // Explicit challenges, Retry-After and content verdicts survive handoff.
+    }
 
     @Synchronized fun recordTrack(id: String) {
         val now = nowMs()
@@ -39,13 +51,14 @@ internal class AudioAccessDiscipline(
     }
 
     /** Exactly once per actual HTTP response, never per Media3 callback. */
-    @Synchronized fun recordWireRefusal() {
+    @Synchronized fun recordWireRefusal(requestGeneration: Long = routeGeneration) {
+        if (requestGeneration != routeGeneration) return
         val now = nowMs()
         while (refusals.isNotEmpty() && now - refusals.first() >= burstWindowMs) refusals.removeFirst()
-        if (now < globalUntil) return
+        if (now < maxOf(globalUntil, routeQuietUntil)) return
         refusals.addLast(now)
         if (refusals.size >= burstLimit) {
-            globalUntil = now + globalQuietMs
+            routeQuietUntil = now + globalQuietMs
             refusals.clear()
         }
     }
@@ -72,11 +85,11 @@ internal class AudioAccessDiscipline(
         refusals.clear()
     }
 
-    @Synchronized fun globalRemainingMs(): Long = (globalUntil - nowMs()).coerceAtLeast(0L)
+    @Synchronized fun globalRemainingMs(): Long = (maxOf(globalUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L)
 
     @Synchronized fun stopFor(id: String? = null): AudioAccessStopException? {
         val now = nowMs()
-        val global = (globalUntil - now).coerceAtLeast(0L)
+        val global = (maxOf(globalUntil, routeQuietUntil) - now).coerceAtLeast(0L)
         if (global > 0L) return AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, global)
         if (id == null) return null
         val until = tracks[id] ?: return null
