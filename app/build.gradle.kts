@@ -49,6 +49,7 @@ val gitCommit: String =
 
 val localProperties = Properties()
 val capsuleApplicationId = providers.gradleProperty("capsuleApplicationId").get()
+val capsuleCt2Enabled = providers.gradleProperty("capsuleCt2Enabled").orNull == "true"
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
@@ -81,10 +82,14 @@ android {
         buildConfigField("String", "LASTFM_SECRET", "\"\"")
         buildConfigField("String", "TOGETHER_BEARER_TOKEN", "\"\"")
 
+        buildConfigField("boolean", "CAPSULE_CT2_ENABLED", capsuleCt2Enabled.toString())
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         buildConfigField("String", "CAPSULE_RELEASE_PACKAGE", "\"$capsuleApplicationId\"")
     }
 
+    if (capsuleCt2Enabled) {
+        sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/ct2/jniLibs"))
+    }
     flavorDimensions += "abi"
     productFlavors {
         create("universal") {
@@ -231,6 +236,16 @@ androidComponents {
                 variant.makeResValueKey("string", name),
                 variant.applicationId.map { ResValue(it + suffix, "Variant install identity") },
             )
+        }
+    }
+}
+
+if (capsuleCt2Enabled) {
+    tasks.named("preBuild").configure {
+        doFirst {
+            check(layout.buildDirectory.file("generated/ct2/jniLibs/arm64-v8a/libcapsulect2.so").get().asFile.isFile) {
+                "Run native/ctranslate2-jni/build.sh before enabling capsuleCt2Enabled"
+            }
         }
     }
 }
