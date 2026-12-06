@@ -2,6 +2,6 @@
 <resources>
     <string name="capsule_about_codebase">CODEBASE</string>
     <string name="capsule_about_respects">RESPECTS</string>
-    <string name="capsule_about_mozilla_credit">For Bergamot and the open Firefox Translations models that make offline lyric translation possible.</string>
-    <string name="capsule_about_translatekit_credit">For TranslateKit, the Android bridge to Bergamot.</string>
+    <string name="capsule_about_mozilla_credit">For Bergamot and Firefox Translations, and their contribution to open-source machine translation.</string>
+    <string name="capsule_about_translatekit_credit">For TranslateKit, which made our on-device translation experiment possible.</string>
 </resources>
