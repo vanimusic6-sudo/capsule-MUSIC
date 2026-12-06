@@ -5,8 +5,13 @@ import java.io.IOException
 
 internal enum class AudioAccessStopReason { TRACK_REFUSED, SERVER_COOLDOWN, ACCESS_DENIED }
 
-internal class AudioAccessStopException(val reason: AudioAccessStopReason, val remainingMs: Long = 0L) :
-    IOException("AUDIO access stopped ($reason, ${remainingMs / 1000L}s)")
+internal enum class AudioCooldownOrigin { ROUTE_REFUSALS, SERVER_CHALLENGE, SERVER_RATE_LIMIT }
+
+internal class AudioAccessStopException(
+    val reason: AudioAccessStopReason,
+    val remainingMs: Long = 0L,
+    val cooldownOrigin: AudioCooldownOrigin? = null,
+) : IOException("AUDIO access stopped (${cooldownOrigin ?: reason}, ${remainingMs / 1000L}s)")
 
 internal fun Throwable.audioAccessStopOrNull(): AudioAccessStopException? =
     generateSequence(this as Throwable?) { it.cause }.take(12)
@@ -25,13 +30,15 @@ internal class AudioAccessDiscipline(
     private val burstWindowMs: Long = 60_000L,
     private val globalQuietMs: Long = 120_000L,
     private val burstLimit: Int = 3,
+    private val routeQuietMs: Long = 15_000L,
 ) {
-    init { require(trackQuietMs > 0 && burstWindowMs > 0 && globalQuietMs > 0 && burstLimit > 0) }
+    init { require(trackQuietMs > 0 && burstWindowMs > 0 && globalQuietMs > 0 && burstLimit > 0 && routeQuietMs > 0) }
     private val tracks = LinkedHashMap<String, Long>(16, .75f, true)
     private val refusals = ArrayDeque<Long>()
     // Heuristic route health is distinct from explicit server access limits.
     private var routeQuietUntil = 0L
-    private var globalUntil = 0L
+    private var challengeUntil = 0L
+    private var rateLimitUntil = 0L
     private var routeGeneration = 0L
 
     @Synchronized fun routeSnapshot(): Long = routeGeneration
@@ -55,16 +62,16 @@ internal class AudioAccessDiscipline(
         if (requestGeneration != routeGeneration) return
         val now = nowMs()
         while (refusals.isNotEmpty() && now - refusals.first() >= burstWindowMs) refusals.removeFirst()
-        if (now < maxOf(globalUntil, routeQuietUntil)) return
+        if (now < maxOf(challengeUntil, rateLimitUntil, routeQuietUntil)) return
         refusals.addLast(now)
         if (refusals.size >= burstLimit) {
-            routeQuietUntil = now + globalQuietMs
+            routeQuietUntil = now + routeQuietMs
             refusals.clear()
         }
     }
 
     @Synchronized fun recordChallenge() {
-        globalUntil = maxOf(globalUntil, nowMs() + globalQuietMs)
+        challengeUntil = maxOf(challengeUntil, nowMs() + globalQuietMs)
         refusals.clear()
     }
 
@@ -81,20 +88,28 @@ internal class AudioAccessDiscipline(
         val now = nowMs()
         val duration = maxOf(600_000L, delayMs)
         val until = if (now > Long.MAX_VALUE - duration) Long.MAX_VALUE else now + duration
-        globalUntil = maxOf(globalUntil, until)
+        rateLimitUntil = maxOf(rateLimitUntil, until)
         refusals.clear()
     }
 
-    @Synchronized fun globalRemainingMs(): Long = (maxOf(globalUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L)
+    @Synchronized fun globalRemainingMs(): Long =
+        (maxOf(challengeUntil, rateLimitUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L)
 
     @Synchronized fun stopFor(id: String? = null): AudioAccessStopException? {
         val now = nowMs()
-        val global = (maxOf(globalUntil, routeQuietUntil) - now).coerceAtLeast(0L)
-        if (global > 0L) return AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, global)
+        val until = maxOf(challengeUntil, rateLimitUntil, routeQuietUntil)
+        if (until > now) {
+            val origin = when (until) {
+                rateLimitUntil -> AudioCooldownOrigin.SERVER_RATE_LIMIT
+                challengeUntil -> AudioCooldownOrigin.SERVER_CHALLENGE
+                else -> AudioCooldownOrigin.ROUTE_REFUSALS
+            }
+            return AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, until - now, origin)
+        }
         if (id == null) return null
-        val until = tracks[id] ?: return null
-        if (until <= now) { tracks.remove(id); return null }
-        return AudioAccessStopException(AudioAccessStopReason.TRACK_REFUSED, until - now)
+        val trackUntil = tracks[id] ?: return null
+        if (trackUntil <= now) { tracks.remove(id); return null }
+        return AudioAccessStopException(AudioAccessStopReason.TRACK_REFUSED, trackUntil - now)
     }
 }
 

@@ -36,7 +36,8 @@ class AudioAccessDisciplineTest {
         assertNull(policy.stopFor())
         policy.recordWireRefusal()
         assertEquals(AudioAccessStopReason.SERVER_COOLDOWN, policy.stopFor("unrelated")?.reason)
-        now += 119_999L
+        assertEquals(AudioCooldownOrigin.ROUTE_REFUSALS, policy.stopFor()?.cooldownOrigin)
+        now += 14_999L
         policy.recordWireRefusal() // in-flight response does not endlessly extend a burst
         assertEquals(1L, policy.globalRemainingMs())
         now++
@@ -73,14 +74,14 @@ class AudioAccessDisciplineTest {
         val policy = AudioAccessDiscipline({ 0L })
         val oldRoute = policy.routeSnapshot()
         repeat(3) { policy.recordWireRefusal(oldRoute) }
-        assertEquals(120_000L, policy.globalRemainingMs())
+        assertEquals(15_000L, policy.globalRemainingMs())
         policy.onNetworkChanged()
         assertNull(policy.stopFor())
         repeat(3) { policy.recordWireRefusal(oldRoute) }
         assertNull(policy.stopFor())
         val newRoute = policy.routeSnapshot()
         repeat(3) { policy.recordWireRefusal(newRoute) }
-        assertEquals(120_000L, policy.globalRemainingMs())
+        assertEquals(15_000L, policy.globalRemainingMs())
     }
 
     @Test fun explicitServerLimitsAndTrackVerdictsSurviveNetworkHandoff() {
@@ -89,15 +90,29 @@ class AudioAccessDisciplineTest {
         policy.recordChallenge()
         policy.onNetworkChanged()
         assertEquals(120_000L, policy.globalRemainingMs())
+        assertEquals(AudioCooldownOrigin.SERVER_CHALLENGE, policy.stopFor()?.cooldownOrigin)
         policy.recordRateLimit("900", wallMs = 0L)
         policy.onNetworkChanged()
         assertEquals(900_000L, policy.globalRemainingMs())
+        assertEquals(AudioCooldownOrigin.SERVER_RATE_LIMIT, policy.stopFor()?.cooldownOrigin)
 
         val trackOnly = AudioAccessDiscipline({ 0L })
         trackOnly.recordTrack("restricted")
         trackOnly.onNetworkChanged()
         assertEquals(AudioAccessStopReason.TRACK_REFUSED, trackOnly.stopFor("restricted")?.reason)
         assertNull(trackOnly.stopFor("other"))
+    }
+
+    @Test fun invisibleVpnExitChangeCannotRetainHeuristicForTwoMinutes() {
+        var now = 0L
+        val policy = AudioAccessDiscipline({ now })
+        repeat(3) { policy.recordWireRefusal() }
+        assertEquals(15_000L, policy.globalRemainingMs())
+        now += 15_000L
+        assertNull(policy.stopFor())
+        policy.recordRateLimit("900", wallMs = 0L)
+        now += 15_000L
+        assertEquals(885_000L, policy.globalRemainingMs())
     }
 
     @Test fun unrelatedNumbersDoNotTriggerRateLimit() {

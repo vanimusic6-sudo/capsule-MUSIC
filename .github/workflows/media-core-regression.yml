@@ -71,6 +71,8 @@ jobs:
           --tests 'com.nikhil.yt.playback.audio.CapsuleSabrAudioDataSourceTest'
           --tests 'com.nikhil.yt.playback.audio.CapsuleSabrRoutePolicyTest'
           --tests 'com.nikhil.yt.playback.audio.AudioCdnRecoveryTest'
+          --tests 'com.nikhil.yt.playback.audio.AudioAccessDisciplineTest'
+          --tests 'com.nikhil.yt.playback.audio.CapsulePlaybackSafetyTest'
           --tests 'com.nikhil.yt.playback.AudioBufferStallPolicyTest'
           --tests 'com.nikhil.yt.playback.AudioCdnRecoveryPlanTest'
           --tests 'com.nikhil.yt.playback.DownloadUtilSingletonTest'

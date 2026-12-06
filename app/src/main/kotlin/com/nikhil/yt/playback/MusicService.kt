@@ -2462,7 +2462,14 @@ class MusicService :
         }
 
         scope.launch {
+            var wasConnected: Boolean? = null
             connectivityObserver.networkStatus.collect { isConnected ->
+                // Some VPNs revalidate the existing Android Network rather than replace it.
+                // Clear only advisory route history after a real offline -> online transition.
+                if (wasConnected == false && isConnected) {
+                    com.nikhil.yt.playback.audio.AudioAccessGate.discipline.onNetworkChanged()
+                }
+                wasConnected = isConnected
                 isNetworkConnected.value = isConnected
                 offlinePlaybackQueue.connectivityChanged(isConnected)
                 playbackRecoveryCoordinator.onConnectivityChanged(isConnected)
@@ -5092,8 +5099,8 @@ class MusicService :
             playbackRecoveryCoordinator.cancelNetworkRecovery()
             audioResolveCoordinator.cancelAll()
             currentMediaId?.let(playbackUrlCache::remove)
-            Timber.tag("PlaybackRecovery").w("AUDIO access-stop id=%s status=%s reason=%s; no automatic retry",
-                currentMediaId ?: "none", httpStatusCode, accessStop?.reason)
+            Timber.tag("PlaybackRecovery").w("AUDIO access-stop id=%s status=%s reason=%s origin=%s remainingMs=%d; no automatic retry",
+                currentMediaId ?: "none", httpStatusCode, accessStop?.reason, accessStop?.cooldownOrigin, accessStop?.remainingMs ?: 0L)
             pausePlaybackFor("audio-access-stop")
             return
         }
