@@ -60,7 +60,7 @@ set(SPM_BUILD_TEST OFF CACHE BOOL "" FORCE)
 set(SPM_ENABLE_NFKC_COMPILE OFF CACHE BOOL "" FORCE)
 add_subdirectory(${SPM_SRC} sentencepiece EXCLUDE_FROM_ALL)
 
-add_library(capsulect2 SHARED ct2_jni.cpp)
+add_library(capsulect2 SHARED capsule_jni.cpp)
 target_include_directories(capsulect2 PRIVATE ${SPM_SRC}/src ${SPM_SRC})
 target_link_libraries(capsulect2 PRIVATE ctranslate2 sentencepiece-static)
 set_target_properties(capsulect2 PROPERTIES CXX_VISIBILITY_PRESET hidden CXX_STANDARD 17)
