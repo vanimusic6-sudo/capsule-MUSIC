@@ -526,6 +526,7 @@ val LyricsRussianTranslationKey = booleanPreferencesKey("lyricsRussianTranslatio
 val RetiredLyricsTranslationEngineKey = stringPreferencesKey("lyricsTranslationEngineV1")
 // Read only for migration; never silently enable online translation for local-only users.
 val RetiredLyricsLocalKey = booleanPreferencesKey("lyricsOpusLocalV1")
+val LyricsCt2LocalKey = booleanPreferencesKey("lyricsCt2LocalV1")
 val LyricsLanguageOrderKey = stringPreferencesKey("lyricsLanguageOrderV1")
 
 // Queue lyrics pre-load settings
