@@ -2,6 +2,7 @@
 package com.nikhil.yt.playback
 
 import androidx.media3.common.Player
+import com.nikhil.yt.extensions.togglePlayPause
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,14 +16,15 @@ class PlaybackSourceRetryTest {
         var prepares = 0
         var replacements = 0
         var seeks = 0
+        val calls = mutableListOf<String>()
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
             when (method.name) {
                 "getPlaybackState" -> state
                 "getCurrentMediaItemIndex" -> 3
                 "getCurrentPosition" -> 12_345L
                 "getPlayWhenReady" -> intent
-                "setPlayWhenReady" -> { intent = args!![0] as Boolean; null }
-                "prepare" -> { prepares++; null }
+                "setPlayWhenReady" -> { calls += "intent"; intent = args!![0] as Boolean; null }
+                "prepare" -> { calls += "prepare"; prepares++; null }
                 "seekTo" -> { seeks++; null }
                 "setMediaItems", "setMediaItem", "clearMediaItems" -> { replacements++; null }
                 else -> error("Unexpected Player call: ${method.name}")
@@ -39,6 +41,17 @@ class PlaybackSourceRetryTest {
         assertEquals(0, decoder.seeks)
         assertEquals(1, decoder.prepares)
         assertTrue(decoder.intent)
+    }
+
+    @Test fun automaticIdleRecoveryMatchesManualPlayEvenAfterInternalPositionCorrection() {
+        val manual = Decoder(Player.STATE_IDLE)
+        manual.player.togglePlayPause()
+        val automatic = Decoder(Player.STATE_IDLE).apply { intent = true }
+        prepareAudioSourceRetry(automatic.player, 3, 12_000L, true, true) { fail("Unexpected rebuild") }
+        assertEquals(listOf("prepare", "intent"), manual.calls)
+        assertEquals(manual.calls, automatic.calls)
+        assertEquals(0, automatic.seeks)
+        assertTrue(automatic.intent)
     }
 
     @Test fun retryDoesNotResumeAnExplicitlyPausedTrack() {

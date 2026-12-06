@@ -2,6 +2,7 @@
 package com.nikhil.yt.playback
 
 import androidx.media3.common.Player
+import com.nikhil.yt.extensions.prepareIdlePlayback
 
 /** An errored IDLE source is discarded by prepare(); rebuilding its queue is unnecessary.
  * Only a stuck active source needs full recreation. Preserve the captured play intent. */
@@ -13,7 +14,11 @@ internal fun prepareAudioSourceRetry(
     forceRecreateSources: Boolean,
     recreate: () -> Unit,
 ) {
-    if (forceRecreateSources && player.playbackState != Player.STATE_IDLE) {
+    if (player.playbackState == Player.STATE_IDLE) {
+        // Retain the live position (Media3 may correct it while entering IDLE).
+        // A synthetic seek here can invalidate or cancel the retry itself.
+        prepareIdlePlayback(player, playWhenReady)
+    } else if (forceRecreateSources) {
         recreate()
     } else {
         if (player.currentMediaItemIndex != index || player.currentPosition != positionMs) {

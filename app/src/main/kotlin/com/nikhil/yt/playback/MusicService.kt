@@ -557,6 +557,8 @@ class MusicService :
     private val binder = MusicBinder()
     private val togetherShutdownGate = TogetherShutdownGate()
     private val playbackPositionGeneration = PlaybackPositionGeneration()
+    // Media3's internal error/reset discontinuities are not user seeks.
+    private val streamRetryIntentGeneration = PlaybackPositionGeneration()
 
     private lateinit var connectivityManager: ConnectivityManager
     lateinit var connectivityObserver: NetworkConnectivityObserver
@@ -4773,7 +4775,18 @@ class MusicService :
         player.pause()
     }
 
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int,
+    ) {
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            streamRetryIntentGeneration.markDiscontinuity()
+        }
+    }
+
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) streamRetryIntentGeneration.markDiscontinuity()
         Timber.tag("PlaybackIntent").i(
             "intent play=%s reason=%d id=%s state=%d positionMs=%d focus=%s " +
                 "deviceVolume=%d deviceMuted=%s systemVolume=%d systemMuted=%s videoOwns=%s",
@@ -5113,7 +5126,7 @@ class MusicService :
                         refreshCipherConfig = false,
                         retryReason = "cdn signed URL rejected (403)",
                         retryDelayMs = minOf(FIRST_SIGNED_URL_REJECTION_DELAY_MS, retryDelay),
-                        forceRecreateSources = true,
+                        idleResumeOnly = true,
                     )
                     return
                 }
@@ -6487,11 +6500,13 @@ class MusicService :
         retryReason: String,
         retryDelayMs: Long,
         forceRecreateSources: Boolean = false,
+        idleResumeOnly: Boolean = false,
     ) {
         val retryPosition = player.currentPosition
         val retryIndex = player.currentMediaItemIndex
         val retryPlayWhenReady = player.playWhenReady
-        val retryPositionGeneration = playbackPositionGeneration.snapshot()
+        val retryPositionGeneration = streamRetryIntentGeneration.snapshot()
+        val originalError = player.playerError
 
         streamRetryJob?.cancel()
         streamRetryJob =
@@ -6543,12 +6558,16 @@ class MusicService :
                 if (
                     player.currentMediaItem?.mediaId != mediaId ||
                     player.currentMediaItemIndex != retryIndex ||
-                    !playbackPositionGeneration.isCurrent(retryPositionGeneration) ||
+                    !streamRetryIntentGeneration.isCurrent(retryPositionGeneration) ||
                     player.playWhenReady != retryPlayWhenReady ||
                     CapsuleAudioEngine.playbackBlockedExceptionOrNull() != null
                 ) {
                     Timber.tag("MusicService").i(
-                        "Skipping stale stream retry for $mediaId after $retryReason",
+                        "Skipping stream retry id=%s reason=%s sameSelection=%s intentCurrent=%s play=%s state=%d",
+                        mediaId, retryReason,
+                        player.currentMediaItem?.mediaId == mediaId && player.currentMediaItemIndex == retryIndex,
+                        streamRetryIntentGeneration.isCurrent(retryPositionGeneration),
+                        player.playWhenReady, player.playbackState,
                     )
                     return@launch
                 }
@@ -6557,6 +6576,20 @@ class MusicService :
                 // while this retry is waiting. Recheck all access gates before prepare.
                 if (com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(mediaId) != null) {
                     pausePlaybackFor("stream-retry-access-stop")
+                    return@launch
+                }
+                if (idleResumeOnly) {
+                    // Use the exact same prepare -> play order as the normal Play button.
+                    // Never seek, replace the queue, or restart a player that already recovered.
+                    if (player.playbackState != Player.STATE_IDLE ||
+                        !retryPlayWhenReady || player.playerError == null ||
+                        (originalError != null && player.playerError !== originalError)
+                    ) {
+                        Timber.tag("PlaybackRecovery").i("CDN idle resume no longer needed id=%s state=%d", mediaId, player.playbackState)
+                        return@launch
+                    }
+                    com.nikhil.yt.extensions.prepareIdlePlayback(player, true)
+                    Timber.tag("PlaybackRecovery").i("CDN idle resume invoked id=%s", mediaId)
                     return@launch
                 }
                 prepareAudioSourceRetry(

@@ -18,9 +18,16 @@ import androidx.media3.common.Timeline
 import com.nikhil.yt.models.MediaMetadata
 import java.util.ArrayDeque
 
+/** Resume the existing idle source exactly as a normal Play press does. */
+internal fun prepareIdlePlayback(player: Player, wantsPlayback: Boolean) {
+    player.prepare()
+    player.playWhenReady = wantsPlayback
+}
+
 fun Player.togglePlayPause() {
     if (!playWhenReady && playbackState == Player.STATE_IDLE) {
-        prepare()
+        prepareIdlePlayback(this, true)
+        return
     }
     playWhenReady = !playWhenReady
 }
