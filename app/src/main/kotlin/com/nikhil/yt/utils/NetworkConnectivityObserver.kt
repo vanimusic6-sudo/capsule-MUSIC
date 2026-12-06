@@ -27,7 +27,7 @@ class NetworkConnectivityObserver(context: Context) {
 
     private val initialNetwork = connectivityManager.activeNetwork
     private val _networkStatus =
-        MutableStateFlow(isValidatedInternetNetwork(initialNetwork))
+        MutableStateFlow(hasInternetRoute(initialNetwork))
     val networkStatus: StateFlow<Boolean> = _networkStatus.asStateFlow()
 
     /*
@@ -100,7 +100,7 @@ class NetworkConnectivityObserver(context: Context) {
      * Check current connectivity state synchronously
      */
     fun isCurrentlyConnected(): Boolean =
-        isValidatedInternetNetwork(connectivityManager.activeNetwork)
+        hasInternetRoute(connectivityManager.activeNetwork)
 
     private fun publish(
         network: Network?,
@@ -112,19 +112,20 @@ class NetworkConnectivityObserver(context: Context) {
             _activeRoute.value = network?.let { Route(it.networkHandle, connectivityManager.getLinkProperties(it)?.httpProxy) }
         }
         _activeNetworkId.value = handle
-        _networkStatus.value = isValidatedInternetNetwork(capabilities)
+        _networkStatus.value = hasInternetRoute(capabilities)
     }
 
-    private fun isValidatedInternetNetwork(network: Network?): Boolean =
-        isValidatedInternetNetwork(
+    private fun hasInternetRoute(network: Network?): Boolean =
+        hasInternetRoute(
             network?.let { connectivityManager.getNetworkCapabilities(it) },
         )
 
-    private fun isValidatedInternetNetwork(
+    private fun hasInternetRoute(
         capabilities: NetworkCapabilities?,
     ): Boolean =
         capabilities?.let {
-            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            // Android validation probes are not proof of YouTube reachability.
+            // A configured Internet route may work through a VPN without VALIDATED.
+            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } == true
 }

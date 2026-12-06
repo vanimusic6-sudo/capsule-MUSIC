@@ -1429,7 +1429,8 @@ class MusicService :
                 // when the error is only a timeout/reset, not an access verdict.
                 // One restart without extracting again, then a lower quality
                 // within the same clip and a finite recovery budget.
-                if (transientTransport && stream.delivery != com.nikhil.yt.innertube.video.CapsuleVideoDelivery.SABR &&
+                if (transientTransport && (stream.videoFormat.height ?: stream.maxHeight) <= 360 &&
+                    stream.delivery != com.nikhil.yt.innertube.video.CapsuleVideoDelivery.SABR &&
                     activeVideoTransportContext == videoTransportContext() &&
                     com.nikhil.yt.innertube.video.VideoStreamValidation.isFresh(stream.expiresAtMs)) {
                     if (attempt == 1 && lease == videoSessionGeneration &&
@@ -1445,7 +1446,8 @@ class MusicService :
                 }
                 val refreshWebFirst = false
                 val recoveryQuality = com.nikhil.yt.playback.video.capsuleVideoRecoveryQuality(
-                    capsuleVideoQuality, stream.videoFormat.height ?: stream.maxHeight, attempt,
+                    capsuleVideoQuality, stream.videoFormat.height ?: stream.maxHeight,
+                    if (transientTransport) 3 else attempt,
                 )
                 Timber.tag("CapsuleVideo").i(
                     "VIDEO recover clip=%s attempt=%s backend=%s refreshWeb=%s",
@@ -2466,6 +2468,7 @@ class MusicService :
 
         scope.launch {
             var wasConnected: Boolean? = null
+            var offlineProjectionJob: Job? = null
             connectivityObserver.networkStatus.collect { isConnected ->
                 // Some VPNs revalidate the existing Android Network rather than replace it.
                 // Clear only advisory route history after a real offline -> online transition.
@@ -2474,7 +2477,16 @@ class MusicService :
                 }
                 wasConnected = isConnected
                 isNetworkConnected.value = isConnected
-                offlinePlaybackQueue.connectivityChanged(isConnected)
+                offlineProjectionJob?.cancel()
+                if (isConnected) {
+                    offlinePlaybackQueue.connectivityChanged(true)
+                } else {
+                    // Brief handoffs must not replace the queue or change the selected song.
+                    offlineProjectionJob = scope.launch {
+                        delay(5_000L)
+                        if (!connectivityObserver.isCurrentlyConnected()) offlinePlaybackQueue.connectivityChanged(false)
+                    }
+                }
                 playbackRecoveryCoordinator.onConnectivityChanged(isConnected)
                 // BUFFERING may begin before the connectivity observer emits its first value.
                 // Arm or cancel the stall check when the actual route status arrives.
@@ -3014,17 +3026,19 @@ class MusicService :
 
     private fun handleTerminalPlaybackError(
         autoSkipAfterCdnExhaustion: Boolean = false,
+        confirmedUnavailable: Boolean = false,
     ) {
         val mediaId = player.currentMediaItem?.mediaId
         val manualRetry = manuallyRetriedSelection ==
             (mediaId to player.currentMediaItemIndex)
-        val autoSkipRequested =
-            (autoSkipAfterCdnExhaustion && isNetworkConnected.value && player.playWhenReady) ||
-                dataStore.get(AutoSkipNextOnErrorKey, ReleasePlaybackDefaults.autoSkipOnError)
+        // Respect the actual auto-skip setting and playback intent, including repeat-one.
+        val autoSkipRequested = player.playWhenReady && isNetworkConnected.value &&
+            player.repeatMode != Player.REPEAT_MODE_ONE &&
+            dataStore.get(AutoSkipNextOnErrorKey, ReleasePlaybackDefaults.autoSkipOnError)
         val queueSkipAllowed = mayAutoSkipAfterTerminalFailure(
             autoSkipRequested = autoSkipRequested,
-            rejectedStream = mediaId != null && queueSkipBlockedForMediaId == mediaId,
-            manualRetry = manualRetry,
+            rejectedStream = !confirmedUnavailable && mediaId != null && queueSkipBlockedForMediaId == mediaId,
+            manualRetry = !confirmedUnavailable && manualRetry,
         )
         val decision = playbackRecoveryCoordinator.recordTerminalFailure(
             mediaId = mediaId,
@@ -5236,6 +5250,15 @@ class MusicService :
             return
         }
 
+        if (currentMediaId != null &&
+            PlaybackFailureClassifier.classify(error, isSignedIntoYouTube()) == PlaybackFailureKind.UNAVAILABLE &&
+            connectivityObserver.isCurrentlyConnected() &&
+            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(currentMediaId) == null
+        ) {
+            // A confirmed item verdict supersedes old CDN-retry bookkeeping for this selection.
+            handleTerminalPlaybackError(confirmedUnavailable = true)
+            return
+        }
         if (currentMediaId != null && error.isNoPlayableStreamFailure()) {
             /*
              * An answer of "this needs an account" is settled, and asking the same way again gets

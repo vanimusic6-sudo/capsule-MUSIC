@@ -72,6 +72,23 @@ class CapsuleVideoResolveCoordinatorTest {
     }
 
     @Test
+    fun slowVideoStartupRetriesOnceAt360WithoutPublishingIntermediateError() = runTest {
+        val qualities = mutableListOf<CapsuleVideoQuality>()
+        var published = 0
+        val coordinator = CapsuleVideoResolveCoordinator(
+            scopeProvider = { this },
+            resolver = { request ->
+                qualities += request.quality
+                Result.failure(java.net.SocketTimeoutException("slow transport"))
+            },
+        )
+        coordinator.resolve(request("clip"), isRelevant = { true }) { published++ }
+        advanceUntilIdle()
+        assertEquals(listOf(CapsuleVideoQuality.AUTO, CapsuleVideoQuality.P360), qualities)
+        assertEquals(1, published)
+    }
+
+    @Test
     fun irrelevantResultIsDropped() = runTest {
         val published = mutableListOf<String>()
         val coordinator =

@@ -18,3 +18,17 @@ internal fun capsuleVideoRecoveryQuality(
         else -> CapsuleVideoQuality.P480
     }
 }
+
+
+/** Only an explicitly classified network failure earns a second startup attempt.
+ * Never retry denied access, bot checks, rate limits, TLS or unknown backend errors. */
+internal fun canRetryInitialVideoResolve(failure: Throwable): Boolean {
+    if (isVideoAccessStop(failure)) return false
+    val chain = generateSequence(failure) { it.cause }.take(12).toList()
+    if (chain.any { it is javax.net.ssl.SSLException || it is java.net.ProtocolException }) return false
+    return chain.any {
+        (it is YouTubeVideoResolver.VideoBackendException && it.failure == CapsuleVideoFailure.NETWORK) ||
+            it is java.net.SocketTimeoutException || it is java.net.UnknownHostException ||
+            it is java.net.ConnectException
+    }
+}

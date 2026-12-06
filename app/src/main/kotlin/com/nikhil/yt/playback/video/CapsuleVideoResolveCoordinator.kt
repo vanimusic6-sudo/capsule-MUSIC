@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.nikhil.yt.innertube.CapsuleVideoRequestGuard
 import kotlinx.coroutines.withContext
 
 internal data class CapsuleVideoResolveRequest(
@@ -73,15 +75,26 @@ internal class CapsuleVideoResolveCoordinator(
         val requestGeneration = ++generation
         val launched =
             scopeProvider().launch(start = CoroutineStart.LAZY) {
-                val result =
+                suspend fun attempt(value: CapsuleVideoResolveRequest): Result<YouTubeVideoResolver.ResolvedVideo> =
                     try {
-                        resolver(request)
+                        resolver(value)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Throwable) {
                         Result.failure(failure)
                     }
 
+                var result = attempt(request)
+                if (generation == requestGeneration && isRelevant() &&
+                    result.exceptionOrNull()?.let(::canRetryInitialVideoResolve) == true &&
+                    !CapsuleVideoRequestGuard.isBlocked()
+                ) {
+                    delay(750L)
+                    if (generation != requestGeneration || !isRelevant()) return@launch
+                    if (!CapsuleVideoRequestGuard.isBlocked()) {
+                        result = attempt(request.copy(quality = CapsuleVideoQuality.P360))
+                    }
+                }
                 if (generation != requestGeneration) return@launch
                 job = null
                 if (!isRelevant()) return@launch
