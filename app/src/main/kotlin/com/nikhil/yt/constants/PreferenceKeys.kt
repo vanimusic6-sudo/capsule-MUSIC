@@ -522,7 +522,8 @@ val LyricsRomanizeJapaneseKey = booleanPreferencesKey("lyricsRomanizeJapanese")
 val LyricsRomanizeKoreanKey = booleanPreferencesKey("lyricsRomanizeKorean")
 val LyricsRussianReadingKey = booleanPreferencesKey("lyricsRussianReadingV1")
 val LyricsRussianTranslationKey = booleanPreferencesKey("lyricsRussianTranslationV1")
-val LyricsOpusLocalKey = booleanPreferencesKey("lyricsOpusLocalV1")
+// Keep the old storage key so retiring OPUS cannot silently switch offline users to online translation.
+val LyricsMlKitLocalKey = booleanPreferencesKey("lyricsOpusLocalV1")
 // Migration only: prevent an offline-only user from silently switching to network translation.
 val RetiredLyricsTranslationEngineKey = stringPreferencesKey("lyricsTranslationEngineV1")
 val LyricsLanguageOrderKey = stringPreferencesKey("lyricsLanguageOrderV1")
