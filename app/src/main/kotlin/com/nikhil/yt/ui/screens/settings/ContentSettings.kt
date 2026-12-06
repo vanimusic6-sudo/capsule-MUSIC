@@ -52,6 +52,8 @@ import com.nikhil.yt.LocalPlayerAwareWindowInsets
 import com.nikhil.yt.R
 import com.nikhil.yt.constants.*
 import com.nikhil.yt.lyrics.LyricLanguageOrder
+import com.nikhil.yt.lyrics.LyricTranslationEngine
+import com.nikhil.yt.lyrics.bergamotSupported
 import com.nikhil.yt.ui.component.*
 import com.nikhil.yt.ui.utils.backToMain
 import com.nikhil.yt.utils.rememberEnumPreference
@@ -112,6 +114,7 @@ fun ContentSettings(
     val (languageOrder, onLanguageOrderChange) = rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
     val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
+    val (translationEngine, onTranslationEngineChange) = rememberEnumPreference(LyricsTranslationEngineKey, LyricTranslationEngine.GOOGLE)
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, defaultValue = true)
@@ -296,11 +299,31 @@ fun ContentSettings(
         )
         SwitchPreference(
             title = { Text(stringResource(R.string.lyrics_russian_translation)) },
-            description = stringResource(R.string.lyrics_russian_translation_privacy),
+            description = stringResource(when (translationEngine) {
+                LyricTranslationEngine.GOOGLE -> R.string.lyrics_russian_translation_privacy
+                LyricTranslationEngine.BERGAMOT -> R.string.lyrics_engine_bergamot_desc
+                LyricTranslationEngine.HYBRID -> R.string.lyrics_engine_hybrid_desc
+            }),
             icon = { Icon(painterResource(R.drawable.translate), null) },
             checked = russianTranslation,
             onCheckedChange = onRussianTranslationChange,
         )
+        if (russianTranslation && bergamotSupported()) {
+            ListPreference(
+                title = { Text(stringResource(R.string.lyrics_engine_title)) },
+                icon = { Icon(painterResource(R.drawable.translate), null) },
+                selectedValue = translationEngine,
+                values = LyricTranslationEngine.entries.toList(),
+                valueText = { engine ->
+                    stringResource(when (engine) {
+                        LyricTranslationEngine.GOOGLE -> R.string.lyrics_engine_google
+                        LyricTranslationEngine.BERGAMOT -> R.string.lyrics_engine_bergamot
+                        LyricTranslationEngine.HYBRID -> R.string.lyrics_engine_hybrid
+                    })
+                },
+                onValueSelected = onTranslationEngineChange,
+            )
+        }
         if (advancedSettings) {
                 SwitchPreference(
                     title = { Text("Better Lyrics · Portato (QQ)") },
