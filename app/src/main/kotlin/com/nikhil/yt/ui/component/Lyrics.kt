@@ -177,6 +177,7 @@ import com.nikhil.yt.constants.LyricsRomanizeJapaneseKey
 import com.nikhil.yt.constants.LyricsRomanizeKoreanKey
 import com.nikhil.yt.constants.LyricsRussianReadingKey
 import com.nikhil.yt.constants.LyricsRussianTranslationKey
+import com.nikhil.yt.constants.RetiredLyricsTranslationEngineKey
 import com.nikhil.yt.constants.LyricsLanguageOrderKey
 import com.nikhil.yt.lyrics.LyricLanguageOrder
 import com.nikhil.yt.lyrics.primaryLyricAuxiliary
@@ -664,7 +665,9 @@ fun Lyrics(
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
     val russianReading by rememberPreference(LyricsRussianReadingKey, java.util.Locale.getDefault().language == "ru")
-    val russianTranslation by rememberPreference(LyricsRussianTranslationKey, false)
+    val translationEnabled by rememberPreference(LyricsRussianTranslationKey, false)
+    val retiredTranslationEngine by rememberPreference(RetiredLyricsTranslationEngineKey, "GOOGLE")
+    val russianTranslation = translationEnabled && retiredTranslationEngine.equals("GOOGLE", ignoreCase = true)
     val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
 
