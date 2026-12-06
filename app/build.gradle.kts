@@ -88,7 +88,9 @@ android {
     }
 
     if (capsuleCt2Enabled) {
-        sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/ct2/jniLibs"))
+        // The native library is prepared before Gradle by native/ctranslate2-jni/build.sh.
+        // Android SourceSet accepts a concrete directory, not a Gradle Provider.
+        sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/ct2/jniLibs").get().asFile)
     }
     flavorDimensions += "abi"
     productFlavors {
