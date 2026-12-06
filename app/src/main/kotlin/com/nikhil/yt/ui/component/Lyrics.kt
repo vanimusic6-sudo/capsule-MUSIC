@@ -3322,6 +3322,17 @@ fun Lyrics(
             }
         }
 
+            if (mlKitLocal && russianTranslation && translationPrepared && hasDisplayableLyrics) {
+                Text(
+                    text = stringResource(R.string.lyrics_mlkit_attribution),
+                    color = lyricsBaseColor,
+                    fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+
             if (languagePreparationPending && showLanguageLoader) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     androidx.compose.material3.CircularProgressIndicator(
