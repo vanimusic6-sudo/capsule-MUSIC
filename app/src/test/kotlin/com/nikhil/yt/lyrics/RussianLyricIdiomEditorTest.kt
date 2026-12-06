@@ -48,4 +48,25 @@ class RussianLyricIdiomEditorTest {
         assertEquals(1500L, line.time)
         assertEquals("You call me good for nothing, a waste of space", line.text)
     }
+
+    @Test fun colloquialLyricsKeepTheirIdiomaticMeaning() {
+        assertEquals("Somebody should have supported you",
+            normalizeLyricTranslationSource("Somebody shoulda had your back"))
+        assertEquals("Maybe it was me who was messing everything up",
+            normalizeLyricTranslationSource("Maybe it was me who was fucking up"))
+        assertEquals("Кто-то должен был тебя поддержать",
+            refineRussianLyricTranslation("Somebody shoulda had your back", "Кто-то должен был приличить тебя спиной"))
+        assertEquals("Кто-то должен был тебя поддержать",
+            refineRussianLyricTranslation("Somebody shoulda had your back", "Кто-то должен был прикрыть вашу спину"))
+        assertEquals("Может, это я всё портил",
+            refineRussianLyricTranslation("Maybe it was me who was fucking up", "Может быть, это я трахался."))
+    }
+
+    @Test fun literalAnatomicalUsesAndAlreadyGoodTranslationsArePreserved() {
+        val literal = "Somebody shoulda had your back examined"
+        assertEquals("Somebody should have had your back examined", normalizeLyricTranslationSource(literal))
+        assertEquals("У тебя болит спина", refineRussianLyricTranslation("Your back hurts", "У тебя болит спина"))
+        assertEquals("Может, это я всё испортил", refineRussianLyricTranslation(
+            "Maybe it was me who was fucking up", "Может, это я всё испортил"))
+    }
 }
