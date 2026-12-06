@@ -178,6 +178,8 @@ import com.nikhil.yt.constants.LyricsRomanizeKoreanKey
 import com.nikhil.yt.constants.LyricsRussianReadingKey
 import com.nikhil.yt.constants.LyricsRussianTranslationKey
 import com.nikhil.yt.constants.RetiredLyricsTranslationEngineKey
+import com.nikhil.yt.utils.dataStore
+import kotlinx.coroutines.flow.first
 import com.nikhil.yt.constants.LyricsLanguageOrderKey
 import com.nikhil.yt.lyrics.LyricLanguageOrder
 import com.nikhil.yt.lyrics.primaryLyricAuxiliary
@@ -859,6 +861,20 @@ fun Lyrics(
         (needsReading && !readingPrepared)
     LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
         if (needsTranslation && !translationPrepared && isVisible && !isAppMinimized) {
+            // Read one coherent preference snapshot before any lyric leaves the device.
+            val consent = try {
+                val prefs = context.dataStore.data.first()
+                prefs[LyricsRussianTranslationKey] == true &&
+                    (prefs[RetiredLyricsTranslationEngineKey] ?: "GOOGLE").equals("GOOGLE", ignoreCase = true)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (!consent) {
+                translationPrepared = true
+                return@LaunchedEffect
+            }
             val status = com.nikhil.yt.lyrics.prepareRussianTranslationForDisplay(
                 lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time,
             )
