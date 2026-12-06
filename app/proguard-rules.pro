@@ -171,3 +171,6 @@
 -keep class com.nikhil.yt.discovery.IndependentAudioDownloadWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+
+# Native translation adapter uses stable JNI symbols.
+-keep class com.nikhil.yt.lyrics.Ct2Native { *; }
