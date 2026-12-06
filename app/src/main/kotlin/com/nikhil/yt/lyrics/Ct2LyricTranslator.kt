@@ -26,7 +26,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 internal object Ct2Native {
-    private val loaded by lazy { runCatching { System.loadLibrary("capsulect2") }.isSuccess }
+    private val loaded by lazy {
+        runCatching { System.loadLibrary("capsulect2") }
+            .onFailure { timber.log.Timber.w("CT2 native load failed: %s", it.javaClass.simpleName) }
+            .isSuccess
+    }
     fun available(): Boolean = loaded
     external fun nativeOpen(directory: String): Long
     external fun nativeTranslate(handle: Long, text: ByteArray): ByteArray
@@ -101,13 +105,13 @@ internal object Ct2LyricTranslator {
         if (memory.lowMemory || memory.availMem < 500_000_000L) return false
         if (Build.VERSION.SDK_INT >= 29) {
             val pm = context.getSystemService(PowerManager::class.java) ?: return false
-            if (pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE || pm.isPowerSaveMode) return false
+            if (pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) return false
         }
         return true
     }
 
     suspend fun prepare(context: Context, lines: List<LyricsEntry>, currentLine: Long?): RussianTranslationStatus? =
-        withTimeoutOrNull(24_000L) {
+        withTimeoutOrNull(60_000L) {
             withContext(worker) {
                 val requested = lines.filter(::needsRussianTranslation)
                 if (requested.isEmpty()) return@withContext RussianTranslationStatus.NOT_NEEDED
@@ -128,6 +132,11 @@ internal object Ct2LyricTranslator {
                             currentCoroutineContext().ensureActive()
                             if (!canCompute(context)) break
                             if (entry.russianTranslationFlow.value != null) continue
+                            // Yield between lines, especially in battery saver or under thermal load.
+                            val pm = context.getSystemService(PowerManager::class.java)
+                            val warm = Build.VERSION.SDK_INT >= 29 &&
+                                (pm?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_MODERATE
+                            kotlinx.coroutines.delay(if (warm || pm?.isPowerSaveMode == true) 200L else 20L)
                             val translated = cached[entry.text] ?: run {
                                 val normalized = normalizeLyricTranslationSource(entry.text).trim()
                                 if (normalized.isEmpty()) return@run ""
@@ -150,12 +159,12 @@ internal object Ct2LyricTranslator {
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: LinkageError) {
-                        // ABI/runtime mismatch: keep original text.
-                    } catch (_: Exception) {
-                        // Do not log lyric content or translated text.
+                    } catch (failure: LinkageError) {
+                        timber.log.Timber.w("CT2 linkage failed: %s", failure.javaClass.simpleName)
+                    } catch (failure: Exception) {
+                        timber.log.Timber.w("CT2 inference failed: %s", failure.javaClass.simpleName)
                     } finally {
-                        if (handle != 0L) Ct2Native.nativeClose(handle)
+                        if (handle != 0L) runCatching { Ct2Native.nativeClose(handle) }
                     }
                     val done = requested.count { it.russianTranslationFlow.value != null }
                     when {

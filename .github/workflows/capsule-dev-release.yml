@@ -104,7 +104,7 @@ jobs:
       - name: Assemble actual optimized (R8 + shrinking) DEV Release
         shell: bash
         run: |
-          gradle :app:verifyAndroidJsonRuntime :app:assembleUniversalDevRelease -PcapsuleCt2Enabled=true \
+          gradle :app:verifyAndroidJsonRuntime :app:assembleArm64DevRelease -PcapsuleCt2Enabled=true \
             --stacktrace --no-daemon --max-workers=2
 
       - name: Verify optimized APK package, signing and R8 output
@@ -112,11 +112,19 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
-          test -s app/build/outputs/mapping/universalDevRelease/mapping.txt
-          APK="$(find app/build/outputs/apk/universal/devRelease \
+          test -s app/build/outputs/mapping/arm64DevRelease/mapping.txt
+          APK="$(find app/build/outputs/apk/arm64/devRelease \
             -type f -name '*.apk' | head -n 1)"
           test -n "$APK"
           test -s "$APK"
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              libs = [n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")]
+              assert "lib/arm64-v8a/libcapsulect2.so" in libs, "Missing CT2 runtime"
+              assert all(n.startswith("lib/arm64-v8a/") for n in libs), "Unexpected ABI in arm64 APK"
+              print("APK size:", sum(i.compress_size for i in apk.infolist()), "compressed entry bytes")
+          PY
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
@@ -148,7 +156,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Capsule-DEV-R8-Mapping-${{ github.run_number }}
-          path: app/build/outputs/mapping/universalDevRelease/mapping.txt
+          path: app/build/outputs/mapping/arm64DevRelease/mapping.txt
           if-no-files-found: error
           retention-days: 7
 

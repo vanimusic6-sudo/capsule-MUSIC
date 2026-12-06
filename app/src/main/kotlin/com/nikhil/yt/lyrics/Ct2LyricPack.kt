@@ -105,7 +105,9 @@ internal object Ct2LyricPack {
                 } catch (cancelled: CancellationException) {
                     _state.value = Ct2PackState.MISSING
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    // Do not log redirect URLs or signed CDN tokens.
+                    timber.log.Timber.w("CT2 pack install failed: %s", failure.javaClass.simpleName)
                     verified = false
                     _state.value = Ct2PackState.FAILED
                 }

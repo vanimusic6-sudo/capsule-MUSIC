@@ -676,7 +676,7 @@ fun Lyrics(
     val retiredLocal by rememberPreference(RetiredLyricsLocalKey, false)
     val ct2Local by rememberPreference(LyricsCt2LocalKey, false)
     val ct2Revision by Ct2LyricPack.modelRevision.collectAsState()
-    val russianTranslation = translationEnabled && !retiredLocal && retiredTranslationEngine.equals("GOOGLE", ignoreCase = true)
+    val russianTranslation = translationEnabled && (ct2Local || (!retiredLocal && retiredTranslationEngine.equals("GOOGLE", ignoreCase = true)))
     val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
 
@@ -871,9 +871,10 @@ fun Lyrics(
             // Read one coherent preference snapshot before any lyric leaves the device.
             val consent = try {
                 val prefs = context.dataStore.data.first()
-                prefs[LyricsRussianTranslationKey] == true && prefs[RetiredLyricsLocalKey] != true &&
+                prefs[LyricsRussianTranslationKey] == true &&
                     (prefs[LyricsCt2LocalKey] == true) == ct2Local &&
-                    (prefs[RetiredLyricsTranslationEngineKey] ?: "GOOGLE").equals("GOOGLE", ignoreCase = true)
+                    (ct2Local || (prefs[RetiredLyricsLocalKey] != true &&
+                        (prefs[RetiredLyricsTranslationEngineKey] ?: "GOOGLE").equals("GOOGLE", ignoreCase = true)))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
