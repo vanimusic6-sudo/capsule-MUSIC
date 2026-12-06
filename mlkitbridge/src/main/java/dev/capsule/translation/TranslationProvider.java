@@ -143,7 +143,7 @@ public final class TranslationProvider extends ContentProvider {
                         downloadFailed = false;
                         return state("MISSING");
                     case "translate":
-                        if (arg == null || arg.isBlank() || arg.getBytes(StandardCharsets.UTF_8).length > 2400) {
+                        if (arg == null || arg.trim().isEmpty() || arg.getBytes(StandardCharsets.UTF_8).length > 2400) {
                             return state("FAILED");
                         }
                         if (tooWarm()) return state("THERMAL");
