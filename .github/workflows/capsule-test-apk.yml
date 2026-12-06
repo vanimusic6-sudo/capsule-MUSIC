@@ -65,7 +65,7 @@ jobs:
 
       - name: Build Universal Test APK (Android debug key)
         run: |
-          gradle :app:assembleUniversalDebug :mlkitbridge:assembleDebug --stacktrace --no-daemon
+          gradle :app:assembleUniversalDebug --stacktrace --no-daemon
 
       - name: Verify TEST package and non-production signer
         id: package
@@ -100,12 +100,3 @@ jobs:
           path: ${{ steps.package.outputs.path }}
           if-no-files-found: error
           retention-days: 7
-
-      - name: Upload Capsule Local Translator companion
-        uses: actions/upload-artifact@v4
-        with:
-          name: Capsule-Local-Translator-TEST-${{ github.run_number }}
-          path: mlkitbridge/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
