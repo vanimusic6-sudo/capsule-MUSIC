@@ -9,12 +9,24 @@
     <string name="lyrics_language_translation">Перевод на русский</string>
     <string name="lyrics_language_pronunciation">Произношение</string>
     <string name="lyrics_russian_translation_partial">Доступна только часть перевода. Остальные строки показаны в оригинале.</string>
-    <string name="lyrics_opus_local">OPUS-MT Tiny (офлайн)</string>
-    <string name="lyrics_opus_description">Английский → русский. Текст песен не отправляется в сеть.</string>
-    <string name="lyrics_opus_download">Скачать языковой пакет (~23 МБ)</string>
-    <string name="lyrics_opus_downloading">Языковой пакет загружается…</string>
-    <string name="lyrics_opus_ready">Языковой пакет установлен</string>
-    <string name="lyrics_opus_download_failed">Не удалось загрузить пакет. Повторите попытку.</string>
-    <string name="lyrics_opus_remove">Удалить языковой пакет</string>
-    <string name="lyrics_opus_unavailable">Локальный перевод недоступен. Проверьте наличие пакета и язык песни.</string>
+
+
+
+
+
+
+
+
+    <string name="lyrics_mlkit_local">Google ML Kit (офлайн)</string>
+    <string name="lyrics_mlkit_description">Английский → русский. Google Translate обрабатывает текст на устройстве; SDK может отправлять технические метрики Google.</string>
+    <string name="lyrics_mlkit_download">Скачать языковой пакет по Wi-Fi (~30 МБ)</string>
+    <string name="lyrics_mlkit_downloading">Загрузка языкового пакета…</string>
+    <string name="lyrics_mlkit_ready">Языковой пакет установлен</string>
+    <string name="lyrics_mlkit_download_failed">Не удалось загрузить пакет. Проверьте Wi-Fi и повторите попытку.</string>
+    <string name="lyrics_mlkit_remove">Удалить языковой пакет и кэш</string>
+    <string name="lyrics_mlkit_unavailable">Локальный перевод недоступен: проверьте переводчик, пакет, язык песни и температуру телефона.</string>
+    <string name="lyrics_mlkit_check_companion">Проверить переводчик</string>
+    <string name="lyrics_mlkit_install_companion">Установите отдельный APK Capsule Local Translator из той же DEV-сборки.</string>
+    <string name="lyrics_mlkit_translate_action">Перевести с Google</string>
+    <string name="lyrics_mlkit_attribution">Powered by Google Translate</string>
 </resources>
