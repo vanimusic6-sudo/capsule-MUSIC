@@ -522,7 +522,6 @@ val LyricsRomanizeJapaneseKey = booleanPreferencesKey("lyricsRomanizeJapanese")
 val LyricsRomanizeKoreanKey = booleanPreferencesKey("lyricsRomanizeKorean")
 val LyricsRussianReadingKey = booleanPreferencesKey("lyricsRussianReadingV1")
 val LyricsRussianTranslationKey = booleanPreferencesKey("lyricsRussianTranslationV1")
-val LyricsTranslationEngineKey = stringPreferencesKey("lyricsTranslationEngineV1")
 val LyricsLanguageOrderKey = stringPreferencesKey("lyricsLanguageOrderV1")
 
 // Queue lyrics pre-load settings
