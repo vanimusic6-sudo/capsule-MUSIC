@@ -37,6 +37,7 @@ internal class ResolvingAudioDownloader(
     private val cancellation = SupervisorJob()
     @Volatile private var delegate: Downloader? = null
     private var recoveries = 0
+    private var expiredUrlRecoveries = 0
     private var terminalRefusal: IOException? = null
 
     override fun download(progressListener: Downloader.ProgressListener?) {
@@ -156,17 +157,22 @@ internal class ResolvingAudioDownloader(
                         if (status != 429) terminalRefusal = failure
                         throw failure
                     }
-                    if (recoveries >= MAX_RECOVERIES || !recover(playback, failure)) {
+                    val limit = if (status == 410) expiredUrlRecoveries >= 1 else recoveries >= MAX_RECOVERIES
+                    if (limit || !recover(playback, failure)) {
                         if (status == 410) {
-                            if (recoveries >= MAX_RECOVERIES) recover(playback, failure)
+                            if (limit) recover(playback, failure)
                             terminalRefusal = failure
                         }
                         throw failure
                     }
-                    recoveries++
+                    if (status == 410) expiredUrlRecoveries++ else recoveries++
                 } finally {
                     delegate = null
                 }
+                // Bounded transport retry only. Keep format-verified partial
+                // bytes and re-check foreground admission before the next resolve.
+                kotlinx.coroutines.delay(com.nikhil.yt.playback.WeakRoutePlaybackPolicy.downloadRetryDelayMs(recoveries + expiredUrlRecoveries))
+                awaitAdmission()
             }
         } catch (cancelled: CancellationException) {
             throw InterruptedException("Audio download cancelled").apply { initCause(cancelled) }
@@ -190,5 +196,5 @@ internal class ResolvingAudioDownloader(
 
     override fun remove() { AudioCacheIdentity.remove(cache, mediaId) }
 
-    private companion object { const val MAX_RECOVERIES = 1 }
+    private companion object { const val MAX_RECOVERIES = 2 }
 }

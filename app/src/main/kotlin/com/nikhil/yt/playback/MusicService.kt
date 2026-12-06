@@ -580,6 +580,10 @@ class MusicService :
         CapsuleVideoQualityKey,
         CapsuleVideoQuality.AUTO,
     )
+    // Advisory network health affects new resolutions only; it never changes
+    // the format identity of an already-open cache or the saved preference.
+    private val weakRoute = WeakRoutePlaybackPolicy(android.os.SystemClock::elapsedRealtime)
+
     private fun playbackContext() = AudioPlaybackContext(
         quality = audioQuality.normalizedPlaybackQuality(),
         policy = audioStreamPolicy,
@@ -847,7 +851,8 @@ class MusicService :
             CapsuleAudioEngine
                 .resolvePlayback(
                     videoId = mediaId,
-                    audioQuality = selection.quality,
+                    audioQuality = if (selection.forceSabr || priority == AudioResolvePriority.PREFETCH) selection.quality
+                        else weakRoute.audioQuality(resolutionContext.networkHandle, selection.quality),
                     connectivityManager = connectivityManager,
                     streamPolicy = selection.policy,
                     clientOrder = effectiveClientOrder,
@@ -1390,6 +1395,9 @@ class MusicService :
             com.nikhil.yt.playback.video.isVideoAccessStop(failure) ||
             CapsuleVideoRequestGuard.isBlocked()
         ) { failVideoSession(mediaId, failure); return }
+        if (com.nikhil.yt.playback.video.canRestartVideoTransport(failure)) {
+            weakRoute.onTransportFailure(connectivityManager.activeNetwork?.networkHandle)
+        }
         val lease = videoSessionGeneration
         videoPlaybackState.value = state.copy(
             phase = CapsuleVideoPhase.RECOVERING, firstFrameReady = false,
@@ -1410,6 +1418,9 @@ class MusicService :
                     videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO) return@launch
                 if (CapsuleVideoRequestGuard.isBlocked()) break
                 val attempt = ++videoRecoveryAttempts
+                if (attempt > 1) delay(WeakRoutePlaybackPolicy.videoRetryDelayMs(attempt))
+                if (lease != videoSessionGeneration || player.currentMediaItem?.mediaId != mediaId ||
+                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO || CapsuleVideoRequestGuard.isBlocked()) return@launch
                 val transientTransport = com.nikhil.yt.playback.video.canRestartVideoTransport(lastFailure)
                 // Keep validated DASH/HLS/progressive URLs and cached segments
                 // when the error is only a timeout/reset, not an access verdict.
@@ -1610,6 +1621,7 @@ class MusicService :
             pausePlayback = { pausePlaybackFor("network-recovery-exhausted") },
             preparePlayback = { player.prepare() },
             healthyPlaybackDelayMs = HEALTHY_PLAYBACK_RESET_MS,
+            networkRetryProgressGraceMs = 12_000L,
             playbackPositionMsProvider = { player.currentPosition },
             onHealthyStream = { id -> audioBufferStallRefreshes.remove(id) },
         )
@@ -1748,6 +1760,7 @@ class MusicService :
                     pausePlaybackFor("audio-stall-budget-exhausted")
                     return@launch
                 }
+                weakRoute.onTransportFailure(connectivityManager.activeNetwork?.networkHandle)
                 audioBufferStallRefreshes.remove(id)
                 audioBufferStallRefreshes[id] = attempts + 1
                 if (audioBufferStallRefreshes.size > 64) {
@@ -2357,6 +2370,7 @@ class MusicService :
                 ) {
                     audioStreamPolicy = policy
                     audioQuality = quality
+                    weakRoute.clear()
                     audioClientOrder = clientOrder
                     forceSabrAudio = forceSabr
                     reloadAudioResolveConfig(
@@ -2485,6 +2499,7 @@ class MusicService :
                 // Which edges answer, and whether this route is served at all, are properties of
                 // the route rather than of the app.
                 audioCdnHostHealth.forget()
+                weakRoute.clear()
                 // Idle connections from the previous default network are not
                 // valid candidates for the next signed-stream request.
                 // TLS close can write close_notify on the socket (Android 17
@@ -5227,6 +5242,11 @@ class MusicService :
             if (requiresFreshCdnUrl && currentMediaId != null) {
                 audioResolveCoordinator.cancelMedia(currentMediaId) { playbackUrlCache.remove(currentMediaId) }
             }
+            if (currentMediaId != null && isNetworkConnected.value && error.isTransientNetworkFailure()) {
+                weakRoute.onTransportFailure(connectivityManager.activeNetwork?.networkHandle)
+                // Do not skip playable music merely because the current link is weak.
+                queueSkipBlockedForMediaId = currentMediaId
+            }
             playbackRecoveryCoordinator.recoverFromNetworkError()
             return
         }
@@ -5266,6 +5286,10 @@ class MusicService :
                 // reconnect. A refused signed URL or no-byte open timeout
                 // immediately switches the extractor client, never the same URL.
                 val unresponsiveOpen = error.isUnresponsiveCdnOpenFor(currentMediaId)
+                if (cdnTransportFailure) {
+                    weakRoute.onTransportFailure(connectivityManager.activeNetwork?.networkHandle)
+                    queueSkipBlockedForMediaId = currentMediaId
+                }
                 val recoveryAction = playbackRecoveryCoordinator.onCdnFailure(
                     currentMediaId,
                     signedUrlRejected = signedUrlRejected ||
@@ -6082,7 +6106,7 @@ class MusicService :
                     title = sourceTitle,
                     artists = sourceArtists,
                     durationSeconds = sourceDurationSeconds,
-                    quality = capsuleVideoQuality,
+                    quality = weakRoute.videoQuality(connectivityManager.activeNetwork?.networkHandle, capsuleVideoQuality),
                     artistBrowseIds = (
                         sourceMetadata?.artists.orEmpty() +
                             player.currentMetadata?.artists.orEmpty()

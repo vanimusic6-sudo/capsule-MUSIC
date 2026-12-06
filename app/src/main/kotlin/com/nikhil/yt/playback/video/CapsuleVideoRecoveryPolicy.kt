@@ -4,7 +4,7 @@ package com.nikhil.yt.playback.video
 import com.nikhil.yt.constants.CapsuleVideoQuality
 
 internal const val VIDEO_RECOVERY_MAX_ATTEMPTS = 3
-internal const val VIDEO_RECOVERY_OFFLINE_WAIT_MS = 15_000L
+internal const val VIDEO_RECOVERY_OFFLINE_WAIT_MS = 45_000L
 
 /** The ceiling is per recovery episode, not a change to the user's preference.
  * Never request a higher representation than the failed stream or selected cap. */
