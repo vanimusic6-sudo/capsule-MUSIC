@@ -25,8 +25,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Capsule"
 include(":app")
-// Independent optional translation companion, never a dependency of :app.
-include(":mlkitbridge")
 include(":innertube")
 include(":lrclib")
 include(":lastfm")
