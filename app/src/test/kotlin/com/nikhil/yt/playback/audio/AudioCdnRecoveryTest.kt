@@ -366,6 +366,26 @@ class AudioCdnRecoveryTest {
     }
 
     @Test
+    fun onlyDirectAudio403ForTheSelectedSongCanRenewOnce() {
+        fun refused(
+            code: Int = 403,
+            dataSpec: DataSpec = spec,
+            headers: Map<String, List<String>> = emptyMap(),
+            body: String = "",
+        ) = InvalidResponseCodeException(code, "refused", null, headers, dataSpec, body.toByteArray())
+        assertTrue(IOException("wrapper", refused()).isRecoverableSignedAudio403("song"))
+        assertFalse(refused().isRecoverableSignedAudio403("other"))
+        assertFalse(refused(429).isRecoverableSignedAudio403("song"))
+        assertFalse(refused(headers = mapOf("retry-after" to listOf("120"))).isRecoverableSignedAudio403("song"))
+        assertFalse(refused(body = "Sign in to confirm you're not a bot").isRecoverableSignedAudio403("song"))
+        assertFalse(refused(body = "Video unavailable in your country").isRecoverableSignedAudio403("song"))
+        assertFalse(refused(dataSpec = spec.buildUpon().setUri("https://music.youtube.com/youtubei/v1/player").build()).isRecoverableSignedAudio403("song"))
+        assertFalse(refused(dataSpec = spec.buildUpon().setUri("https://googlevideo.com.invalid/videoplayback").build()).isRecoverableSignedAudio403("song"))
+        assertFalse(refused(dataSpec = spec.buildUpon().setKey("song").build()).isRecoverableSignedAudio403("song"))
+        assertFalse(IOException("blocked", AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN)).isRecoverableSignedAudio403("song"))
+    }
+
+    @Test
     fun httpRefusalsAreLeftForTheExistingChunkAndRateLimitPolicies() {
         listOf(403, 410, 429).forEach { code ->
             val refusal = InvalidResponseCodeException(code, "refused", null, emptyMap(), spec, byteArrayOf())

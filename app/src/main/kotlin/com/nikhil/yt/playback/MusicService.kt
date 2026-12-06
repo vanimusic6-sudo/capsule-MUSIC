@@ -221,6 +221,7 @@ import com.nikhil.yt.playback.audio.AudioCdnHostHealth
 import com.nikhil.yt.playback.audio.AudioCdnHostHealthDataSource
 import com.nikhil.yt.playback.audio.audioCdnRefreshRequiredOrNull
 import com.nikhil.yt.playback.audio.requiresFreshAudioUrlFor
+import com.nikhil.yt.playback.audio.isRecoverableSignedAudio403
 import com.nikhil.yt.playback.audio.isUnresponsiveCdnOpenFor
 import com.nikhil.yt.playback.audio.AudioCdnRedirectInterceptor
 import com.nikhil.yt.playback.audio.AudioCdnOpenContext
@@ -5086,6 +5087,38 @@ class MusicService :
             playbackRecoveryCoordinator.recoverFromNetworkError()
             return
         }
+        // A single rejected, format-bound CDN URL is not an API entitlement
+        // verdict. Renew the URL once, with the same account and client policy,
+        // just as an ordinary manual retry would. Never retry a challenge,
+        // server waiting period, or ambiguous extraction-level 403.
+        if (currentMediaId != null && player.playWhenReady && !forceSabrAudio &&
+            connectivityObserver.isCurrentlyConnected() &&
+            error.isRecoverableSignedAudio403(currentMediaId) &&
+            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(currentMediaId) == null &&
+            CapsuleAudioEngine.playbackBlockedExceptionOrNull() == null &&
+            !CapsuleAudioEngine.isBotDetectionException(error) &&
+            !CapsuleAudioEngine.isRateLimitedException(error)
+        ) {
+            queueSkipBlockedForMediaId = currentMediaId
+            if (playbackRecoveryCoordinator.onCdnFailure(currentMediaId, signedUrlRejected = true) ==
+                AudioCdnRecoveryAction.TRY_FRESH_URL_SAME_CLIENT
+            ) {
+                val retryDelay = playbackRecoveryCoordinator.nextRetryDelayMs(currentMediaId)
+                if (retryDelay != null) {
+                    playbackRecoveryCoordinator.cancelNetworkRecovery()
+                    audioResolveCoordinator.cancelMedia(currentMediaId) { playbackUrlCache.remove(currentMediaId) }
+                    Timber.tag("PlaybackRecovery").i("CDN 403: renewing one rejected audio URL id=%s", currentMediaId)
+                    scheduleStreamRefreshRetry(
+                        mediaId = currentMediaId,
+                        refreshCipherConfig = false,
+                        retryReason = "cdn signed URL rejected (403)",
+                        retryDelayMs = minOf(FIRST_SIGNED_URL_REJECTION_DELAY_MS, retryDelay),
+                        forceRecreateSources = true,
+                    )
+                    return
+                }
+            }
+        }
         if (httpStatusCode in setOf(401, 403) || accessStop != null) {
             // Raw refusals stop this attempt, not the track. A manually
             // restored network may play it normally; explicit server-wide
@@ -6520,6 +6553,12 @@ class MusicService :
                     return@launch
                 }
 
+                // A challenge or rate limit may arrive from an in-flight request
+                // while this retry is waiting. Recheck all access gates before prepare.
+                if (com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(mediaId) != null) {
+                    pausePlaybackFor("stream-retry-access-stop")
+                    return@launch
+                }
                 prepareAudioSourceRetry(
                     player, retryIndex, retryPosition, retryPlayWhenReady, forceRecreateSources,
                     recreate = { recreateAudioSources(retryIndex, retryPosition, retryPlayWhenReady) },

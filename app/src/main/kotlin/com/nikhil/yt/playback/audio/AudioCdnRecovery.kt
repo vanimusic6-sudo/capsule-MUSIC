@@ -98,3 +98,28 @@ internal fun IOException.isAudioCdnTransportFailure(): Boolean {
             it is UnknownHostException || it is EOFException
     }
 }
+
+
+/** Renew only an already-issued direct audio URL for this exact selection.
+ * Never interpret an extraction refusal, challenge, or Retry-After as stale media.
+ */
+internal fun Throwable.isRecoverableSignedAudio403(mediaId: String): Boolean {
+    val causes = generateSequence(this as Throwable?) { it.cause }.take(12).toList()
+    if (causes.any { it is AudioAccessStopException || it is AudioEntitlementException ||
+            it is AudioWireEntitlementException }) return false
+    val response = causes.filterIsInstance<InvalidResponseCodeException>().firstOrNull() ?: return false
+    if (response.responseCode != 403 || response.headerFields.keys.any { it.equals("Retry-After", ignoreCase = true) }) return false
+    val spec = response.dataSpec
+    val host = spec.uri.host?.lowercase(java.util.Locale.ROOT) ?: return false
+    if (spec.uri.scheme != "https" || (host != "googlevideo.com" && !host.endsWith(".googlevideo.com"))) return false
+    if (spec.key?.startsWith("capsule:audio:$mediaId:") != true) return false
+    val body = response.responseBody
+    // Do not retry a challenge or explicit content/access verdict in an error body.
+    // Large/unexpected error bodies are not safe to classify as stale URLs.
+    if (body.size > 64 * 1024) return false
+    val kind = com.nikhil.yt.innertube.YouTubeFailureClassifier.classify(text = body.toString(Charsets.UTF_8))
+    return kind in setOf(
+        com.nikhil.yt.innertube.YouTubeFailureKind.NONE,
+        com.nikhil.yt.innertube.YouTubeFailureKind.FORBIDDEN,
+    )
+}

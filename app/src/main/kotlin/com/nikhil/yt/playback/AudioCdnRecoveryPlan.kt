@@ -6,8 +6,8 @@ internal enum class AudioCdnRecoveryAction {
 
 /**
  * One recovery for a genuinely transient transport failure or expired (410)
- * URL. Access refusals (401/403), bot challenges and rate limits terminate
- * BEFORE this policy. Never spend an additional client/transport budget.
+ * URL (including one verified direct-media 403 without a server wait).
+ * API access refusals, bot challenges and rate limits terminate BEFORE this policy. Never spend an additional client/transport budget.
  */
 internal class AudioCdnRecoveryPlan {
     private val recovered = LinkedHashSet<String>()
