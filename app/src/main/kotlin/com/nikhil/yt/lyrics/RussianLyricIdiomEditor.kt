@@ -71,10 +71,73 @@ private val rules = listOf(
         """\bне\s+могу\s+держать\s+глаза\s+вдали\s+от\s+тебя\b""", "не могу отвести от тебя глаз"),
 )
 
+// Expand informal contractions and disambiguate complete idiomatic phrases
+// before machine translation. Preserve the original lyrics and line boundaries.
+// Narrow whole-line rules avoid confusing literal "back" and "fuck" with idioms.
+private val informalContractions = listOf(
+    insensitive("""\bshoulda\b""") to "should have",
+    insensitive("""\bcoulda\b""") to "could have",
+    insensitive("""\bwoulda\b""") to "would have",
+    insensitive("""\bgonna\b""") to "going to",
+    insensitive("""\bwanna\b""") to "want to",
+)
+private val supportLine = insensitive(
+    """^\s*(somebody|someone|nobody|no one|i|you|he|she|we|they)\s+(should|could|would)\s+have\s+had\s+(your|my|his|her|our|their)\s+back([.!?]?)\s*$"""
+)
+private val failureLine = insensitive(
+    """^\s*(maybe\s+)?it\s+was\s+me\s+who\s+was\s+fucking\s+up([.!?]?)\s*$"""
+)
+
+private fun normalizeLyricContractionsOnly(source: String): String {
+    var result = source.replace('’', '\'').replace('‘', '\'')
+    for ((pattern, replacement) in informalContractions) {
+        result = pattern.replace(result) { preserveCase(it, replacement) }
+    }
+    return result
+}
+
+internal fun normalizeLyricTranslationSource(source: String): String {
+    val result = normalizeLyricContractionsOnly(source)
+    supportLine.matchEntire(result)?.let { match ->
+        val objectPronoun = when (match.groupValues[3].lowercase()) {
+            "your" -> "you"
+            "my" -> "me"
+            "his" -> "him"
+            "her" -> "her"
+            "our" -> "us"
+            "their" -> "them"
+            else -> return result
+        }
+        return "${match.groupValues[1]} ${match.groupValues[2]} have supported $objectPronoun${match.groupValues[4]}"
+    }
+    // The phrasal verb denotes failure, not sex. Preserve its intensity in
+    // Russian post-editing when the provider renders the original literally.
+    if (failureLine.matches(result)) {
+        return result.replace(insensitive("""\bfucking\s+up\b"""), "messing everything up")
+    }
+    return result
+}
+
 /** Edit only the translation paired with this exact source line. */
 internal fun refineRussianLyricTranslation(source: String, translated: String): String {
     val normalized = source.replace('’', '\'').replace('‘', '\'')
     var result = translated
+    // Repair the reported literal outcomes even if a provider ignores the
+    // source normalization. Only complete source phrases qualify.
+    if (supportLine.matches(normalizeLyricContractionsOnly(normalized)) &&
+        insensitive("""\b(?:спин[а-яё]*|прикры[а-яё]*)\b""").containsMatchIn(translated)) {
+        val match = supportLine.matchEntire(normalizeLyricContractionsOnly(normalized))!!
+        if (match.groupValues[1].lowercase() in setOf("somebody", "someone") &&
+            match.groupValues[2].equals("should", true) &&
+            match.groupValues[3].equals("your", true)) {
+            return "Кто-то должен был тебя поддержать" + match.groupValues[4]
+        }
+    }
+    if (failureLine.matches(normalized) &&
+        insensitive("""\b(?:трах[а-яё]*|еб[а-яё]*|ёб[а-яё]*)\b""").containsMatchIn(translated)) {
+        return (if (normalized.trimStart().startsWith("maybe", true)) "Может, это я всё портил" else "Это я всё портил") +
+            failureLine.matchEntire(normalized)!!.groupValues[2]
+    }
     if (humanWasteOfSpace.containsMatchIn(normalized)) {
         result = wasteOfSpace.replace(result) { match ->
             val instrumental = match.value.contains("тратой", ignoreCase = true) ||
