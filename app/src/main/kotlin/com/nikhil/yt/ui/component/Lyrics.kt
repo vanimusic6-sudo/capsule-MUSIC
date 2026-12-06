@@ -671,6 +671,7 @@ fun Lyrics(
     val translationEnabled by rememberPreference(LyricsRussianTranslationKey, false)
     val retiredTranslationEngine by rememberPreference(RetiredLyricsTranslationEngineKey, "GOOGLE")
     val mlKitLocal by rememberPreference(LyricsMlKitLocalKey, false)
+    val mlKitModelRevision by com.nikhil.yt.lyrics.MlKitLyricsBridge.modelRevision.collectAsState()
     val russianTranslation = translationEnabled && retiredTranslationEngine.equals("GOOGLE", ignoreCase = true)
     val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
@@ -708,7 +709,7 @@ fun Lyrics(
                 .containsMatchIn(it)
         } ?: false
     }
-    val lines = remember(lyrics, hasTimedLrc, mediaMetadata?.id, mediaMetadata?.duration, mlKitLocal) {
+    val lines = remember(lyrics, hasTimedLrc, mediaMetadata?.id, mediaMetadata?.duration, mlKitLocal, if (mlKitLocal) mlKitModelRevision else 0L) {
         when {
             lyrics == null || lyrics == LYRICS_NOT_FOUND -> emptyList()
             hasTimedLrc || isTtml(lyrics) -> {
