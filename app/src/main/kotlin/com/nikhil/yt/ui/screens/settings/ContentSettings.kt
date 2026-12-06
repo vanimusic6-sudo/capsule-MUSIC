@@ -28,6 +28,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import com.nikhil.yt.lyrics.Ct2LyricPack
+import com.nikhil.yt.lyrics.Ct2PackState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -112,6 +120,12 @@ fun ContentSettings(
     val (languageOrder, onLanguageOrderChange) = rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
     val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
+    val (ct2Local, onCt2LocalChange) = rememberPreference(LyricsCt2LocalKey, false)
+    val ct2PackState by Ct2LyricPack.state.collectAsState()
+    val ct2Scope = rememberCoroutineScope()
+    LaunchedEffect(ct2Local) {
+        if (ct2Local && Ct2LyricPack.supported) Ct2LyricPack.refresh(context.applicationContext)
+    }
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, defaultValue = true)
@@ -294,9 +308,47 @@ fun ContentSettings(
             checked = russianReading,
             onCheckedChange = onRussianReadingChange,
         )
+        if (Ct2LyricPack.supported || ct2Local) {
+            ListPreference(
+                title = { Text(stringResource(R.string.lyrics_ct2_engine)) },
+                icon = { Icon(painterResource(R.drawable.translate), null) },
+                selectedValue = ct2Local,
+                values = if (Ct2LyricPack.supported) listOf(false, true) else listOf(false),
+                valueText = { local -> stringResource(if (local) R.string.lyrics_ct2_local else R.string.lyrics_ct2_online) },
+                onValueSelected = onCt2LocalChange,
+            )
+            if (ct2Local && Ct2LyricPack.supported) {
+                TextButton(
+                    onClick = {
+                        if (ct2PackState == Ct2PackState.READY) {
+                            ct2Scope.launch { Ct2LyricPack.remove(context.applicationContext) }
+                        } else {
+                            Ct2LyricPack.install(context.applicationContext)
+                        }
+                    },
+                    enabled = ct2PackState != Ct2PackState.DOWNLOADING,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(when (ct2PackState) {
+                        Ct2PackState.MISSING, Ct2PackState.FAILED -> R.string.lyrics_ct2_download
+                        Ct2PackState.DOWNLOADING -> R.string.lyrics_ct2_downloading
+                        Ct2PackState.READY -> R.string.lyrics_ct2_remove
+                    }))
+                }
+                if (ct2PackState == Ct2PackState.READY || ct2PackState == Ct2PackState.FAILED) {
+                    Text(
+                        stringResource(if (ct2PackState == Ct2PackState.READY) R.string.lyrics_ct2_ready else R.string.lyrics_ct2_failed),
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    )
+                }
+            } else if (ct2Local) {
+                Text(stringResource(R.string.lyrics_ct2_unsupported), modifier = Modifier.padding(horizontal = 24.dp))
+            }
+        }
         SwitchPreference(
-            title = { Text(stringResource(R.string.lyrics_russian_translation)) },
-            description = stringResource(R.string.lyrics_russian_translation_privacy),
+            title = { Text(stringResource(if (ct2Local) R.string.lyrics_ct2_translation else R.string.lyrics_russian_translation)) },
+            description = stringResource(if (ct2Local) R.string.lyrics_ct2_description else R.string.lyrics_russian_translation_privacy),
             icon = { Icon(painterResource(R.drawable.translate), null) },
             checked = russianTranslation,
             onCheckedChange = onRussianTranslationChange,
