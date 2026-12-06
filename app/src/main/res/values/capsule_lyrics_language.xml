@@ -1,6 +1,6 @@
 <resources>
     <string name="lyrics_russian_reading">Russian pronunciation</string>
-    <string name="lyrics_russian_translation">Russian translation (online)</string>
+    <string name="lyrics_russian_translation">Russian translation</string>
     <string name="lyrics_russian_translation_privacy">Lyrics are sent to Google Translate when enabled.</string>
     <string name="lyrics_russian_reading_description">Japanese, Korean and Mandarin pronunciation in Cyrillic.</string>
     <string name="lyrics_russian_translation_unavailable">Translation unavailable. Check your connection and reopen lyrics.</string>
@@ -9,4 +9,12 @@
     <string name="lyrics_language_translation">Russian translation</string>
     <string name="lyrics_language_pronunciation">Pronunciation</string>
     <string name="lyrics_russian_translation_partial">Only part of the translation is available. Missing lines use the original.</string>
+    <string name="lyrics_opus_local">OPUS-MT Tiny (offline)</string>
+    <string name="lyrics_opus_description">English → Russian. Lyrics never leave the device.</string>
+    <string name="lyrics_opus_download">Download language pack (~23 MB)</string>
+    <string name="lyrics_opus_downloading">Downloading language pack…</string>
+    <string name="lyrics_opus_ready">Language pack installed</string>
+    <string name="lyrics_opus_download_failed">Could not download the pack. Try again.</string>
+    <string name="lyrics_opus_remove">Remove language pack</string>
+    <string name="lyrics_opus_unavailable">Local translation unavailable. Check the installed pack and song language.</string>
 </resources>
