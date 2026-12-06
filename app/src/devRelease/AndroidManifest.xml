@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="com.vanimusic.capsule.translator.dev.TRANSLATE" />
+    <queries><package android:name="com.vanimusic.capsule.translator.dev" /></queries>
     <!-- Keep DEV visually distinct from the separately signed official Capsule. -->
     <application
         android:label="Capsule DEV"
