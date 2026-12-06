@@ -1,14 +1,10 @@
-# Adapted from WM Keyboard (Wasi Master, MIT); source revision 1f61876b.
-# libcapsulect2: capsule_jni.cpp over CTranslate2 (CPU only, Google's ruy for every
-# GEMM, no BLAS, no OpenMP) and SentencePiece. Driven by build.sh, which
-# passes both trees; see README.md.
+# SentencePiece Android build; adapted from WM Keyboard (Wasi Master, MIT), revision 1f61876b.
 cmake_minimum_required(VERSION 3.18)
-project(capsulect2 C CXX)
+project(capsulespm C CXX)
 
-set(CT2_SRC "" CACHE PATH "OpenNMT/CTranslate2 checkout")
 set(SPM_SRC "" CACHE PATH "google/sentencepiece checkout")
 set(WM_PREFIX_MAP "" CACHE STRING "-ffile-prefix-map flags, so no build path reaches the library")
-foreach(tree CT2_SRC SPM_SRC)
+foreach(tree SPM_SRC)
     if (NOT IS_DIRECTORY "${${tree}}")
         message(FATAL_ERROR "${tree} must point at a checkout")
     endif()
@@ -20,25 +16,6 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-
-# CTranslate2: the library alone. ruy runs both the int8 and the float GEMM
-# (backend.cc picks it for each when nothing else is compiled in) and brings
-# its own thread pool, so OpenMP is not needed either. arm64 runs NEON.
-set(WITH_MKL OFF CACHE BOOL "" FORCE)
-set(WITH_DNNL OFF CACHE BOOL "" FORCE)
-set(WITH_ACCELERATE OFF CACHE BOOL "" FORCE)
-set(WITH_OPENBLAS OFF CACHE BOOL "" FORCE)
-set(WITH_RUY ON CACHE BOOL "" FORCE)
-set(WITH_CUDA OFF CACHE BOOL "" FORCE)
-set(WITH_CUDNN OFF CACHE BOOL "" FORCE)
-set(WITH_HIP OFF CACHE BOOL "" FORCE)
-set(WITH_TENSOR_PARALLEL OFF CACHE BOOL "" FORCE)
-set(WITH_FLASH_ATTN OFF CACHE BOOL "" FORCE)
-set(OPENMP_RUNTIME NONE CACHE STRING "" FORCE)
-set(BUILD_CLI OFF CACHE BOOL "" FORCE)
-set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(ENABLE_PROFILING OFF CACHE BOOL "" FORCE)
-add_subdirectory(${CT2_SRC} ctranslate2 EXCLUDE_FROM_ALL)
 
 # SentencePiece: the encoder and decoder, static, its bundled protobuf-lite.
 # Its CMake would clone abseil itself at configure time (FetchContent, which
@@ -60,17 +37,17 @@ set(SPM_BUILD_TEST OFF CACHE BOOL "" FORCE)
 set(SPM_ENABLE_NFKC_COMPILE OFF CACHE BOOL "" FORCE)
 add_subdirectory(${SPM_SRC} sentencepiece EXCLUDE_FROM_ALL)
 
-add_library(capsulect2 SHARED capsule_jni.cpp)
-target_include_directories(capsulect2 PRIVATE ${SPM_SRC}/src ${SPM_SRC})
-target_link_libraries(capsulect2 PRIVATE ctranslate2 sentencepiece-static)
-set_target_properties(capsulect2 PROPERTIES CXX_VISIBILITY_PRESET hidden CXX_STANDARD 17)
+add_library(capsulespm SHARED capsule_jni.cpp)
+target_include_directories(capsulespm PRIVATE ${SPM_SRC}/src ${SPM_SRC})
+target_link_libraries(capsulespm PRIVATE sentencepiece-static)
+set_target_properties(capsulespm PROPERTIES CXX_VISIBILITY_PRESET hidden CXX_STANDARD 17)
 if (NOT ANDROID)
     # The desktop test build (see README.md) loads into a JVM.
     find_package(JNI REQUIRED COMPONENTS JVM)
-    target_include_directories(capsulect2 PRIVATE ${JAVA_INCLUDE_PATH} ${JAVA_INCLUDE_PATH2})
+    target_include_directories(capsulespm PRIVATE ${JAVA_INCLUDE_PATH} ${JAVA_INCLUDE_PATH2})
 else()
-    target_link_libraries(capsulect2 PRIVATE log)
-    target_link_options(capsulect2 PRIVATE
+    target_link_libraries(capsulespm PRIVATE log)
+    target_link_options(capsulespm PRIVATE
         -Wl,--gc-sections
         -Wl,--icf=all
         -Wl,--exclude-libs,ALL

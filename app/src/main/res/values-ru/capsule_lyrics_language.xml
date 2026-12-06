@@ -11,9 +11,9 @@
     <string name="lyrics_russian_translation_partial">Доступна только часть перевода. Остальные строки показаны в оригинале.</string>
     <string name="lyrics_ct2_engine">Движок перевода</string>
     <string name="lyrics_ct2_online">Сетевой · Google</string>
-    <string name="lyrics_ct2_local">Локальный · CTranslate2</string>
+    <string name="lyrics_ct2_local">Локальный · OPUS-MT Tiny</string>
     <string name="lyrics_ct2_description">Английский → русский. После загрузки текст обрабатывается на устройстве, без сетевого перевода.</string>
-    <string name="lyrics_ct2_download">Скачать модель (~83 МБ)</string>
+    <string name="lyrics_ct2_download">Скачать модель (~23 МБ)</string>
     <string name="lyrics_ct2_downloading">Загрузка модели…</string>
     <string name="lyrics_ct2_ready">Модель установлена</string>
     <string name="lyrics_ct2_failed">Не удалось загрузить модель. Проверьте сеть и повторите попытку.</string>

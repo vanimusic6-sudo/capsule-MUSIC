@@ -1,5 +1,5 @@
 /*
- * Capsule MUSIC — local English/Russian lyrics with native CTranslate2.
+ * Capsule MUSIC — local English/Russian lyrics with OPUS-MT Tiny with LiteRT.
  * GPL-3.0.
  */
 package com.nikhil.yt.lyrics
@@ -11,6 +11,13 @@ import android.os.Process
 import android.app.ActivityManager
 import android.util.AtomicFile
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.tensorflow.lite.DataType
+import org.tensorflow.lite.Interpreter
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
@@ -27,13 +34,14 @@ import kotlinx.serialization.json.contentOrNull
 
 internal object Ct2Native {
     private val loaded by lazy {
-        runCatching { System.loadLibrary("capsulect2") }
+        runCatching { System.loadLibrary("capsulespm") }
             .onFailure { timber.log.Timber.w("CT2 native load failed: %s", it.javaClass.simpleName) }
             .isSuccess
     }
     fun available(): Boolean = loaded
     external fun nativeOpen(directory: String): Long
-    external fun nativeTranslate(handle: Long, text: ByteArray): ByteArray
+    external fun nativeEncode(handle: Long, text: ByteArray): ByteArray
+    external fun nativeDecode(handle: Long, pieces: ByteArray): ByteArray
     external fun nativeClose(handle: Long)
 }
 
@@ -46,8 +54,213 @@ private val worker by lazy {
     }.asCoroutineDispatcher()
 }
 
+// Model-specific Marian vocabulary mapping; segmentation and detokenization
+// are performed by the upstream SentencePiece library, not by Capsule.
+private class TinyTokenizer(
+    private val handle: Long,
+    private val vocabulary: Map<String, Int>,
+    private val inverse: Array<String>,
+) : AutoCloseable {
+    val unknown = requireNotNull(vocabulary["<unk>"])
+    companion object {
+        const val EOS = 0
+        const val PAD = 32000
+        const val VOCAB_SIZE = 32001
+        fun load(spm: File, vocab: File): TinyTokenizer {
+            require(spm.length() in 1..2_000_000L && vocab.length() in 1..3_000_000L)
+            val parsed = Json.parseToJsonElement(vocab.readText()) as JsonObject
+            require(parsed.size == VOCAB_SIZE)
+            val map = HashMap<String, Int>(VOCAB_SIZE)
+            val inverse = Array(VOCAB_SIZE) { "" }
+            for ((piece, value) in parsed) {
+                val id = requireNotNull(value.jsonPrimitive.intOrNull)
+                require(id in inverse.indices && inverse[id].isEmpty() && piece.isNotEmpty() && '\u0000' !in piece)
+                inverse[id] = piece
+                map[piece] = id
+            }
+            require(map["</s>"] == EOS && map["<pad>"] == PAD && map["<unk>"] != null)
+            val handle = Ct2Native.nativeOpen(spm.absolutePath)
+            check(handle != 0L)
+            return TinyTokenizer(handle, map, inverse)
+        }
+    }
+    fun encode(text: String): List<Int> {
+        if (text.isBlank() || text.toByteArray(Charsets.UTF_8).size > 2400 || '\u0000' in text) return emptyList()
+        val pieces = Ct2Native.nativeEncode(handle, text.toByteArray(Charsets.UTF_8))
+            .toString(Charsets.UTF_8).split('\u0000').filter { it.isNotEmpty() }
+        return pieces.map { vocabulary[it] ?: unknown } + EOS
+    }
+    fun decode(ids: List<Int>): String {
+        val pieces = ids.joinToString("\u0000") { inverse[it] }
+        return Ct2Native.nativeDecode(handle, pieces.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
+    }
+    override fun close() = Ct2Native.nativeClose(handle)
+}
+
+private const val InputLength = 256
+private const val HiddenSize = 256
+private const val MaximumOutputTokens = 96
+private const val MaskValue = -1e9f
+
+private fun buffer(bytes: Int): ByteBuffer =
+    ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+
+/**
+ * Static three-signature model contract (encode, prefill, decode).
+ * Buffers are owned by one session, reused for every row, and never shared
+ * with another interpreter or the playback thread.
+ */
+private class OpusInference private constructor(
+    private val runtime: Interpreter,
+    private val tokenizer: TinyTokenizer,
+) : AutoCloseable {
+    companion object {
+        fun open(directory: File): OpusInference {
+            val tokenizer = TinyTokenizer.load(
+                File(directory, "source.spm"), File(directory, "vocab.json"),
+            )
+            try {
+                val interpreter = Interpreter(File(directory, "model.tflite"),
+                    Interpreter.Options().setNumThreads(1).setUseXNNPACK(true))
+                try { return OpusInference(interpreter, tokenizer) }
+                catch (failure: Throwable) { interpreter.close(); throw failure }
+            } catch (failure: Throwable) { tokenizer.close(); throw failure }
+        }
+    }
+
+    private val caches = runtime.getSignatureInputs("prefill").filter {
+        it.contains("self_attn_kv_cache") || it.contains("cross_attn_kv_cache")
+    }.sorted()
+    private val inputTokens = buffer(InputLength * 4)
+    private val positions = buffer(InputLength * 4).apply {
+        for (i in 0 until InputLength) putInt(i * 4, i)
+    }
+    private val mask = buffer(InputLength * 4)
+    private val encoded = buffer(InputLength * HiddenSize * 4)
+    private val token = buffer(4)
+    private val position = buffer(4)
+    private val logits = buffer(TinyTokenizer.VOCAB_SIZE * 4)
+    private val cacheA: Map<String, ByteBuffer>
+    private val cacheB: Map<String, ByteBuffer>
+    private val decodeLimit: Int
+
+    init {
+        require(runtime.signatureKeys.toSet().containsAll(setOf("encode", "prefill", "decode")))
+        require(runtime.getSignatureInputs("encode").toSet() == setOf("input_ids", "input_pos", "pad_mask"))
+        require(runtime.getSignatureOutputs("encode").toSet() == setOf("output_0"))
+        val decoderInputs = setOf("decoder_input_ids", "decoder_input_pos", "encoder_hidden_states", "pad_mask")
+        require(caches.isNotEmpty() && caches.size <= 16)
+        for (signature in listOf("prefill", "decode")) {
+            require(runtime.getSignatureInputs(signature).toSet() == decoderInputs + caches)
+            require(runtime.getSignatureOutputs(signature).toSet() == setOf("logits") + caches)
+        }
+        val bytes = caches.associateWith { name ->
+            val prefill = runtime.getInputTensorFromSignature(name, "prefill")
+            val decode = runtime.getInputTensorFromSignature(name, "decode")
+            require(prefill.dataType() == DataType.FLOAT32 && decode.dataType() == DataType.FLOAT32)
+            require(prefill.shape().contentEquals(decode.shape()))
+            require(prefill.numBytes() in 4..8_388_608)
+            prefill.numBytes()
+        }
+        require(bytes.values.sumOf { it.toLong() } <= 16_777_216L)
+        cacheA = bytes.mapValues { buffer(it.value) }
+        cacheB = bytes.mapValues { buffer(it.value) }
+        // The public model uses a fixed decoder cache. Cap generation well
+        // below its published 256-token position limit.
+        decodeLimit = MaximumOutputTokens
+    }
+
+    private fun zero(value: ByteBuffer) {
+        value.clear()
+        while (value.remaining() >= 8) value.putLong(0L)
+        while (value.hasRemaining()) value.put(0.toByte())
+        value.clear()
+    }
+
+    private fun decodeToken(
+        signature: String,
+        id: Int,
+        step: Int,
+        incoming: Map<String, ByteBuffer>,
+        outgoing: Map<String, ByteBuffer>,
+    ): Int {
+        token.putInt(0, id)
+        position.putInt(0, step)
+        val input = linkedMapOf<String, Any>(
+            "decoder_input_ids" to token,
+            "decoder_input_pos" to position,
+            "encoder_hidden_states" to encoded,
+            "pad_mask" to mask,
+        )
+        input.putAll(incoming)
+        val output = linkedMapOf<String, Any>("logits" to logits)
+        output.putAll(outgoing)
+        input.values.forEach { (it as ByteBuffer).clear() }
+        output.values.forEach { (it as ByteBuffer).clear() }
+        runtime.runSignature(input, output, signature)
+        var winner = -1
+        var best = Float.NEGATIVE_INFINITY
+        for (i in 0 until TinyTokenizer.VOCAB_SIZE) {
+            if (i == TinyTokenizer.PAD || i == tokenizer.unknown) continue
+            val value = logits.getFloat(i * 4)
+            if (value.isFinite() && value > best) {
+                best = value
+                winner = i
+            }
+        }
+        check(winner >= 0) { "No valid model logits" }
+        return winner
+    }
+
+    suspend fun translate(source: String): String? {
+        currentCoroutineContext().ensureActive()
+        val ids = tokenizer.encode(normalizeLyricTranslationSource(source))
+        if (ids.size <= 1 || ids.size > InputLength) return null
+        for (i in 0 until InputLength) {
+            inputTokens.putInt(i * 4, ids.getOrElse(i) { TinyTokenizer.PAD })
+            mask.putFloat(i * 4, if (i < ids.size) 0f else MaskValue)
+        }
+        inputTokens.clear()
+        positions.clear()
+        mask.clear()
+        encoded.clear()
+        runtime.runSignature(
+            mapOf("input_ids" to inputTokens, "input_pos" to positions, "pad_mask" to mask),
+            mapOf("output_0" to encoded),
+            "encode",
+        )
+        currentCoroutineContext().ensureActive()
+        cacheA.values.forEach(::zero)
+        var incoming = cacheA
+        var outgoing = cacheB
+        val result = ArrayList<Int>()
+        var previous = TinyTokenizer.PAD
+        val limit = minOf(decodeLimit, maxOf(16, ids.size * 3 + 12))
+        for (step in 0 until limit) {
+            currentCoroutineContext().ensureActive()
+            val next = decodeToken(if (step == 0) "prefill" else "decode",
+                previous, step, incoming, outgoing)
+            if (next == TinyTokenizer.EOS) {
+                return tokenizer.decode(result).takeIf { it.isNotBlank() }
+            }
+            result.add(next)
+            // Repeating loops are not trustworthy translations.
+            if (result.size >= 12 && result.takeLast(6) == result.dropLast(6).takeLast(6)) return null
+            previous = next
+            val swap = incoming
+            incoming = outgoing
+            outgoing = swap
+        }
+        // Never publish a truncated sentence as if it were complete.
+        return null
+    }
+
+    override fun close() { try { runtime.close() } finally { tokenizer.close() } }
+}
+
+
 internal object Ct2LyricTranslator {
-    private fun cacheDirectory(context: Context) = File(context.noBackupFilesDir, "ct2-lyrics-v1")
+    private fun cacheDirectory(context: Context) = File(context.noBackupFilesDir, "opus-tiny-lyrics-v2")
 
     // Called only under the same model-pack lock as translation and cache writes.
     fun clearDiskCache(context: Context) {
@@ -120,11 +333,11 @@ internal object Ct2LyricTranslator {
                 val status = Ct2LyricPack.withModel(context) { dir ->
                     if (file != null && restore(file, lines)) return@withModel RussianTranslationStatus.READY
                     if (!canCompute(context) || !Ct2Native.available()) return@withModel RussianTranslationStatus.UNAVAILABLE
-                    var handle = 0L
+                    var inference: OpusInference? = null
                     val cached = HashMap<String, String>()
                     try {
-                        handle = Ct2Native.nativeOpen(dir.absolutePath)
-                        check(handle != 0L)
+                        val active = OpusInference.open(dir)
+                        inference = active
                         val ordered = if (currentLine == null) requested else requested.sortedBy {
                             kotlin.math.abs(it.time - currentLine)
                         }
@@ -141,8 +354,7 @@ internal object Ct2LyricTranslator {
                                 val normalized = normalizeLyricTranslationSource(entry.text).trim()
                                 if (normalized.isEmpty()) return@run ""
                                 val result = try {
-                                    Ct2Native.nativeTranslate(handle, normalized.toByteArray(Charsets.UTF_8))
-                                        .toString(Charsets.UTF_8).trim().replace('\n', ' ')
+                                    active.translate(entry.text).orEmpty().trim().replace('\n', ' ')
                                 } catch (_: IllegalStateException) {
                                     ""
                                 }
@@ -164,7 +376,7 @@ internal object Ct2LyricTranslator {
                     } catch (failure: Exception) {
                         timber.log.Timber.w("CT2 inference failed: %s", failure.javaClass.simpleName)
                     } finally {
-                        if (handle != 0L) runCatching { Ct2Native.nativeClose(handle) }
+                        runCatching { inference?.close() }
                     }
                     val done = requested.count { it.russianTranslationFlow.value != null }
                     when {

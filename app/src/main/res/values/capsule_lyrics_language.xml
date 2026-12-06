@@ -11,9 +11,9 @@
     <string name="lyrics_russian_translation_partial">Only part of the translation is available. Missing lines use the original.</string>
     <string name="lyrics_ct2_engine">Translation engine</string>
     <string name="lyrics_ct2_online">Online · Google</string>
-    <string name="lyrics_ct2_local">Local · CTranslate2</string>
+    <string name="lyrics_ct2_local">Local · OPUS-MT Tiny</string>
     <string name="lyrics_ct2_description">English → Russian. After model download, lyrics are processed on-device with no online fallback.</string>
-    <string name="lyrics_ct2_download">Download model (~83 MB)</string>
+    <string name="lyrics_ct2_download">Download model (~23 MB)</string>
     <string name="lyrics_ct2_downloading">Downloading model…</string>
     <string name="lyrics_ct2_ready">Model installed</string>
     <string name="lyrics_ct2_failed">Could not download model. Check connection and try again.</string>

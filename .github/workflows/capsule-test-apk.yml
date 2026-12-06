@@ -53,7 +53,7 @@ jobs:
           unqualifiedResLocale=en-US
           EOF
 
-      - name: Build pinned open-source arm64 translation runtime
+      - name: Build pinned open-source arm64 SentencePiece tokenizer
         shell: bash
         run: |
           set -euo pipefail
@@ -74,14 +74,14 @@ jobs:
 
       - name: Build Universal Test APK (Android debug key)
         run: |
-          gradle :app:assembleUniversalDebug -PcapsuleCt2Enabled=true --stacktrace --no-daemon
+          gradle :app:assembleArm64Debug -PcapsuleCt2Enabled=true --stacktrace --no-daemon
 
       - name: Verify TEST package and non-production signer
         id: package
         shell: bash
         run: |
           set -euo pipefail
-          APK="$(find app/build/outputs/apk/universal/debug -type f -name '*.apk' | head -n 1)"
+          APK="$(find app/build/outputs/apk/arm64/debug -type f -name '*.apk' | head -n 1)"
           test -n "$APK"
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"

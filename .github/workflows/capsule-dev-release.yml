@@ -67,7 +67,7 @@ jobs:
           fi
           echo 'unqualifiedResLocale=en-US' > app/src/main/res/resources.properties
 
-      - name: Build pinned open-source arm64 translation runtime
+      - name: Build pinned open-source arm64 SentencePiece tokenizer
         shell: bash
         run: |
           set -euo pipefail
@@ -121,7 +121,7 @@ jobs:
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:
               libs = [n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")]
-              assert "lib/arm64-v8a/libcapsulect2.so" in libs, "Missing CT2 runtime"
+              assert "lib/arm64-v8a/libcapsulespm.so" in libs, "Missing SentencePiece tokenizer"
               assert all(n.startswith("lib/arm64-v8a/") for n in libs), "Unexpected ABI in arm64 APK"
               print("APK size:", sum(i.compress_size for i in apk.infolist()), "compressed entry bytes")
           PY

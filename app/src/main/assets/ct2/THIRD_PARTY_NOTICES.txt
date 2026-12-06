@@ -1,38 +1,10 @@
 Capsule MUSIC — optional local translation
 
-CTranslate2 4.8.4 (MIT), SentencePiece 0.2.2 (Apache-2.0), WM Keyboard build integration (MIT; adapted), Abseil (Apache-2.0).
-Model: Helsinki-NLP/opus-mt-en-ru (Apache-2.0), converted to CT2 INT8 by manancode, revision 8693481face72247976d2a7da8610ed4c75d9e83.
-https://huggingface.co/manancode/opus-mt-en-ru-ctranslate2-android
-Model weights are downloaded separately, not embedded in the APK.
-Source model: https://huggingface.co/Helsinki-NLP/opus-mt-en-ru
-
-
-OpenNMT/CTranslate2 — 5de572ef60b67a0276c5989ee73d0072808ff4c3
-https://github.com/OpenNMT/CTranslate2/tree/5de572ef60b67a0276c5989ee73d0072808ff4c3
-
-MIT License
-
-Copyright (c) 2018-     SYSTRAN.
-Copyright (c) 2019-     The OpenNMT Authors.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
+Helsinki-NLP/opus-mt_tiny_eng-rus (Apache-2.0), revision 3172938c8acb3f54ab522db1aaca1f12bf168322.
+https://huggingface.co/Helsinki-NLP/opus-mt_tiny_eng-rus
+Google LiteRT 1.4.2 (Apache-2.0): https://github.com/google-ai-edge/LiteRT
+Google SentencePiece 0.2.2 (Apache-2.0). WM Keyboard build integration (MIT; adapted).
+Model downloaded separately. Historical transitive notices retained below conservatively.
 
 google/sentencepiece — e0cce7d37b065b5140349dbe12c6bcf6192fdd78
 https://github.com/google/sentencepiece/tree/e0cce7d37b065b5140349dbe12c6bcf6192fdd78
