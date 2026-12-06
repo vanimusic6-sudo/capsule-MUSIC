@@ -328,8 +328,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.ktor.client.mock)
     implementation("com.github.therealbush:translator:1.1.1")
-    // CPU-only LiteRT Interpreter; OPUS weights are an optional downloaded pack.
-    implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
 
