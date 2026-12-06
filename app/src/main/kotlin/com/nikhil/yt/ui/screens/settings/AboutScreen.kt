@@ -513,7 +513,7 @@ fun AboutScreen(
             }
 
             item {
-                SectionTitle(stringResource(R.string.capsule_about_credits))
+                SectionTitle(stringResource(R.string.capsule_about_codebase))
                 Spacer(Modifier.height(8.dp))
 
                 AboutItemCard(
@@ -528,6 +528,11 @@ fun AboutScreen(
                     },
                 )
 
+                Spacer(Modifier.height(24.dp))
+            }
+
+            item(key = "capsule-respects") {
+                SectionTitle(stringResource(R.string.capsule_about_respects))
                 Spacer(Modifier.height(8.dp))
 
                 AboutItemCard(
@@ -553,6 +558,28 @@ fun AboutScreen(
                         uriHandler.openUri(
                             "https://github.com/mostafaalagamy",
                         )
+                    },
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                AboutItemCard(
+                    iconRes = R.drawable.translate,
+                    title = "Mozilla · Bergamot",
+                    subtitle = stringResource(R.string.capsule_about_mozilla_credit),
+                    onClick = {
+                        uriHandler.openUri("https://github.com/mozilla/translations")
+                    },
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                AboutItemCard(
+                    iconRes = R.drawable.github,
+                    title = "DuckDuckGo · TranslateKit",
+                    subtitle = stringResource(R.string.capsule_about_translatekit_credit),
+                    onClick = {
+                        uriHandler.openUri("https://github.com/duckduckgo/translate-kit")
                     },
                 )
 
