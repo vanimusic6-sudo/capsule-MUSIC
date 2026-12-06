@@ -175,7 +175,7 @@ internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
     preferredLineMs: Long? = null,
     cacheNamespace: String = "google-v1",
-    translate: suspend (String) -> String = ::requestRussianTranslation,
+    translate: (suspend (String) -> String)? = null,
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
     var requests = 0
@@ -194,7 +194,12 @@ internal suspend fun prepareRussianTranslation(
         val translated = cached ?: run {
             requests++
             val result = try {
-                withTimeoutOrNull(12_000L) { translate(source) }
+                withTimeoutOrNull(12_000L) {
+                    // Avoid suspend callable references in default arguments:
+                    // Kotlin IR lowering fails to generate their continuation.
+                    if (translate != null) translate(source)
+                    else requestRussianTranslation(source)
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 // Do not log the exception message or URL: they may contain lyrics.
@@ -279,7 +284,7 @@ internal suspend fun prepareRussianTranslationForDisplay(
     preferredLineMs: Long?,
     timeoutMs: Long = 18_000L,
     cacheNamespace: String = "google-v1",
-    translate: suspend (String) -> String = ::requestRussianTranslation,
+    translate: (suspend (String) -> String)? = null,
 ): RussianTranslationStatus? = withContext(Dispatchers.IO) {
     val key = if (lines.size <= 400 && lines.sumOf { it.text.length.toLong() } <= 32_000L) {
         TranslationDocumentKey(cacheNamespace, lines.map { TranslationDocumentLine(it.text, it.isInstrumental) })
