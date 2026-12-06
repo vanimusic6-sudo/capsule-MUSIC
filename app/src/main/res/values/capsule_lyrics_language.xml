@@ -1,6 +1,6 @@
 <resources>
     <string name="lyrics_russian_reading">Russian pronunciation</string>
-    <string name="lyrics_russian_translation">Russian translation</string>
+    <string name="lyrics_russian_translation">Russian translation (online)</string>
     <string name="lyrics_russian_translation_privacy">Lyrics are sent to Google Translate when enabled.</string>
     <string name="lyrics_russian_reading_description">Japanese, Korean and Mandarin pronunciation in Cyrillic.</string>
     <string name="lyrics_russian_translation_unavailable">Translation unavailable. Check your connection and reopen lyrics.</string>
@@ -9,24 +9,4 @@
     <string name="lyrics_language_translation">Russian translation</string>
     <string name="lyrics_language_pronunciation">Pronunciation</string>
     <string name="lyrics_russian_translation_partial">Only part of the translation is available. Missing lines use the original.</string>
-
-
-
-
-
-
-
-
-    <string name="lyrics_mlkit_local">Google ML Kit (offline)</string>
-    <string name="lyrics_mlkit_description">English → Russian. Google Translate processes lyrics on-device; the SDK may send technical metrics to Google.</string>
-    <string name="lyrics_mlkit_download">Download language pack over Wi-Fi (~30 MB)</string>
-    <string name="lyrics_mlkit_downloading">Downloading language pack…</string>
-    <string name="lyrics_mlkit_ready">Language pack installed</string>
-    <string name="lyrics_mlkit_download_failed">Could not download pack. Check Wi-Fi and try again.</string>
-    <string name="lyrics_mlkit_remove">Remove language pack and cache</string>
-    <string name="lyrics_mlkit_unavailable">Local translation unavailable: check companion, model, song language and device temperature.</string>
-    <string name="lyrics_mlkit_check_companion">Check translator</string>
-    <string name="lyrics_mlkit_install_companion">Install the separate Capsule Local Translator APK from the same DEV build.</string>
-    <string name="lyrics_mlkit_translate_action">Translate with Google</string>
-    <string name="lyrics_mlkit_attribution">Powered by Google Translate</string>
 </resources>
