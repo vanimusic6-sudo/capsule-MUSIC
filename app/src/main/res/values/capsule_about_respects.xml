@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_about_codebase">CODEBASE</string>
+    <string name="capsule_about_respects">RESPECTS</string>
+    <string name="capsule_about_mozilla_credit">For Bergamot and the open Firefox Translations models that make offline lyric translation possible.</string>
+    <string name="capsule_about_translatekit_credit">For TranslateKit, the Android bridge to Bergamot.</string>
+</resources>
