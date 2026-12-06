@@ -37,6 +37,8 @@ internal object MlKitLyricsBridge {
 
     private val _state = MutableStateFlow(MlKitPackState.NOT_INSTALLED)
     val state = _state.asStateFlow()
+    private val _modelRevision = MutableStateFlow(0L)
+    val modelRevision = _modelRevision.asStateFlow()
     private val session = Mutex()
 
     private fun trusted(context: Context): Boolean {
@@ -63,6 +65,7 @@ internal object MlKitLyricsBridge {
     }
 
     private suspend fun updateState(context: Context, operation: String) = withContext(Dispatchers.IO) {
+        val previous = _state.value
         _state.value = try {
             stateFrom(request(context, operation)?.getString("status"))
         } catch (cancelled: CancellationException) {
@@ -70,6 +73,7 @@ internal object MlKitLyricsBridge {
         } catch (_: Exception) {
             MlKitPackState.FAILED
         }
+        if (_state.value == MlKitPackState.READY && previous != MlKitPackState.READY) _modelRevision.value++
     }
 
     suspend fun refresh(context: Context) = updateState(context, "status")
@@ -79,6 +83,8 @@ internal object MlKitLyricsBridge {
             updateState(context, "remove")
             if (_state.value == MlKitPackState.MISSING) {
                 cacheDirectory(context).listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+                clearRussianTranslationCache("mlkit-en-ru-v1")
+                _modelRevision.value++
             }
         }
     }
