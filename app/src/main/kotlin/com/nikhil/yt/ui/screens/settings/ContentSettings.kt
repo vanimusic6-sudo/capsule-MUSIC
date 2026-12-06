@@ -28,13 +28,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import com.nikhil.yt.lyrics.MlKitLyricsBridge
-import com.nikhil.yt.lyrics.MlKitPackState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -45,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -120,18 +112,6 @@ fun ContentSettings(
     val (languageOrder, onLanguageOrderChange) = rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
     val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
-    val (mlKitLocal, onMlKitLocalChange) = rememberPreference(LyricsMlKitLocalKey, false)
-    val mlKitPackState by MlKitLyricsBridge.state.collectAsState()
-    val mlKitScope = rememberCoroutineScope()
-    LaunchedEffect(mlKitLocal) {
-        if (mlKitLocal) MlKitLyricsBridge.refresh(context.applicationContext)
-    }
-    LaunchedEffect(mlKitLocal, mlKitPackState) {
-        while (mlKitLocal && MlKitLyricsBridge.state.value == MlKitPackState.DOWNLOADING) {
-            kotlinx.coroutines.delay(1500)
-            MlKitLyricsBridge.refresh(context.applicationContext)
-        }
-    }
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, defaultValue = true)
@@ -314,57 +294,9 @@ fun ContentSettings(
             checked = russianReading,
             onCheckedChange = onRussianReadingChange,
         )
-        if (MlKitLyricsBridge.supportedBuild || mlKitLocal) {
         SwitchPreference(
-            title = { Text(stringResource(R.string.lyrics_mlkit_local)) },
-            description = stringResource(R.string.lyrics_mlkit_description),
-            icon = { Icon(painterResource(R.drawable.translate), null) },
-            checked = mlKitLocal,
-            onCheckedChange = onMlKitLocalChange,
-        )
-        if (mlKitLocal && MlKitLyricsBridge.supportedBuild) {
-            TextButton(
-                onClick = {
-                    mlKitScope.launch {
-                        if (mlKitPackState == MlKitPackState.READY) {
-                            MlKitLyricsBridge.remove(context.applicationContext)
-                        } else if (mlKitPackState == MlKitPackState.NOT_INSTALLED) {
-                            MlKitLyricsBridge.refresh(context.applicationContext)
-                        } else {
-                            MlKitLyricsBridge.install(context.applicationContext)
-                        }
-                    }
-                },
-                enabled = mlKitPackState != MlKitPackState.DOWNLOADING,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Text(stringResource(when (mlKitPackState) {
-                    MlKitPackState.NOT_INSTALLED -> R.string.lyrics_mlkit_check_companion
-                    MlKitPackState.DOWNLOADING -> R.string.lyrics_mlkit_downloading
-                    MlKitPackState.READY -> R.string.lyrics_mlkit_remove
-                    else -> R.string.lyrics_mlkit_download
-                }))
-            }
-            if (mlKitPackState == MlKitPackState.NOT_INSTALLED) {
-                Text(
-                    stringResource(R.string.lyrics_mlkit_install_companion),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (mlKitPackState == MlKitPackState.READY || mlKitPackState == MlKitPackState.FAILED) {
-                Text(
-                    stringResource(if (mlKitPackState == MlKitPackState.READY)
-                        R.string.lyrics_mlkit_ready else R.string.lyrics_mlkit_download_failed),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-        }
-        SwitchPreference(
-            title = { Text(stringResource(if (mlKitLocal) R.string.lyrics_mlkit_translate_action else R.string.lyrics_russian_translation)) },
-            description = stringResource(if (mlKitLocal) R.string.lyrics_mlkit_description else R.string.lyrics_russian_translation_privacy),
+            title = { Text(stringResource(R.string.lyrics_russian_translation)) },
+            description = stringResource(R.string.lyrics_russian_translation_privacy),
             icon = { Icon(painterResource(R.drawable.translate), null) },
             checked = russianTranslation,
             onCheckedChange = onRussianTranslationChange,
