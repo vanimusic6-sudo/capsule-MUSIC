@@ -177,6 +177,8 @@ import com.nikhil.yt.constants.LyricsRomanizeJapaneseKey
 import com.nikhil.yt.constants.LyricsRomanizeKoreanKey
 import com.nikhil.yt.constants.LyricsRussianReadingKey
 import com.nikhil.yt.constants.LyricsRussianTranslationKey
+import com.nikhil.yt.constants.LyricsTranslationEngineKey
+import com.nikhil.yt.lyrics.LyricTranslationEngine
 import com.nikhil.yt.constants.LyricsLanguageOrderKey
 import com.nikhil.yt.lyrics.LyricLanguageOrder
 import com.nikhil.yt.lyrics.primaryLyricAuxiliary
@@ -665,6 +667,7 @@ fun Lyrics(
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
     val russianReading by rememberPreference(LyricsRussianReadingKey, java.util.Locale.getDefault().language == "ru")
     val russianTranslation by rememberPreference(LyricsRussianTranslationKey, false)
+    val translationEngine by rememberEnumPreference(LyricsTranslationEngineKey, LyricTranslationEngine.GOOGLE)
     val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
 
@@ -701,7 +704,7 @@ fun Lyrics(
                 .containsMatchIn(it)
         } ?: false
     }
-    val lines = remember(lyrics, hasTimedLrc, mediaMetadata?.id, mediaMetadata?.duration) {
+    val lines = remember(lyrics, hasTimedLrc, mediaMetadata?.id, mediaMetadata?.duration, translationEngine) {
         when {
             lyrics == null || lyrics == LYRICS_NOT_FOUND -> emptyList()
             hasTimedLrc || isTtml(lyrics) -> {
@@ -854,10 +857,11 @@ fun Lyrics(
     }
     val languagePreparationPending = (needsTranslation && !translationPrepared) ||
         (needsReading && !readingPrepared)
-    LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
+    LaunchedEffect(lines, russianTranslation, translationEngine, isVisible, isAppMinimized, allowUserInteraction) {
         if (needsTranslation && !translationPrepared && isVisible && !isAppMinimized) {
-            val status = com.nikhil.yt.lyrics.prepareRussianTranslationForDisplay(
-                lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time,
+            val status = com.nikhil.yt.lyrics.prepareRussianTranslationForEngine(
+                context, lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time,
+                engine = translationEngine,
             )
             translationPrepared = true
             // Compact and full hosts share results; only the interactive host
@@ -867,7 +871,9 @@ fun Lyrics(
                 status == com.nikhil.yt.lyrics.RussianTranslationStatus.PARTIAL)) {
                 val hasPartial = lines.any { it.russianTranslationFlow.value != null }
                 android.widget.Toast.makeText(context,
-                    if (hasPartial) R.string.lyrics_russian_translation_partial else R.string.lyrics_russian_translation_unavailable,
+                    if (hasPartial) R.string.lyrics_russian_translation_partial
+                    else if (translationEngine == LyricTranslationEngine.BERGAMOT) R.string.lyrics_bergamot_unavailable
+                    else R.string.lyrics_russian_translation_unavailable,
                     android.widget.Toast.LENGTH_SHORT).show()
             }
         }
