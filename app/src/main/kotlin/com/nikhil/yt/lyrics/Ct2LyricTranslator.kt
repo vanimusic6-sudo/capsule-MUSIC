@@ -214,7 +214,7 @@ private class OpusInference private constructor(
 
     suspend fun translate(source: String): String? {
         currentCoroutineContext().ensureActive()
-        val ids = tokenizer.encode(normalizeLyricTranslationSource(source))
+        val ids = tokenizer.encode(source)
         if (ids.size <= 1 || ids.size > InputLength) return null
         for (i in 0 until InputLength) {
             inputTokens.putInt(i * 4, ids.getOrElse(i) { TinyTokenizer.PAD })
@@ -260,11 +260,12 @@ private class OpusInference private constructor(
 
 
 internal object Ct2LyricTranslator {
-    private fun cacheDirectory(context: Context) = File(context.noBackupFilesDir, "opus-tiny-lyrics-v2")
+    private fun cacheDirectory(context: Context) = File(context.noBackupFilesDir, "opus-tiny-lyrics-v3")
 
     // Called only under the same model-pack lock as translation and cache writes.
     fun clearDiskCache(context: Context) {
         cacheDirectory(context).listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+        File(context.noBackupFilesDir, "opus-tiny-lyrics-v2").deleteRecursively()
     }
 
     private fun cacheFile(context: Context, lines: List<LyricsEntry>): File? {
@@ -331,6 +332,7 @@ internal object Ct2LyricTranslator {
                 if (!Ct2LyricPack.supported || !likelyEnglishForCt2(requested)) return@withContext RussianTranslationStatus.UNAVAILABLE
                 val file = cacheFile(context, lines)
                 val status = Ct2LyricPack.withModel(context) { dir ->
+                    File(context.noBackupFilesDir, "opus-tiny-lyrics-v2").deleteRecursively()
                     if (file != null && restore(file, lines)) return@withModel RussianTranslationStatus.READY
                     if (!canCompute(context) || !Ct2Native.available()) return@withModel RussianTranslationStatus.UNAVAILABLE
                     var inference: OpusInference? = null
@@ -338,35 +340,62 @@ internal object Ct2LyricTranslator {
                     try {
                         val active = OpusInference.open(dir)
                         inference = active
-                        val ordered = if (currentLine == null) requested else requested.sortedBy {
-                            kotlin.math.abs(it.time - currentLine)
+                        val groups = tinyContextGroups(lines)
+                        val ordered = if (currentLine == null) groups else groups.sortedBy { group ->
+                            group.minOf { kotlin.math.abs(it.time - currentLine) }
                         }
-                        for (entry in ordered.take(400)) {
+                        suspend fun pace() {
                             currentCoroutineContext().ensureActive()
-                            if (!canCompute(context)) break
-                            if (entry.russianTranslationFlow.value != null) continue
-                            // Yield between lines, especially in battery saver or under thermal load.
                             val pm = context.getSystemService(PowerManager::class.java)
                             val warm = Build.VERSION.SDK_INT >= 29 &&
                                 (pm?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_MODERATE
                             kotlinx.coroutines.delay(if (warm || pm?.isPowerSaveMode == true) 200L else 20L)
-                            val translated = cached[entry.text] ?: run {
-                                val normalized = normalizeLyricTranslationSource(entry.text).trim()
-                                if (normalized.isEmpty()) return@run ""
-                                val result = try {
-                                    active.translate(entry.text).orEmpty().trim().replace('\n', ' ')
-                                } catch (_: IllegalStateException) {
-                                    ""
-                                }
-                                if (result.isBlank() || result.length > 2000 || !result.any {
-                                        it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё'
-                                    }) "" else refineRussianLyricTranslation(entry.text, result)
-                                // Empty / invalid hypotheses never go into a cache.
-                            }
+                        }
+                        suspend fun infer(source: String): String? {
+                            return try { active.translate(source)?.trim() }
+                            catch (_: IllegalStateException) { null }
+                        }
+                        for (group in ordered) {
                             currentCoroutineContext().ensureActive()
-                            if (translated.isNotEmpty()) {
-                                cached[entry.text] = translated
-                                entry.russianTranslationFlow.value = translated
+                            if (!canCompute(context)) break
+                            if (group.all { it.russianTranslationFlow.value != null }) continue
+                            // Keep the source order; never sort a sentence by playback position.
+                            if (group.size > 1) {
+                                pace()
+                                if (!canCompute(context)) break
+                                val source = group.joinToString(TinyContextSeparator) {
+                                    normalizeLyricTranslationSource(it.text).trim()
+                                }
+                                val aligned = infer(source)?.let { alignTinyContext(it, group.size) }
+                                currentCoroutineContext().ensureActive()
+                                if (aligned != null) {
+                                    group.zip(aligned).forEach { (entry, value) ->
+                                        if (entry.russianTranslationFlow.value == null) {
+                                            entry.russianTranslationFlow.value =
+                                                refineRussianLyricTranslation(entry.text, value)
+                                        }
+                                    }
+                                    continue
+                                }
+                            }
+                            // A missing or extra delimiter is not safe to align with timestamps.
+                            for (entry in group) {
+                                currentCoroutineContext().ensureActive()
+                                if (!canCompute(context)) break
+                                if (entry.russianTranslationFlow.value != null) continue
+                                val translated = cached[entry.text] ?: run {
+                                    val normalized = normalizeLyricTranslationSource(entry.text).trim()
+                                    if (normalized.isEmpty()) return@run ""
+                                    pace()
+                                    if (!canCompute(context)) return@run ""
+                                    val result = infer(normalized).orEmpty().replace('\n', ' ')
+                                    if (!validTinyTranslation(result)) "" else refineRussianLyricTranslation(entry.text, result)
+                                }
+                                currentCoroutineContext().ensureActive()
+                                if (translated.isNotEmpty()) {
+                                    cached[entry.text] = translated
+                                    entry.russianTranslationFlow.value = translated
+                                }
                             }
                         }
                     } catch (cancelled: CancellationException) {

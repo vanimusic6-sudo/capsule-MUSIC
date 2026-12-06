@@ -88,6 +88,14 @@ private val failureLine = insensitive(
     """^\s*(maybe\s+)?it\s+was\s+me\s+who\s+was\s+fucking\s+up([.!?]?)\s*$"""
 )
 
+// Complete clauses with unambiguous idiomatic meanings, not a general word dictionary.
+private val disappointedWhenNeeded = insensitive(
+    """^\s*you\s+let\s+me\s+down\s+when\s+i\s+needed\s+you\s+(?:the\s+)?most([.!?]?)\s*$"""
+)
+private val stayHopefulDespiteAdversity = insensitive(
+    """^\s*i\s+keep\s+my\s+head\s+up\s+even\s+when\s+the\s+world\s+falls\s+apart([.!?]?)\s*$"""
+)
+
 private fun normalizeLyricContractionsOnly(source: String): String {
     var result = source.replace('’', '\'').replace('‘', '\'')
     for ((pattern, replacement) in informalContractions) {
@@ -98,6 +106,8 @@ private fun normalizeLyricContractionsOnly(source: String): String {
 
 internal fun normalizeLyricTranslationSource(source: String): String {
     val result = normalizeLyricContractionsOnly(source)
+    disappointedWhenNeeded.matchEntire(result)?.let { return "You disappointed me when I needed your help the most" + it.groupValues[1] }
+    stayHopefulDespiteAdversity.matchEntire(result)?.let { return "I stay hopeful even when the world falls apart" + it.groupValues[1] }
     supportLine.matchEntire(result)?.let { match ->
         val objectPronoun = when (match.groupValues[3].lowercase()) {
             "your" -> "you"

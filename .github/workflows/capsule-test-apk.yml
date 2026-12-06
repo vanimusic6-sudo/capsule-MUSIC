@@ -72,7 +72,11 @@ jobs:
           fi
           echo "No official signing credentials or approval environment used"
 
-      - name: Build Universal Test APK (Android debug key)
+      - name: Test lyric context boundaries and idioms
+        run: |
+          gradle :app:testArm64DebugUnitTest -PcapsuleCt2Enabled=true --tests com.nikhil.yt.lyrics.TinyLyricContextTest --tests com.nikhil.yt.lyrics.RussianLyricIdiomEditorTest --stacktrace --no-daemon
+
+      - name: Build ARM64 Test APK (Android debug key)
         run: |
           gradle :app:assembleArm64Debug -PcapsuleCt2Enabled=true --stacktrace --no-daemon
 
