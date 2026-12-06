@@ -106,7 +106,9 @@ internal class BergamotLyricSession(private val context: Context) {
             TranslateKit.init(context.applicationContext)
             if (!TranslateKit.isInitialized()) return@withContext false
             val language = TranslateKit.detectLanguage(document.take(12_000))
-            englishDocument = language.isReliable && language.language == "en"
+            // Avoid feeding a mixed-language song to an English-only model.
+            englishDocument = language.isReliable && language.language == "en" &&
+                language.topLanguages.any { it.language == "en" && it.percent >= 85 }
             englishDocument
         }
     }
@@ -137,8 +139,11 @@ internal class BergamotLyricSession(private val context: Context) {
         }
     }
 
-    suspend fun close() = withContext(bergamotDispatcher) {
-        model?.close()
-        model = null
+    suspend fun close() {
+        if (model == null) return
+        withContext(bergamotDispatcher) {
+            model?.close()
+            model = null
+        }
     }
 }
