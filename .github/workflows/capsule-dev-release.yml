@@ -67,6 +67,15 @@ jobs:
           fi
           echo 'unqualifiedResLocale=en-US' > app/src/main/res/resources.properties
 
+      - name: Build pinned open-source arm64 translation runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
+          # Do not expose signing credentials to the third-party source build.
+          env -u CAPSULE_DEV_KEYSTORE_BASE64 -u DEV_STORE_PASSWORD -u DEV_KEY_ALIAS -u DEV_KEY_PASSWORD \
+            ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865" bash native/ctranslate2-jni/build.sh
+
       - name: Prepare an isolated development-only signing key
         id: dev-signing
         shell: bash
@@ -95,7 +104,7 @@ jobs:
       - name: Assemble actual optimized (R8 + shrinking) DEV Release
         shell: bash
         run: |
-          gradle :app:verifyAndroidJsonRuntime :app:assembleUniversalDevRelease \
+          gradle :app:verifyAndroidJsonRuntime :app:assembleUniversalDevRelease -PcapsuleCt2Enabled=true \
             --stacktrace --no-daemon --max-workers=2
 
       - name: Verify optimized APK package, signing and R8 output
