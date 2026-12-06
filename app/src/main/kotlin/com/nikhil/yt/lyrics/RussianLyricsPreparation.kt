@@ -303,3 +303,13 @@ internal suspend fun prepareRussianTranslationForDisplay(
         }
     }
 }
+
+/** Erase only the selected provider's memory cache; keep other engines intact. */
+internal suspend fun clearRussianTranslationCache(cacheNamespace: String) {
+    displayTranslationMutex.withLock {
+        displayTranslationCache.keys.removeAll { it.backend == cacheNamespace }
+        synchronized(translationCache) {
+            translationCache.keys.removeAll { it.startsWith("$cacheNamespace\u0000") }
+        }
+    }
+}
