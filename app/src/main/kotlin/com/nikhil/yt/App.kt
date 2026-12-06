@@ -110,7 +110,23 @@ class App : Application(), SingletonImageLoader.Factory {
         PreferenceStore.start(this)
         // Convert legacy plaintext credentials to Keystore-encrypted values.
         // The secure DataStore wrapper avoids disk writes if already migrated.
-        launchLifecycleCleanup { dataStore.edit { } }
+        launchLifecycleCleanup {
+            dataStore.edit { preferences ->
+                val retired = preferences[RetiredLyricsTranslationEngineKey]
+                if (retired != null && !retired.equals("GOOGLE", ignoreCase = true)) {
+                    preferences[LyricsRussianTranslationKey] = false
+                }
+                preferences.remove(RetiredLyricsTranslationEngineKey)
+            }
+            // Only delete the exact former model artifacts from private storage.
+            val retiredModel = java.io.File(noBackupFilesDir, "bergamot/enru-2.1")
+            listOf("model.enru.intgemm.alphas.bin", "vocab.enru.spm", "lex.50.50.enru.s2t.bin").forEach { name ->
+                java.io.File(retiredModel, name).delete()
+                java.io.File(retiredModel, "$name.part").delete()
+            }
+            retiredModel.delete()
+            retiredModel.parentFile?.delete()
+        }
         migrateLegacyBrandPreferences()
 
 
