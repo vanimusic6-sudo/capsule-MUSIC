@@ -174,8 +174,7 @@ internal enum class RussianTranslationStatus { NOT_NEEDED, READY, PARTIAL, UNAVA
 internal suspend fun prepareRussianTranslation(
     lines: List<LyricsEntry>,
     preferredLineMs: Long? = null,
-    cacheNamespace: String = "google-v1",
-    translate: (suspend (String) -> String)? = null,
+    translate: suspend (String) -> String = ::requestRussianTranslation,
 ) = withContext(Dispatchers.IO) {
     val eligible = lines.filter { !it.isInstrumental && it.text.isNotBlank() && it.text.length <= 500 }
     var requests = 0
@@ -189,17 +188,11 @@ internal suspend fun prepareRussianTranslation(
         if (unavailable || requests >= 70 || group.all { it.russianTranslationFlow.value != null || !needsRussianTranslation(it) }) return
         val window = before + group + after
         val source = window.joinToString("\n") { it.text.replace('\n', ' ') }
-        val cacheKey = "$cacheNamespace\u0000$source"
-        val cached = synchronized(translationCache) { translationCache[cacheKey] }
+        val cached = synchronized(translationCache) { translationCache[source] }
         val translated = cached ?: run {
             requests++
             val result = try {
-                withTimeoutOrNull(12_000L) {
-                    // Avoid suspend callable references in default arguments:
-                    // Kotlin IR lowering fails to generate their continuation.
-                    if (translate != null) translate(source)
-                    else requestRussianTranslation(source)
-                }
+                withTimeoutOrNull(12_000L) { translate(source) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 // Do not log the exception message or URL: they may contain lyrics.
@@ -213,7 +206,7 @@ internal suspend fun prepareRussianTranslation(
                 return
             }
             alignRussianTranslation(result, window.size)
-                ?.also { aligned -> synchronized(translationCache) { translationCache[cacheKey] = aligned } }
+                ?.also { aligned -> synchronized(translationCache) { translationCache[source] = aligned } }
         }
         currentCoroutineContext().ensureActive()
         if (translated == null) {
@@ -271,11 +264,10 @@ internal suspend fun prepareRussianTranslation(
  */
 private val displayTranslationMutex = Mutex()
 private data class TranslationDocumentLine(val text: String, val instrumental: Boolean)
-private data class TranslationDocumentKey(val backend: String, val lines: List<TranslationDocumentLine>)
 private val displayTranslationCache =
-    object : LinkedHashMap<TranslationDocumentKey, List<String?>>(8, 0.75f, true) {
+    object : LinkedHashMap<List<TranslationDocumentLine>, List<String?>>(8, 0.75f, true) {
         override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<TranslationDocumentKey, List<String?>>?,
+            eldest: MutableMap.MutableEntry<List<TranslationDocumentLine>, List<String?>>?,
         ) = size > 8
     }
 
@@ -283,11 +275,10 @@ internal suspend fun prepareRussianTranslationForDisplay(
     lines: List<LyricsEntry>,
     preferredLineMs: Long?,
     timeoutMs: Long = 18_000L,
-    cacheNamespace: String = "google-v1",
-    translate: (suspend (String) -> String)? = null,
+    translate: suspend (String) -> String = ::requestRussianTranslation,
 ): RussianTranslationStatus? = withContext(Dispatchers.IO) {
     val key = if (lines.size <= 400 && lines.sumOf { it.text.length.toLong() } <= 32_000L) {
-        TranslationDocumentKey(cacheNamespace, lines.map { TranslationDocumentLine(it.text, it.isInstrumental) })
+        lines.map { TranslationDocumentLine(it.text, it.isInstrumental) }
     } else null
     withTimeoutOrNull(timeoutMs) {
         displayTranslationMutex.withLock {
@@ -299,22 +290,12 @@ internal suspend fun prepareRussianTranslationForDisplay(
                 }
                 RussianTranslationStatus.READY
             } else {
-                val status = prepareRussianTranslation(lines, preferredLineMs, cacheNamespace, translate)
+                val status = prepareRussianTranslation(lines, preferredLineMs, translate)
                 if (status == RussianTranslationStatus.READY && key != null) {
                     displayTranslationCache[key] = lines.map { it.russianTranslationFlow.value }
                 }
                 status
             }
-        }
-    }
-}
-
-/** Erase only the selected provider's memory cache; keep other engines intact. */
-internal suspend fun clearRussianTranslationCache(cacheNamespace: String) {
-    displayTranslationMutex.withLock {
-        displayTranslationCache.keys.removeAll { it.backend == cacheNamespace }
-        synchronized(translationCache) {
-            translationCache.keys.removeAll { it.startsWith("$cacheNamespace\u0000") }
         }
     }
 }
