@@ -127,4 +127,25 @@ class RussianLyricReadingTest {
         assertEquals(RussianTranslationStatus.READY, retry)
         assertEquals("Теперь доступно", second.single().russianTranslationFlow.value)
     }
+
+    @Test fun switchingEnginesNeverReusesAnotherEnginesTranslation() = runTest {
+        val source = "Distinct engine cache namespace fixture"
+        val online = listOf(LyricsEntry(100L, source))
+        val offline = listOf(LyricsEntry(500L, source))
+        var calls = 0
+        assertEquals(RussianTranslationStatus.READY,
+            prepareRussianTranslationForDisplay(online, null, cacheNamespace = "test-google") {
+                calls++
+                "Сетевой перевод"
+            })
+        assertEquals(RussianTranslationStatus.READY,
+            prepareRussianTranslationForDisplay(offline, null, cacheNamespace = "test-bergamot") {
+                calls++
+                "Локальный перевод"
+            })
+        assertEquals(2, calls)
+        assertEquals("Сетевой перевод", online.single().russianTranslationFlow.value)
+        assertEquals("Локальный перевод", offline.single().russianTranslationFlow.value)
+        assertEquals(500L, offline.single().time)
+    }
 }
