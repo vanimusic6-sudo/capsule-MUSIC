@@ -179,6 +179,9 @@ import com.nikhil.yt.constants.LyricsRussianReadingKey
 import com.nikhil.yt.constants.LyricsRussianTranslationKey
 import com.nikhil.yt.constants.RetiredLyricsTranslationEngineKey
 import com.nikhil.yt.constants.RetiredLyricsLocalKey
+import com.nikhil.yt.constants.LyricsCt2LocalKey
+import com.nikhil.yt.lyrics.Ct2LyricPack
+import com.nikhil.yt.lyrics.Ct2LyricTranslator
 import com.nikhil.yt.utils.dataStore
 import kotlinx.coroutines.flow.first
 import com.nikhil.yt.constants.LyricsLanguageOrderKey
@@ -671,6 +674,8 @@ fun Lyrics(
     val translationEnabled by rememberPreference(LyricsRussianTranslationKey, false)
     val retiredTranslationEngine by rememberPreference(RetiredLyricsTranslationEngineKey, "GOOGLE")
     val retiredLocal by rememberPreference(RetiredLyricsLocalKey, false)
+    val ct2Local by rememberPreference(LyricsCt2LocalKey, false)
+    val ct2Revision by Ct2LyricPack.modelRevision.collectAsState()
     val russianTranslation = translationEnabled && !retiredLocal && retiredTranslationEngine.equals("GOOGLE", ignoreCase = true)
     val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
@@ -708,7 +713,7 @@ fun Lyrics(
                 .containsMatchIn(it)
         } ?: false
     }
-    val lines = remember(lyrics, hasTimedLrc, mediaMetadata?.id, mediaMetadata?.duration) {
+    val lines = remember(lyrics, hasTimedLrc, mediaMetadata?.id, mediaMetadata?.duration, ct2Local, if (ct2Local) ct2Revision else 0L) {
         when {
             lyrics == null || lyrics == LYRICS_NOT_FOUND -> emptyList()
             hasTimedLrc || isTtml(lyrics) -> {
@@ -861,12 +866,13 @@ fun Lyrics(
     }
     val languagePreparationPending = (needsTranslation && !translationPrepared) ||
         (needsReading && !readingPrepared)
-    LaunchedEffect(lines, russianTranslation, isVisible, isAppMinimized, allowUserInteraction) {
+    LaunchedEffect(lines, russianTranslation, ct2Local, isVisible, isAppMinimized, allowUserInteraction) {
         if (needsTranslation && !translationPrepared && isVisible && !isAppMinimized) {
             // Read one coherent preference snapshot before any lyric leaves the device.
             val consent = try {
                 val prefs = context.dataStore.data.first()
                 prefs[LyricsRussianTranslationKey] == true && prefs[RetiredLyricsLocalKey] != true &&
+                    (prefs[LyricsCt2LocalKey] == true) == ct2Local &&
                     (prefs[RetiredLyricsTranslationEngineKey] ?: "GOOGLE").equals("GOOGLE", ignoreCase = true)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -877,9 +883,10 @@ fun Lyrics(
                 translationPrepared = true
                 return@LaunchedEffect
             }
-            val status = com.nikhil.yt.lyrics.prepareRussianTranslationForDisplay(
-                lines, preferredLineMs = lines.getOrNull(currentLineIndex)?.time,
-            )
+            val preferredLineMs = lines.getOrNull(currentLineIndex)?.time
+            val status = if (ct2Local) {
+                Ct2LyricTranslator.prepare(context.applicationContext, lines, preferredLineMs)
+            } else com.nikhil.yt.lyrics.prepareRussianTranslationForDisplay(lines, preferredLineMs)
             translationPrepared = true
             // Compact and full hosts share results; only the interactive host
             // announces failure. Never show a toast from a passive card.
@@ -888,7 +895,9 @@ fun Lyrics(
                 status == com.nikhil.yt.lyrics.RussianTranslationStatus.PARTIAL)) {
                 val hasPartial = lines.any { it.russianTranslationFlow.value != null }
                 android.widget.Toast.makeText(context,
-                    if (hasPartial) R.string.lyrics_russian_translation_partial else R.string.lyrics_russian_translation_unavailable,
+                    if (hasPartial) R.string.lyrics_russian_translation_partial
+                    else if (ct2Local) R.string.lyrics_ct2_unavailable
+                    else R.string.lyrics_russian_translation_unavailable,
                     android.widget.Toast.LENGTH_SHORT).show()
             }
         }
