@@ -170,9 +170,9 @@ internal class ResolvingAudioDownloader(
                     delegate = null
                 }
                 // Bounded transport retry only. Keep format-verified partial
-                // bytes and re-check foreground admission before the next resolve.
+                // bytes. The next resolver checks access and foreground admission.
+                // Do not wait out a server cooldown while holding a transfer slot.
                 kotlinx.coroutines.delay(com.nikhil.yt.playback.WeakRoutePlaybackPolicy.downloadRetryDelayMs(recoveries + expiredUrlRecoveries))
-                awaitAdmission()
             }
         } catch (cancelled: CancellationException) {
             throw InterruptedException("Audio download cancelled").apply { initCause(cancelled) }

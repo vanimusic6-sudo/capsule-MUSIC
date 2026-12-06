@@ -851,7 +851,7 @@ class MusicService :
             CapsuleAudioEngine
                 .resolvePlayback(
                     videoId = mediaId,
-                    audioQuality = if (selection.forceSabr || priority == AudioResolvePriority.PREFETCH) selection.quality
+                    audioQuality = if (selection.forceSabr) selection.quality
                         else weakRoute.audioQuality(resolutionContext.networkHandle, selection.quality),
                     connectivityManager = connectivityManager,
                     streamPolicy = selection.policy,
