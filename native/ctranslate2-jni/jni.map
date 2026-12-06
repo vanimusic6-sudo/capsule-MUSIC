@@ -1,0 +1,1 @@
+{ global: JNI_OnLoad; Java_com_nikhil_yt_lyrics_Ct2Native_*; local: *; };
