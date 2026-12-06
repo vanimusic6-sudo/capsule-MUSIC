@@ -127,4 +127,22 @@ class RussianLyricReadingTest {
         assertEquals(RussianTranslationStatus.READY, retry)
         assertEquals("Теперь доступно", second.single().russianTranslationFlow.value)
     }
+
+    @Test fun localProviderCacheCannotReuseOnlineTranslation() = runTest {
+        val original = "I know you are here for the cache fixture"
+        val online = listOf(LyricsEntry(10L, original))
+        val local = listOf(LyricsEntry(20L, original))
+        assertEquals(RussianTranslationStatus.READY,
+            prepareRussianTranslationForDisplay(online, null, cacheNamespace = "test-online") { "Сетевой перевод" })
+        assertEquals(RussianTranslationStatus.READY,
+            prepareRussianTranslationForDisplay(local, null, cacheNamespace = "test-local") { "Локальный перевод" })
+        assertEquals("Локальный перевод", local.single().russianTranslationFlow.value)
+        assertEquals(20L, local.single().time)
+    }
+
+    @Test fun localEnglishDetectionRejectsNonEnglishScripts() {
+        assertTrue(likelyEnglishLyrics(listOf(LyricsEntry(0L, "I know you are here"))))
+        assertFalse(likelyEnglishLyrics(listOf(LyricsEntry(0L, "世界你好"))))
+        assertFalse(likelyEnglishLyrics(listOf(LyricsEntry(0L, "Je suis très heureux"))))
+    }
 }
