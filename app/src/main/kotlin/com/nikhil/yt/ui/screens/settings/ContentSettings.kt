@@ -33,8 +33,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import com.nikhil.yt.lyrics.OpusLyricModelPack
-import com.nikhil.yt.lyrics.OpusPackState
+import com.nikhil.yt.lyrics.MlKitLyricsBridge
+import com.nikhil.yt.lyrics.MlKitPackState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -120,11 +120,23 @@ fun ContentSettings(
     val (languageOrder, onLanguageOrderChange) = rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val (russianReading, onRussianReadingChange) = rememberPreference(LyricsRussianReadingKey, Locale.getDefault().language == "ru")
     val (russianTranslation, onRussianTranslationChange) = rememberPreference(LyricsRussianTranslationKey, false)
-    val (opusLocal, onOpusLocalChange) = rememberPreference(LyricsOpusLocalKey, false)
-    val opusPackState by OpusLyricModelPack.state.collectAsState()
-    val opusScope = rememberCoroutineScope()
-    LaunchedEffect(opusLocal) {
-        if (opusLocal) OpusLyricModelPack.refresh(context.applicationContext)
+    val (mlKitLocal, onMlKitLocalChange) = rememberPreference(LyricsMlKitLocalKey, false)
+    val mlKitPackState by MlKitLyricsBridge.state.collectAsState()
+    val mlKitScope = rememberCoroutineScope()
+    LaunchedEffect(mlKitLocal) {
+        if (mlKitLocal) {
+            MlKitLyricsBridge.refresh(context.applicationContext)
+            while (mlKitLocal && MlKitLyricsBridge.state.value == MlKitPackState.DOWNLOADING) {
+                kotlinx.coroutines.delay(1000)
+                MlKitLyricsBridge.refresh(context.applicationContext)
+            }
+        }
+    }
+    LaunchedEffect(mlKitLocal, mlKitPackState) {
+        if (mlKitLocal && mlKitPackState == MlKitPackState.DOWNLOADING) {
+            kotlinx.coroutines.delay(1500)
+            MlKitLyricsBridge.refresh(context.applicationContext)
+        }
     }
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
@@ -308,45 +320,57 @@ fun ContentSettings(
             checked = russianReading,
             onCheckedChange = onRussianReadingChange,
         )
+        if (MlKitLyricsBridge.supportedBuild || mlKitLocal) {
         SwitchPreference(
-            title = { Text(stringResource(R.string.lyrics_opus_local)) },
-            description = stringResource(R.string.lyrics_opus_description),
+            title = { Text(stringResource(R.string.lyrics_mlkit_local)) },
+            description = stringResource(R.string.lyrics_mlkit_description),
             icon = { Icon(painterResource(R.drawable.translate), null) },
-            checked = opusLocal,
-            onCheckedChange = onOpusLocalChange,
+            checked = mlKitLocal,
+            onCheckedChange = onMlKitLocalChange,
         )
-        if (opusLocal) {
+        if (mlKitLocal && MlKitLyricsBridge.supportedBuild) {
             TextButton(
                 onClick = {
-                    opusScope.launch {
-                        if (opusPackState == OpusPackState.READY) {
-                            OpusLyricModelPack.remove(context.applicationContext)
+                    mlKitScope.launch {
+                        if (mlKitPackState == MlKitPackState.READY) {
+                            MlKitLyricsBridge.remove(context.applicationContext)
+                        } else if (mlKitPackState == MlKitPackState.NOT_INSTALLED) {
+                            MlKitLyricsBridge.refresh(context.applicationContext)
                         } else {
-                            OpusLyricModelPack.install(context.applicationContext)
+                            MlKitLyricsBridge.install(context.applicationContext)
                         }
                     }
                 },
-                enabled = opusPackState != OpusPackState.DOWNLOADING,
+                enabled = mlKitPackState != MlKitPackState.DOWNLOADING,
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
-                Text(stringResource(when (opusPackState) {
-                    OpusPackState.DOWNLOADING -> R.string.lyrics_opus_downloading
-                    OpusPackState.READY -> R.string.lyrics_opus_remove
-                    else -> R.string.lyrics_opus_download
+                Text(stringResource(when (mlKitPackState) {
+                    MlKitPackState.NOT_INSTALLED -> R.string.lyrics_mlkit_check_companion
+                    MlKitPackState.DOWNLOADING -> R.string.lyrics_mlkit_downloading
+                    MlKitPackState.READY -> R.string.lyrics_mlkit_remove
+                    else -> R.string.lyrics_mlkit_download
                 }))
             }
-            if (opusPackState == OpusPackState.READY || opusPackState == OpusPackState.FAILED) {
+            if (mlKitPackState == MlKitPackState.NOT_INSTALLED) {
                 Text(
-                    stringResource(if (opusPackState == OpusPackState.READY)
-                        R.string.lyrics_opus_ready else R.string.lyrics_opus_download_failed),
+                    stringResource(R.string.lyrics_mlkit_install_companion),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (mlKitPackState == MlKitPackState.READY || mlKitPackState == MlKitPackState.FAILED) {
+                Text(
+                    stringResource(if (mlKitPackState == MlKitPackState.READY)
+                        R.string.lyrics_mlkit_ready else R.string.lyrics_mlkit_download_failed),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 )
             }
         }
+        }
         SwitchPreference(
-            title = { Text(stringResource(R.string.lyrics_russian_translation)) },
-            description = stringResource(if (opusLocal) R.string.lyrics_opus_description else R.string.lyrics_russian_translation_privacy),
+            title = { Text(stringResource(if (mlKitLocal) R.string.lyrics_mlkit_translate_action else R.string.lyrics_russian_translation)) },
+            description = stringResource(if (mlKitLocal) R.string.lyrics_mlkit_description else R.string.lyrics_russian_translation_privacy),
             icon = { Icon(painterResource(R.drawable.translate), null) },
             checked = russianTranslation,
             onCheckedChange = onRussianTranslationChange,
