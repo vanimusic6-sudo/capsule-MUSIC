@@ -171,6 +171,3 @@
 -keep class com.nikhil.yt.discovery.IndependentAudioDownloadWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
-
-# TranslateKit JNI resolves class names and result constructors directly.
--keep class com.duckduckgo.translatekit.** { *; }
