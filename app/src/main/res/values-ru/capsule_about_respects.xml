@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_about_codebase">КОДОВАЯ БАЗА</string>
+    <string name="capsule_about_respects">РЕСПЕКТЫ</string>
+    <string name="capsule_about_mozilla_credit">За Bergamot и открытые модели Firefox Translations, благодаря которым возможен офлайн-перевод песен.</string>
+    <string name="capsule_about_translatekit_credit">За TranslateKit — интеграцию Bergamot с Android.</string>
+</resources>
