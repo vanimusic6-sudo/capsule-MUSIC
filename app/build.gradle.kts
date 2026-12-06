@@ -1,17 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 import com.android.build.api.variant.ResValue
-import org.gradle.api.DefaultTask
-import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.provider.ListProperty
-import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.OutputDirectory
-import org.gradle.api.tasks.TaskAction
-import java.net.HttpURLConnection
-import java.net.URI
-import java.security.MessageDigest
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 plugins {
     alias(libs.plugins.android.application)
@@ -19,87 +8,6 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
-}
-
-
-/** Mozilla Android EN-RU 2.1 artifacts. The build never trusts unpinned model bytes.
- * Generated assets are outside Git, downloaded at build time, not on the phone.
- */
-abstract class PrepareBergamotAssets : DefaultTask() {
-    @get:Input abstract val records: ListProperty<String>
-    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
-
-    @TaskAction
-    fun prepare() {
-        val directory = outputDirectory.get().asFile.resolve("bergamot/enru-2.1")
-        directory.mkdirs()
-        fun sha256(file: java.io.File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    digest.update(buffer, 0, n)
-                }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-        }
-        for (record in records.get()) {
-            val (name, sizeText, expected, location) = record.split('|')
-            val size = sizeText.toLong()
-            val file = directory.resolve(name)
-            if (file.isFile && file.length() == size && sha256(file) == expected) continue
-            val temporary = directory.resolve("$name.part")
-            var success = false
-            var lastFailure: Exception? = null
-            repeat(3) {
-                if (!success) {
-                    val connection = URI("https://firefox-settings-attachments.cdn.mozilla.net/$location")
-                        .toURL().openConnection() as HttpURLConnection
-                    try {
-                        connection.connectTimeout = 15_000
-                        connection.readTimeout = 30_000
-                        connection.instanceFollowRedirects = false
-                        connection.setRequestProperty("Accept-Encoding", "identity")
-                        check(connection.responseCode == 200) { "Mozilla model HTTP ${connection.responseCode}: $name" }
-                        connection.inputStream.buffered().use { input ->
-                            temporary.outputStream().buffered().use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var written = 0L
-                                while (true) {
-                                    val n = input.read(buffer)
-                                    if (n < 0) break
-                                    written += n
-                                    check(written <= size) { "Oversized Mozilla artifact: $name" }
-                                    output.write(buffer, 0, n)
-                                }
-                                check(written == size) { "Incomplete Mozilla artifact: $name" }
-                            }
-                        }
-                        check(sha256(temporary) == expected) { "Mozilla model SHA-256 mismatch: $name" }
-                        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                        success = true
-                    } catch (failure: Exception) {
-                        lastFailure = failure
-                        temporary.delete()
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
-            }
-            check(success) { "Could not acquire pinned Bergamot artifact $name: ${lastFailure?.message}" }
-        }
-    }
-}
-
-val prepareBergamotAssets = tasks.register<PrepareBergamotAssets>("prepareBergamotAssets") {
-    outputDirectory.set(layout.buildDirectory.dir("generated/capsuleBergamotAssets"))
-    records.set(listOf(
-        "model.enru.intgemm.alphas.bin|31561787|184cb5cda528eeefc0f75f5d0035d787b71d74af135e3c5608d01ae02ecfb920|main-workspace/translations-models/db6b48bb-b563-4ea1-bbf4-b033fa9cc482.bin",
-        "vocab.enru.spm|904455|56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258|main-workspace/translations-models/568807dd-9620-4c4d-a0b5-d651d64c0ab0.spm",
-        "lex.50.50.enru.s2t.bin|2774540|4d91839726b960e70b6d05c53d0cffd16262832b1c0e1ea99d66f412dcc6a239|main-workspace/translations-models/e88cc45c-0e0b-45d3-a957-8d1ba3a9b5aa.bin",
-    ))
 }
 
 // Android supplies org.json. JSON-java has a different JSONException hierarchy;
@@ -314,7 +222,6 @@ android {
 // Resolve its package/actions from the final variant, including DEV/TEST suffixes.
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(prepareBergamotAssets, PrepareBergamotAssets::outputDirectory)
         for ((name, suffix) in mapOf(
             "capsule_application_id" to "",
             "capsule_action_search" to ".action.SEARCH",
@@ -421,8 +328,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.ktor.client.mock)
     implementation("com.github.therealbush:translator:1.1.1")
-    // Experimental local NMT (Maven Central, Apache-2.0 / bundled MPL-2.0 engine).
-    implementation("com.duckduckgo.translatekit:translate-kit-android:0.4.2")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
 
