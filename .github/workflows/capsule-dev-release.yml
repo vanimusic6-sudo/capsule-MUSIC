@@ -95,7 +95,7 @@ jobs:
       - name: Assemble actual optimized (R8 + shrinking) DEV Release
         shell: bash
         run: |
-          gradle :app:verifyAndroidJsonRuntime :app:assembleUniversalDevRelease \
+          gradle :app:verifyAndroidJsonRuntime :app:assembleUniversalDevRelease :mlkitbridge:assembleDevRelease \
             --stacktrace --no-daemon --max-workers=2
 
       - name: Verify optimized APK package, signing and R8 output
@@ -134,6 +134,14 @@ jobs:
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Capsule Local Translator companion
+        uses: actions/upload-artifact@v4
+        with:
+          name: Capsule-Local-Translator-DEV-${{ github.run_number }}
+          path: mlkitbridge/build/outputs/apk/devRelease/*.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload R8 mapping privately for debugging
         uses: actions/upload-artifact@v4
