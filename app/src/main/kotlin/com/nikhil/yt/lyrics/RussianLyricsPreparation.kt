@@ -57,7 +57,8 @@ private suspend fun requestRussianTranslation(source: String): String {
         parameter("sl", "auto")
         parameter("tl", "ru")
         parameter("dt", "t")
-        parameter("q", source)
+        // Normalize only the provider input. Display and timestamps remain original.
+        parameter("q", source.lines().joinToString("\n", transform = ::normalizeLyricTranslationSource))
     }
     check(response.status.isSuccess()) { "Translation HTTP ${response.status.value}" }
     return requireNotNull(parseRussianTranslationResponse(response.bodyAsText())) {
