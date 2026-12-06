@@ -113,10 +113,12 @@ class App : Application(), SingletonImageLoader.Factory {
         launchLifecycleCleanup {
             dataStore.edit { preferences ->
                 val retired = preferences[RetiredLyricsTranslationEngineKey]
-                if (retired != null && !retired.equals("GOOGLE", ignoreCase = true)) {
+                if (preferences[RetiredLyricsLocalKey] == true ||
+                    (retired != null && !retired.equals("GOOGLE", ignoreCase = true))) {
                     preferences[LyricsRussianTranslationKey] = false
                 }
                 preferences.remove(RetiredLyricsTranslationEngineKey)
+                preferences.remove(RetiredLyricsLocalKey)
             }
             // Only delete the exact former model artifacts from private storage.
             val retiredModel = java.io.File(noBackupFilesDir, "bergamot/enru-2.1")
@@ -128,6 +130,7 @@ class App : Application(), SingletonImageLoader.Factory {
             retiredModel.parentFile?.delete()
             // The retired OPUS model pack lives exclusively in this app-private directory.
             java.io.File(noBackupFilesDir, "opus-mt").deleteRecursively()
+            java.io.File(noBackupFilesDir, "mlkit-lyrics-v1").deleteRecursively()
         }
         migrateLegacyBrandPreferences()
 
