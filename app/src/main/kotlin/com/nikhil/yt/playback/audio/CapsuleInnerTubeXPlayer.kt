@@ -507,6 +507,7 @@ object CapsuleInnerTubeXPlayer {
             AudioAccessGate.check(videoId)
             val attemptStartedNs = System.nanoTime()
 
+            val routeGeneration = AudioAccessGate.discipline.routeSnapshot()
             val wireGeneration = CapsulePlaybackSafety.wireBotSignalGeneration()
             Timber.tag(TAG).i(
                 "AUDIO profile attempt id=%s priority=%s profile=%s",
@@ -610,7 +611,8 @@ object CapsuleInnerTubeXPlayer {
                 }
 
                 if (kind == YouTubeFailureKind.BOT_CHECK) {
-                    AudioAccessGate.discipline.recordChallenge()
+                    // Do not let an old route's late callback re-arm the local pause.
+                    if (!AudioAccessGate.discipline.recordChallenge(routeGeneration)) throw failure
                     if (download) {
                         downloadBotGate.onChallenge()
                         throw DownloadBotCheckException(failure)

@@ -61,15 +61,16 @@ internal class CapsuleAudioRequestInterceptor(
             // Preserve the challenge even if InnerTubeX later summarizes it as NO_PLAYABLE_STREAM.
             // The serialized resolver knows which profile caused it and owns safe escalation.
             YouTubeFailureKind.BOT_CHECK -> {
-                access.recordChallenge()
-                CapsulePlaybackSafety.noteWireBotCheck()
+                if (access.recordChallenge(routeGeneration, response.header("Retry-After"))) {
+                    CapsulePlaybackSafety.noteWireBotCheck()
+                }
             }
             else -> Unit
         }
         if ((response.code == 401 || response.code == 403) && !mediaHost) {
             response.close()
             if (signal == YouTubeFailureKind.BOT_CHECK) {
-                throw AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, access.globalRemainingMs())
+                throw (access.stopFor() ?: AudioAccessStopException(AudioAccessStopReason.ACCESS_DENIED))
             }
             throw AudioAccessStopException(AudioAccessStopReason.ACCESS_DENIED)
         }

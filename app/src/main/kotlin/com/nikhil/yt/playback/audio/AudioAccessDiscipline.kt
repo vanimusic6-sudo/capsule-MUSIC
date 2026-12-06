@@ -21,7 +21,9 @@ internal fun Throwable.audioAccessStopOrNull(): AudioAccessStopException? =
  * Raw HTTP refusals are not item verdicts: an intermediary or a geographic
  * restriction can produce the same code. Only confirmed content-specific
  * verdicts may use recordTrack. Repeated wire refusals still pause NEW online
- * work; explicit rate-limit/challenge windows cannot be erased by a retry.
+ * work. A challenge stops the current attempt; the app's advisory quiet window
+ * belongs to the observed route. Server Retry-After and rate-limit windows
+ * cannot be erased by a retry or a network change.
  * No probes, identity changes, URL mutation or request-sending timers.
  */
 internal class AudioAccessDiscipline(
@@ -38,6 +40,7 @@ internal class AudioAccessDiscipline(
     // Heuristic route health is distinct from explicit server access limits.
     private var routeQuietUntil = 0L
     private var challengeUntil = 0L
+    private var challengeRetryAfterUntil = 0L
     private var rateLimitUntil = 0L
     private var routeGeneration = 0L
 
@@ -46,8 +49,10 @@ internal class AudioAccessDiscipline(
     @Synchronized fun onNetworkChanged() {
         routeGeneration++
         routeQuietUntil = 0L
+        challengeUntil = 0L
         refusals.clear()
-        // Explicit challenges, Retry-After and content verdicts survive handoff.
+        // Server-prescribed waiting periods and content verdicts survive handoff.
+        // This is not an authorization to resume or change the user's identity.
     }
 
     @Synchronized fun recordTrack(id: String) {
@@ -62,7 +67,7 @@ internal class AudioAccessDiscipline(
         if (requestGeneration != routeGeneration) return
         val now = nowMs()
         while (refusals.isNotEmpty() && now - refusals.first() >= burstWindowMs) refusals.removeFirst()
-        if (now < maxOf(challengeUntil, rateLimitUntil, routeQuietUntil)) return
+        if (now < maxOf(challengeUntil, challengeRetryAfterUntil, rateLimitUntil, routeQuietUntil)) return
         refusals.addLast(now)
         if (refusals.size >= burstLimit) {
             routeQuietUntil = now + routeQuietMs
@@ -70,38 +75,52 @@ internal class AudioAccessDiscipline(
         }
     }
 
-    @Synchronized fun recordChallenge() {
-        challengeUntil = maxOf(challengeUntil, nowMs() + globalQuietMs)
+    @Synchronized fun recordChallenge(
+        requestGeneration: Long = routeGeneration,
+        retryAfter: String? = null,
+        wallMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val now = nowMs()
+        // A server-provided wait is independent of the local route estimate.
+        val serverDelay = retryAfterMs(retryAfter, wallMs)
+        if (serverDelay > 0L) {
+            challengeRetryAfterUntil = maxOf(challengeRetryAfterUntil, deadline(now, serverDelay))
+        }
+        if (requestGeneration != routeGeneration) return false
+        challengeUntil = maxOf(challengeUntil, deadline(now, globalQuietMs))
         refusals.clear()
+        return true
     }
 
-    /** RFC Retry-After supports delta seconds and an HTTP date. Keep the
-     * existing ten-minute minimum; never shorten an explicit longer delay. */
-    @Synchronized fun recordRateLimit(retryAfter: String?, wallMs: Long = System.currentTimeMillis()) {
-        val delayMs = retryAfter?.trim()?.let { header ->
+    private fun retryAfterMs(retryAfter: String?, wallMs: Long): Long =
+        retryAfter?.trim()?.let { header ->
             header.toLongOrNull()?.coerceIn(0L, Long.MAX_VALUE / 1000L)?.times(1000L)
                 ?: runCatching {
                     java.time.ZonedDateTime.parse(header, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
                         .toInstant().toEpochMilli().let { (it - wallMs).coerceAtLeast(0L) }
                 }.getOrNull()
         } ?: 0L
-        val now = nowMs()
-        val duration = maxOf(600_000L, delayMs)
-        val until = if (now > Long.MAX_VALUE - duration) Long.MAX_VALUE else now + duration
-        rateLimitUntil = maxOf(rateLimitUntil, until)
+
+    private fun deadline(now: Long, duration: Long): Long =
+        if (now > Long.MAX_VALUE - duration) Long.MAX_VALUE else now + duration
+
+    /** RFC Retry-After supports delta seconds and HTTP dates; never shorten it. */
+    @Synchronized fun recordRateLimit(retryAfter: String?, wallMs: Long = System.currentTimeMillis()) {
+        val duration = maxOf(600_000L, retryAfterMs(retryAfter, wallMs))
+        rateLimitUntil = maxOf(rateLimitUntil, deadline(nowMs(), duration))
         refusals.clear()
     }
 
     @Synchronized fun globalRemainingMs(): Long =
-        (maxOf(challengeUntil, rateLimitUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L)
+        (maxOf(challengeUntil, challengeRetryAfterUntil, rateLimitUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L)
 
     @Synchronized fun stopFor(id: String? = null): AudioAccessStopException? {
         val now = nowMs()
-        val until = maxOf(challengeUntil, rateLimitUntil, routeQuietUntil)
+        val until = maxOf(challengeUntil, challengeRetryAfterUntil, rateLimitUntil, routeQuietUntil)
         if (until > now) {
             val origin = when (until) {
                 rateLimitUntil -> AudioCooldownOrigin.SERVER_RATE_LIMIT
-                challengeUntil -> AudioCooldownOrigin.SERVER_CHALLENGE
+                challengeUntil, challengeRetryAfterUntil -> AudioCooldownOrigin.SERVER_CHALLENGE
                 else -> AudioCooldownOrigin.ROUTE_REFUSALS
             }
             return AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, until - now, origin)

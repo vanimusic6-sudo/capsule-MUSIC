@@ -11,6 +11,7 @@ package com.nikhil.yt.utils
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,16 @@ class NetworkConnectivityObserver(context: Context) {
         MutableStateFlow(initialNetwork?.networkHandle)
     val activeNetworkId: StateFlow<Long?> = _activeNetworkId.asStateFlow()
 
+    // Proxy changes are observable even when the default Network handle is unchanged.
+    // Keep the proxy value private to route comparison; never log it or probe public IPs.
+    internal data class Route(val handle: Long, private val proxy: android.net.ProxyInfo?) {
+        override fun toString() = "Route(redacted)"
+    }
+    private val _activeRoute = MutableStateFlow(initialNetwork?.let {
+        Route(it.networkHandle, connectivityManager.getLinkProperties(it)?.httpProxy)
+    })
+    internal val activeRoute: StateFlow<Route?> = _activeRoute.asStateFlow()
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             publish(network)
@@ -47,6 +58,12 @@ class NetworkConnectivityObserver(context: Context) {
         override fun onLost(network: Network) {
             if (_activeNetworkId.value == network.networkHandle) {
                 publish(connectivityManager.activeNetwork)
+            }
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            if (_activeNetworkId.value == network.networkHandle) {
+                _activeRoute.value = Route(network.networkHandle, linkProperties.httpProxy)
             }
         }
 
@@ -90,7 +107,11 @@ class NetworkConnectivityObserver(context: Context) {
         capabilities: NetworkCapabilities? =
             network?.let { connectivityManager.getNetworkCapabilities(it) },
     ) {
-        _activeNetworkId.value = network?.networkHandle
+        val handle = network?.networkHandle
+        if (_activeNetworkId.value != handle) {
+            _activeRoute.value = network?.let { Route(it.networkHandle, connectivityManager.getLinkProperties(it)?.httpProxy) }
+        }
+        _activeNetworkId.value = handle
         _networkStatus.value = isValidatedInternetNetwork(capabilities)
     }
 

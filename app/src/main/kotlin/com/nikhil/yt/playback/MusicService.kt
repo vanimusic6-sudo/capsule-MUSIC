@@ -2480,14 +2480,14 @@ class MusicService :
         }
 
         scope.launch {
-            var previousNetworkId: Long? = null
+            var previousRoute: com.nikhil.yt.utils.NetworkConnectivityObserver.Route? = null
 
-            connectivityObserver.activeNetworkId.collect { networkId ->
-                if (networkId == null) return@collect
+            connectivityObserver.activeRoute.collect { route ->
+                if (route == null) return@collect
 
-                val previous = previousNetworkId
-                previousNetworkId = networkId
-                if (previous == null || previous == networkId) return@collect
+                val previous = previousRoute
+                previousRoute = route
+                if (previous == null || previous == route) return@collect
 
                 /*
                  * Wi-Fi/mobile/VPN hand-off: signed media URLs, anonymous
@@ -2496,11 +2496,7 @@ class MusicService :
                  * retry resolve once through the new route. Do not auto-play:
                  * the user remains in control after an error.
                  */
-                Timber.tag("MusicService").i(
-                    "Default network changed (%d -> %d); resetting playback route",
-                    previous,
-                    networkId,
-                )
+                Timber.tag("MusicService").i("Default network or proxy changed; resetting playback route")
                 streamRetryJob?.cancel()
                 streamRetryJob = null
                 // Which edges answer, and whether this route is served at all, are properties of

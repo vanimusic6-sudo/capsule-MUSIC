@@ -87,9 +87,9 @@ class AudioAccessDisciplineTest {
     @Test fun explicitServerLimitsAndTrackVerdictsSurviveNetworkHandoff() {
         val policy = AudioAccessDiscipline({ 0L })
         policy.recordTrack("restricted")
-        policy.recordChallenge()
+        policy.recordChallenge(retryAfter = "180", wallMs = 0L)
         policy.onNetworkChanged()
-        assertEquals(120_000L, policy.globalRemainingMs())
+        assertEquals(180_000L, policy.globalRemainingMs())
         assertEquals(AudioCooldownOrigin.SERVER_CHALLENGE, policy.stopFor()?.cooldownOrigin)
         policy.recordRateLimit("900", wallMs = 0L)
         policy.onNetworkChanged()
@@ -101,6 +101,27 @@ class AudioAccessDisciplineTest {
         trackOnly.onNetworkChanged()
         assertEquals(AudioAccessStopReason.TRACK_REFUSED, trackOnly.stopFor("restricted")?.reason)
         assertNull(trackOnly.stopFor("other"))
+    }
+
+    @Test fun routeChallengeLocalPauseDoesNotPoisonNewRouteOrAcceptLateResponses() {
+        val policy = AudioAccessDiscipline({ 0L })
+        val old = policy.routeSnapshot()
+        assertTrue(policy.recordChallenge(old))
+        assertEquals(AudioCooldownOrigin.SERVER_CHALLENGE, policy.stopFor()?.cooldownOrigin)
+        policy.onNetworkChanged()
+        assertNull(policy.stopFor())
+        assertFalse(policy.recordChallenge(old))
+        assertNull(policy.stopFor())
+        assertTrue(policy.recordChallenge(policy.routeSnapshot()))
+        assertNotNull(policy.stopFor())
+    }
+
+    @Test fun staleChallengeWithRetryAfterStillHonorsServerWait() {
+        val policy = AudioAccessDiscipline({ 0L })
+        val old = policy.routeSnapshot()
+        policy.onNetworkChanged()
+        assertFalse(policy.recordChallenge(old, "240", wallMs = 0L))
+        assertEquals(240_000L, policy.globalRemainingMs())
     }
 
     @Test fun invisibleVpnExitChangeCannotRetainHeuristicForTwoMinutes() {
