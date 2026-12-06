@@ -53,6 +53,15 @@ jobs:
           unqualifiedResLocale=en-US
           EOF
 
+      - name: Build pinned open-source arm64 translation runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
+          # Do not expose signing credentials to the third-party source build.
+          env -u CAPSULE_DEV_KEYSTORE_BASE64 -u DEV_STORE_PASSWORD -u DEV_KEY_ALIAS -u DEV_KEY_PASSWORD \
+            ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865" bash native/ctranslate2-jni/build.sh
+
       - name: Ensure production signing key is not present
         shell: bash
         run: |
@@ -65,7 +74,7 @@ jobs:
 
       - name: Build Universal Test APK (Android debug key)
         run: |
-          gradle :app:assembleUniversalDebug --stacktrace --no-daemon
+          gradle :app:assembleUniversalDebug -PcapsuleCt2Enabled=true --stacktrace --no-daemon
 
       - name: Verify TEST package and non-production signer
         id: package
