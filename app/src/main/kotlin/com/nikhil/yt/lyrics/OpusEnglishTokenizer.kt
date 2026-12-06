@@ -157,7 +157,7 @@ internal class OpusEnglishTokenizer private constructor(
     private fun normalize(text: String): String {
         val normalized = if (normalization == "identity") text else Normalizer.normalize(text, Normalizer.Form.NFKC)
         val cleaned = normalized.map { c ->
-            if (c.isWhitespace() || c.isSpaceChar()) ' ' else c
+            if (c.isWhitespace() || Character.isSpaceChar(c)) ' ' else c
         }.joinToString("")
         var result = if (removeExtraWhitespace) cleaned.trim().replace(Regex(" +"), " ") else cleaned
         if (result.isEmpty()) return result
