@@ -126,6 +126,8 @@ class App : Application(), SingletonImageLoader.Factory {
             }
             retiredModel.delete()
             retiredModel.parentFile?.delete()
+            // The retired OPUS model pack lives exclusively in this app-private directory.
+            java.io.File(noBackupFilesDir, "opus-mt").deleteRecursively()
         }
         migrateLegacyBrandPreferences()
 
