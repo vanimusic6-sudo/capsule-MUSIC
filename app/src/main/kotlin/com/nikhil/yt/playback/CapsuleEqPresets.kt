@@ -6,8 +6,9 @@ internal data class CapsuleStudioSound(
     val adaptive: Boolean = false,
     val mixer: CapsuleMixerSetting = CapsuleMixerSetting(),
     val tempo: SoundStudioTempoVariant = SoundStudioTempoVariant.NORMAL,
+    val karaoke: Boolean = false,
 ) {
-    val enabled: Boolean get() = levelsMb.isNotEmpty() || adaptive || mixer.effect != CapsuleMixerEffect.OFF
+    val enabled: Boolean get() = levelsMb.isNotEmpty() || adaptive || mixer.effect != CapsuleMixerEffect.OFF || karaoke
 }
 
 internal enum class CapsuleEqPresets(val id: String, levels: List<Int>) {

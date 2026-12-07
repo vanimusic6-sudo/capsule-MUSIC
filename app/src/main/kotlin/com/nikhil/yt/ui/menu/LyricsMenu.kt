@@ -12,6 +12,10 @@ import androidx.compose.runtime.DisposableEffect
 import android.app.SearchManager
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -43,6 +47,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.nikhil.yt.R
+import com.nikhil.yt.constants.CapsuleKaraokeEnabledKey
+import com.nikhil.yt.utils.rememberPreference
+import com.nikhil.yt.ui.component.CapsuleMenuTileShape
+import com.nikhil.yt.ui.component.CapsuleMenuBlack
 import com.nikhil.yt.db.entities.LyricsEntity
 import com.nikhil.yt.models.MediaMetadata
 import com.nikhil.yt.ui.component.NewAction
@@ -60,6 +68,7 @@ fun LyricsMenu(
     viewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val (karaokeEnabled, setKaraokeEnabled) = rememberPreference(CapsuleKaraokeEnabledKey, defaultValue = false)
 
     var showEditDialog by rememberSaveable {
         mutableStateOf(false)
@@ -238,6 +247,28 @@ fun LyricsMenu(
                 columns = 3,
                 compact = false,
             )
+        Spacer(modifier = Modifier.height(8.dp))
+        Surface(
+            shape = CapsuleMenuTileShape,
+            color = CapsuleMenuBlack,
+            modifier = Modifier.fillMaxWidth().toggleable(
+                value = karaokeEnabled, role = Role.Switch, onValueChange = setKaraokeEnabled,
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(stringResource(R.string.karaoke), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.capsule_karaoke_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = karaokeEnabled, onCheckedChange = null)
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         LyricsTuning()
         Spacer(modifier = Modifier.height(8.dp))

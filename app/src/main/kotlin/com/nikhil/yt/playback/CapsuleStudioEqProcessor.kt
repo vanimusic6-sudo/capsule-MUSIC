@@ -80,6 +80,7 @@ internal class CapsuleStudioEqProcessor(
         equalizer.setCurve(tone, smooth = setting.adaptive)
         equalizer.setVersion(setting.tempo, plan ?: CapsuleTrackSound.NEUTRAL)
         equalizer.setMixer(setting.mixer)
+        equalizer.setKaraoke(setting.karaoke)
         equalizer.setProcessingGuard(setting.adaptive || setting.tempo != SoundStudioTempoVariant.NORMAL)
         val output = replaceOutputBuffer(inputBuffer.remaining())
         equalizer.process(inputBuffer, output)
@@ -118,6 +119,7 @@ internal class CapsuleStudioEqFilter(sampleRate: Int, private val channels: Int)
     private val loadGuard = CapsuleStudioLoadGuard(sampleRate, channels)
     private val previousFrame = DoubleArray(channels)
     private val mixer = CapsuleMixerStage(sampleRate, channels)
+    private val karaoke = CapsuleKaraokeStage(sampleRate, channels)
     private val versionStage = CapsuleVersionStage(sampleRate, channels)
     private var versionMode: CapsuleVoicing? = null
     private var versionCharacter = 0.76
@@ -133,6 +135,7 @@ internal class CapsuleStudioEqFilter(sampleRate: Int, private val channels: Int)
     fun drain(output: ByteBuffer) = limiter.drain(output)
 
     fun setMixer(setting: CapsuleMixerSetting) = mixer.set(setting)
+    fun setKaraoke(enabled: Boolean) = karaoke.setEnabled(enabled)
     fun setVersion(variant: SoundStudioTempoVariant, plan: CapsuleTrackSound) {
         versionMode = when (variant) {
             SoundStudioTempoVariant.NORMAL -> null
@@ -179,6 +182,18 @@ internal class CapsuleStudioEqFilter(sampleRate: Int, private val channels: Int)
             !processingGuard && processingGuardMix == 0.0 && versionMode == null && !versionStage.active
         ) {
             captureDryHistory(input)
+            if (karaoke.active) {
+                // Karaoke alone does not activate the expensive studio limiter,
+                // reconstructed peak monitor or per-band analysis.
+                while (input.remaining() >= 2 * Short.SIZE_BYTES && karaoke.active) {
+                    frame[0] = input.getShort() / 32768.0
+                    frame[1] = input.getShort() / 32768.0
+                    karaoke.apply(frame)
+                    karaoke.protect(frame)
+                    output.putShort((frame[0] * 32768.0).roundToInt().coerceIn(-32768, 32767).toShort())
+                    output.putShort((frame[1] * 32768.0).roundToInt().coerceIn(-32768, 32767).toShort())
+                }
+            }
             output.put(input)
             return
         }
@@ -200,6 +215,10 @@ internal class CapsuleStudioEqFilter(sampleRate: Int, private val channels: Int)
                 peak = max(peak, abs(frame[channel]))
             }
             commitHistoryFrame()
+            if (karaoke.active) {
+                karaoke.apply(frame)
+                peak = max(abs(frame[0]), abs(frame[1]))
+            }
             if (versionMode != null || versionStage.active) {
                 versionStage.apply(frame, versionMode, versionCharacter)
                 peak = 0.0

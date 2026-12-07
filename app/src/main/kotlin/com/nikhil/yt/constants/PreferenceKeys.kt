@@ -137,6 +137,7 @@ val PlaylistTagsFilterKey = stringPreferencesKey("playlistTagsFilter")
 val ShowTagsInLibraryKey = booleanPreferencesKey("showTagsInLibrary")
 
 val EqualizerEnabledKey = booleanPreferencesKey("equalizerEnabled")
+val CapsuleKaraokeEnabledKey = booleanPreferencesKey("capsuleKaraokeEnabledV1")
 val SoundStudioSpeedKey = floatPreferencesKey("soundStudioSpeed")
 val SoundStudioPitchKey = floatPreferencesKey("soundStudioPitch")
 val SoundStudioTempoVariantKey = stringPreferencesKey("soundStudioTempoVariant")

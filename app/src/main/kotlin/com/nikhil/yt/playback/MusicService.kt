@@ -107,6 +107,7 @@ import com.nikhil.yt.constants.EqualizerBandLevelsMbKey
 import com.nikhil.yt.constants.SoundStudioMixerKey
 import com.nikhil.yt.constants.EqualizerMusicalBalanceKey
 import com.nikhil.yt.constants.EqualizerEnabledKey
+import com.nikhil.yt.constants.CapsuleKaraokeEnabledKey
 import com.nikhil.yt.constants.EqualizerSelectedProfileIdKey
 import com.nikhil.yt.constants.HideExplicitKey
 import com.nikhil.yt.constants.HistoryDuration
@@ -4223,11 +4224,12 @@ class MusicService :
     private fun readSoundStudio(prefs: Preferences): CapsuleStudioSound {
         val mixer = prefs.readSoundStudioMixer().setting
         val tempo = prefs.readSoundStudioTempoVariant()
-        if (prefs[EqualizerEnabledKey] != true) return CapsuleStudioSound(mixer = mixer, tempo = tempo)
+        val karaoke = prefs[CapsuleKaraokeEnabledKey] == true
+        if (prefs[EqualizerEnabledKey] != true) return CapsuleStudioSound(mixer = mixer, tempo = tempo, karaoke = karaoke)
         val selectedId = prefs[EqualizerSelectedProfileIdKey]
         val preset = selectedId?.let(CapsuleEqPresets::byId)
         val eq = preset?.sound ?: CapsuleStudioSound(readStudioManualCurve(selectedId, prefs[EqualizerBandLevelsMbKey]))
-        return eq.copy(mixer = mixer, tempo = tempo)
+        return eq.copy(mixer = mixer, tempo = tempo, karaoke = karaoke)
     }
 
     private fun lookupStudioPlan(mediaId: String): CapsuleTrackSound? = studioTrackPlans.value[mediaId]
