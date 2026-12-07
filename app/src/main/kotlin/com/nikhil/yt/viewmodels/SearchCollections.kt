@@ -86,12 +86,13 @@ internal fun relevantPodcast(song: SongItem, subject: String, episodeShelf: Bool
     if (song.unavailable || !matchesSubject(song, subject)) return false
     val type = song.endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType
     if (type == "MUSIC_VIDEO_TYPE_ATV" || type == "MUSIC_VIDEO_TYPE_OMV") return false
-    if (isPodcastEpisode(song)) return true
     if (musicTitle.containsMatchIn(song.title)) return false
+    // Even a typed episode must name the requested guest in its title, rather
+    // than merely being uploaded by their channel.
+    if (isPodcastEpisode(song)) return searchSubjectMatches(subject, song.title)
     val titleMatch = searchSubjectMatches(subject, song.title)
     val spoken = spokenTitle.containsMatchIn(song.title)
-    return if (episodeShelf) titleMatch && (spoken || (song.duration ?: 0) >= 300)
-        else titleMatch && spoken && (song.duration ?: 0) >= 180
+    return titleMatch && spoken && (song.duration ?: 0) >= 180
 }
 
 internal fun buildSearchCollection(page: SearchSummaryPage, podcast: PodcastSearchIntent?, episodes: List<YTItem>, videos: List<YTItem> = emptyList()): List<YTItem> {
@@ -117,5 +118,51 @@ internal fun chooseSearchMixSeed(seeds: List<SongItem>, previousId: String?): So
     seeds.filterNot { it.id == previousId }.randomOrNull() ?: seeds.firstOrNull()
 
 internal fun appendSearchMix(existing: List<SongItem>, incoming: List<SongItem>, hideExplicit: Boolean): List<SongItem> =
-    (existing + incoming).filter { !it.unavailable && !isPodcastEpisode(it) && (!hideExplicit || !it.explicit) }
+    (existing + incoming).filter { !it.unavailable && !isPodcastEpisode(it) && !it.isOriginalVideo && (!hideExplicit || !it.explicit) }
         .distinctBy { it.id }
+
+/** A song/artist/album search must never be promoted into a genre radio. */
+private fun collectionKey(value: String) = searchWords(searchLatin(value)).joinToString("")
+internal fun isNamedMusicQuery(query: String, items: List<YTItem>): Boolean {
+    val key = collectionKey(query)
+    if (key.isBlank()) return true
+    return items.any { item ->
+        when (item) {
+            is ArtistItem, is AlbumItem -> collectionKey(item.title) == key
+            is SongItem -> collectionKey(item.title) == key ||
+                item.artists.any { collectionKey(it.name) == key }
+            else -> false
+        }
+    }
+}
+
+internal fun stylePlaylistMatches(query: String, title: String): Boolean {
+    val required = searchWords(searchLatin(query))
+    val actual = searchWords(searchLatin(title))
+    if (required.isEmpty() || actual.isEmpty()) return false
+    val key = required.joinToString("")
+    return actual.indices.any { start ->
+        (1..minOf(6, actual.size - start)).any { count ->
+            actual.subList(start, start + count).joinToString("") == key
+        }
+    }
+}
+
+internal fun isStyleCollectionQuery(
+    query: String,
+    items: List<YTItem>,
+    genreTitles: List<String>,
+    playlists: List<PlaylistItem>,
+): Boolean {
+    if (podcastSearchIntent(query) != null || isNamedMusicQuery(query, items)) return false
+    val key = collectionKey(query)
+    if (key.isBlank()) return false
+    if (genreTitles.any { collectionKey(it) == key }) return true
+    // A narrow subgenre may not have its own browse tile. Require corroboration
+    // by independent provider playlists and multiple distinct credited artists.
+    val related = playlists.filter { stylePlaylistMatches(query, it.title) }.distinctBy { it.id }
+    val artists = searchMixSeeds(items).flatMap { it.artists }.map { collectionKey(it.name) }
+        .filter { it.isNotBlank() }.distinct()
+    return related.size >= 2 && related.any { it.radioEndpoint != null } && artists.size >= 3 &&
+        searchWords(query).size <= 4
+}

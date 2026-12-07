@@ -38,6 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.nikhil.yt.innertube.models.YTItem
 import com.nikhil.yt.innertube.models.PlaylistItem
 import com.nikhil.yt.innertube.models.WatchEndpoint
@@ -51,6 +53,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+// Shared in-process provider catalogue. One request per TTL, not per keystroke.
+private object SearchGenreCatalogue {
+    private val mutex = Mutex()
+    private var titles = emptyList<String>()
+    private var expiresAt = 0L
+    suspend fun get(): List<String> = mutex.withLock {
+        if (SystemClock.elapsedRealtime() < expiresAt) return@withLock titles
+        val result = withTimeoutOrNull(2200L) { YouTube.moodAndGenres().getOrNull() }
+        if (result != null) titles = result.flatMap { group -> group.items.map { it.title } }.distinct()
+        expiresAt = SystemClock.elapsedRealtime() + if (result != null) 30 * 60_000L else 60_000L
+        titles
+    }
+}
 
 @HiltViewModel
 class OnlineSearchViewModel
@@ -76,6 +92,8 @@ constructor(
     private var mixJob: Job? = null
     private var mixGeneration = 0L
     private var lastMixSeed: String? = null
+    private var lastMixPlaylist: String? = null
+    private var mixPlaylists = emptyList<PlaylistItem>()
     private val mixCursors = mutableSetOf<String>()
     private var mixEmptyPages = 0
     private val emptySearchPages = mutableMapOf<String, Int>()
@@ -218,17 +236,28 @@ constructor(
                     val providerQuery = summary.correctedQuery
                     if (!providerQuery.isNullOrBlank()) effectiveQuery = providerQuery
                     if (podcastIntent != null) {
-                        podcastVideos = candidates
+                        podcastVideos = candidates.filterIsInstance<SongItem>().filter { relevantPodcast(it, podcastIntent.subject, false) }
                         podcastVideoCursor = videoResult?.continuation
                         podcastExtraPending = true
                     } else {
                         val serverItems = summary.summaries.flatMap { it.items }.filterExplicit(hideExplicit)
-                        val catalog = findSearchPlaylists(query, serverItems)
-                        collectionPlaylists = if (catalog.isNotEmpty()) catalog.take(8) else withTimeoutOrNull(2500L) {
-                            findSearchPlaylists(query, YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST)
-                                .getOrNull()?.items.orEmpty()).take(8)
-                        }.orEmpty()
-                        mixSeeds = searchMixSeeds(serverItems)
+                        val styleQuery = effectiveQuery
+                        if (!isNamedMusicQuery(styleQuery, serverItems) && !isNamedMusicQuery(query, serverItems)) {
+                            val genres = withContext(Dispatchers.IO) { SearchGenreCatalogue.get() }
+                            val catalog = findSearchPlaylists(styleQuery, serverItems)
+                                .filter { stylePlaylistMatches(styleQuery, it.title) }
+                            val featured = if (catalog.size >= 2) emptyList() else withTimeoutOrNull(2200L) {
+                                YouTube.search(styleQuery, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST)
+                                    .getOrNull()?.items.orEmpty().filterIsInstance<PlaylistItem>()
+                                    .filter { stylePlaylistMatches(styleQuery, it.title) }
+                            }.orEmpty()
+                            val relevant = (catalog + featured).distinctBy { it.id }
+                            if (isStyleCollectionQuery(styleQuery, serverItems, genres, relevant)) {
+                                collectionPlaylists = relevant.take(8)
+                                mixPlaylists = relevant.filter { it.radioEndpoint != null }
+                                mixSeeds = searchMixSeeds(serverItems)
+                            }
+                        }
                     }
                     summary to episodeResult
                 }
@@ -327,7 +356,10 @@ constructor(
         mixEmptyPages = 0
         mixSongs = emptyList()
         mixCursor = null
-        mixEndpoint = WatchEndpoint(videoId = seed.id)
+        val playlist = mixPlaylists.filterNot { it.id == lastMixPlaylist }.randomOrNull() ?: mixPlaylists.firstOrNull()
+        lastMixPlaylist = playlist?.id
+        // Prefer a style-specific provider radio over the radio of one artist.
+        mixEndpoint = playlist?.radioEndpoint ?: WatchEndpoint(videoId = seed.id)
         requestMixPage(null)
     }
 

@@ -15,7 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
@@ -291,32 +290,19 @@ fun OnlineSearchResult(
     ) {
         if (mixOpen && filter == null && rareSource == null) {
             item(key = "mix-heading") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = {
-                            mixOpen = false
-                            viewModel.closeSearchMix()
-                            coroutineScope.launch { listState.scrollToItem(0) }
-                        }) {
-                            Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
-                        }
-                        Text(stringResource(R.string.radio), style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CollectionArtwork(viewModel.mixSongs.firstOrNull()?.thumbnail ?: viewModel.mixSeeds.firstOrNull()?.thumbnail,
-                            Modifier.size(104.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(viewModel.query, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            val first = viewModel.mixSongs.firstOrNull()
-                            if (first != null) FilledTonalButton(onClick = {
-                                viewModel.queueForMixSong(first)?.let { playerConnection.playQueue(it) }
-                            }) { Text(stringResource(R.string.start_mix)) }
-                        }
-                    }
-                }
+                SearchCollectionHeader(
+                    title = viewModel.query,
+                    subtitle = stringResource(R.string.radio),
+                    cover = viewModel.mixSongs.firstOrNull()?.thumbnail ?: viewModel.mixSeeds.firstOrNull()?.thumbnail,
+                    onBack = {
+                        mixOpen = false
+                        viewModel.closeSearchMix()
+                        coroutineScope.launch { listState.scrollToItem(0) }
+                    },
+                    onPlay = viewModel.mixSongs.firstOrNull()?.let { first ->
+                        { viewModel.queueForMixSong(first)?.let { playerConnection.playQueue(it) }; Unit }
+                    },
+                )
             }
             items(viewModel.mixSongs, key = { "mix_${it.id}" }, itemContent = youtubeItemContent)
             if (viewModel.mixLoading || viewModel.mixCursor != null || viewModel.mixFailed) {
@@ -330,29 +316,16 @@ fun OnlineSearchResult(
             }
         } else if (collectionOpen && filter == null && rareSource == null) {
             item(key = "collection-heading") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { collectionOpen = false; viewModel.closePodcastCollection(); coroutineScope.launch { listState.scrollToItem(0) } }) {
-                            Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
-                        }
-                        Text(collectionTitle, style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        val cover = collection.orEmpty().firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail
-                        if (cover != null) AsyncImage(model = cover, contentDescription = null,
-                            modifier = Modifier.size(104.dp).clip(RoundedCornerShape(18.dp)),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
-                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Text(stringResource(R.string.capsule_search_episodes), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                SearchCollectionHeader(
+                    title = viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
+                    subtitle = collectionTitle,
+                    cover = collection.orEmpty().firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail,
+                    onBack = {
+                        collectionOpen = false
+                        viewModel.closePodcastCollection()
+                        coroutineScope.launch { listState.scrollToItem(0) }
+                    },
+                )
             }
             items(collection.orEmpty(), key = { "collection_${it.id}" }, itemContent = youtubeItemContent)
             if (viewModel.podcastIntent != null && episodePage?.continuation != null) {
@@ -700,24 +673,48 @@ fun OnlineSearchResult(
 
 @Composable
 private fun SearchCollectionCard(title: String, subtitle: String, covers: List<String>, icon: Int, onClick: () -> Unit) {
-    val artwork = remember(covers) { covers.filter { it.isNotBlank() }.distinct().take(2) }
+    val artwork = remember(covers) { covers.firstOrNull { it.isNotBlank() } }
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(22.dp), color = scheme.surface,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+    Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainer,
+        
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().capsulePressClickable(onClick = onClick)) {
-        Row(Modifier.background(Brush.horizontalGradient(listOf(scheme.secondaryContainer.copy(alpha = 0.42f), scheme.surface)))
-            .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(width = 88.dp, height = 76.dp), contentAlignment = Alignment.Center) {
-                if (artwork.size > 1) CollectionArtwork(artwork[1], Modifier.align(Alignment.CenterEnd).size(62.dp))
-                if (artwork.isNotEmpty()) CollectionArtwork(artwork[0], Modifier.align(Alignment.CenterStart).size(72.dp))
-                else Icon(painterResource(icon), contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(34.dp))
+        Row(Modifier.background(Brush.horizontalGradient(listOf(scheme.secondaryContainer.copy(alpha = 0.38f), scheme.surfaceContainer)))
+            .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(68.dp).clip(RoundedCornerShape(16.dp)).background(scheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                if (artwork != null) CollectionArtwork(artwork, Modifier.fillMaxSize())
+                else Icon(painterResource(icon), contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(30.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(subtitle, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.arrow_forward), contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.arrow_forward), contentDescription = null,
+                tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SearchCollectionHeader(title: String, subtitle: String, cover: String?, onBack: () -> Unit, onPlay: (() -> Unit)? = null) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
+            }
+            Text(subtitle, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+        }
+        Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainer) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(scheme.secondaryContainer.copy(alpha = 0.48f), scheme.surfaceContainer)))
+                .padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CollectionArtwork(cover, Modifier.size(144.dp))
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (onPlay != null) FilledTonalButton(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.start_mix))
+                }
             }
         }
     }

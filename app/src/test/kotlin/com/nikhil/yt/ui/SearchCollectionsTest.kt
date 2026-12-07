@@ -61,6 +61,15 @@ class SearchCollectionsTest {
         assertEquals(listOf("a","b"), appendSearchMix(listOf(a), listOf(a,b,blocked,explicit), true).map { it.id })
         assertEquals(listOf("a","b"), searchMixSeeds(listOf(a,b,blocked,a)).map { it.id })
     }
+    @Test fun styleGateRejectsNamedArtistAndTrackEvenWhenCatalogMatches() {
+        val artist = com.nikhil.yt.innertube.models.ArtistItem("UC1", "Монеточка", null, shuffleEndpoint = null, radioEndpoint = null)
+        assertFalse(isStyleCollectionQuery("Монеточка", listOf(artist), listOf("Монеточка"), emptyList()))
+        assertFalse(isStyleCollectionQuery("Монеточка", listOf(song("1", "Крошка", "Монеточка")), emptyList(), emptyList()))
+        assertFalse(isStyleCollectionQuery("Крошка", listOf(song("1", "Крошка", "Монеточка")), emptyList(), emptyList()))
+        assertTrue(isStyleCollectionQuery("Deep-house", emptyList(), listOf("Deep House"), emptyList()))
+        assertFalse(isStyleCollectionQuery("Random words", emptyList(), listOf("Jazz"), emptyList()))
+        assertFalse(isStyleCollectionQuery("Jazz podcasts", emptyList(), listOf("Jazz podcasts"), emptyList()))
+    }
     @Test fun translatedSectionLabelsAndStructuralTopAreRecognized() {
         assertEquals(SearchSectionKind.TOP, searchSectionKind(SearchSummary("anything", emptyList(), true)))
         assertEquals(SearchSectionKind.EPISODES, searchSectionKind(SearchSummary("Эпизоды", emptyList())))
