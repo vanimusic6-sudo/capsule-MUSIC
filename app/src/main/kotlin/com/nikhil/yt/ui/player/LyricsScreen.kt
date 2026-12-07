@@ -57,6 +57,8 @@ fun LyricsScreen(
     val menuState = LocalMenuState.current
     val onScreen = appIsOnScreen()
 
+    val lyricMetadata by playerConnection.lyricsMetadata.collectAsStateWithLifecycle()
+    val textMetadata = lyricMetadata ?: mediaMetadata
     val currentLyrics by
         playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
     val isPlaying by
@@ -64,7 +66,7 @@ fun LyricsScreen(
 
     // One owner for "fetch these lyrics if we do not have them", shared with the sounding line
     // under Capsule Light's artwork.
-    if (isVisible && onScreen) RequestLyricsIfMissing(mediaMetadata, currentLyrics)
+    if (isVisible && onScreen) RequestLyricsIfMissing(textMetadata, currentLyrics)
 
     var position by remember(mediaMetadata.id) {
         mutableLongStateOf(player.currentPosition.coerceAtLeast(0L))
@@ -99,7 +101,7 @@ fun LyricsScreen(
     BackHandler(enabled = backHandlerEnabled, onBack = onBackClick)
 
     CapsuleLyricsContent(
-        mediaMetadata = mediaMetadata,
+        mediaMetadata = textMetadata,
         sliderPosition = sliderPosition,
         positionMs = position,
         durationMs = duration,
@@ -108,7 +110,7 @@ fun LyricsScreen(
             menuState.show(presentation = MenuPresentation.LYRICS_COMPACT) {
                 LyricsMenu(
                     lyricsProvider = { currentLyrics },
-                    mediaMetadataProvider = { mediaMetadata },
+                    mediaMetadataProvider = { textMetadata },
                     onDismiss = menuState::dismiss,
                 )
             }

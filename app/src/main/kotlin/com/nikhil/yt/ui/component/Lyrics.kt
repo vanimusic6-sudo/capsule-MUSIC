@@ -680,7 +680,7 @@ fun Lyrics(
     val languageOrder by rememberEnumPreference(LyricsLanguageOrderKey, LyricLanguageOrder.ORIGINAL)
     val scope = rememberCoroutineScope()
 
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+    val mediaMetadata by playerConnection.lyricsMetadata.collectAsStateWithLifecycle()
     val lyricsEntity by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
     // The flow may still hold the previous track for one composition.
     val lyrics = remember(lyricsEntity, mediaMetadata?.id) {

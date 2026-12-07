@@ -384,7 +384,11 @@
     <string name="fade">Затухание</string>
     <string name="slide">Скольжение</string>
     <string name="karaoke">Караоке</string>
-    <string name="capsule_karaoke_desc">Приглушение голоса в стереозаписях</string>
+    <string name="capsule_karaoke_desc">Готовая минусовка из YouTube Music</string>
+    <string name="capsule_karaoke_searching">Ищем подходящую минусовку…</string>
+    <string name="capsule_karaoke_unavailable">Подходящая версия не найдена. Оригинал сохранён.</string>
+    <string name="capsule_karaoke_creator">Автор караоке: %1$s · YouTube Music</string>
+    <string name="capsule_karaoke_timing">Синхронизация текста может отличаться от оригинала.</string>
     <string name="apple_music_style">Apple Music</string>
     <string name="lyrics_line_spacing">Интервал между строк</string>
     <string name="content">Контент</string>

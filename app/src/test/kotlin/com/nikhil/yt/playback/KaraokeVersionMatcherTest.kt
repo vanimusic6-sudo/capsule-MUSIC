@@ -1,0 +1,28 @@
+package com.nikhil.yt.playback
+
+import com.nikhil.yt.innertube.models.Artist
+import com.nikhil.yt.innertube.models.SongItem
+import com.nikhil.yt.models.MediaMetadata
+import org.junit.Assert.*
+import org.junit.Test
+
+class KaraokeVersionMatcherTest {
+    private val original = MediaMetadata("abcdefghijk", "Example Song", listOf(MediaMetadata.Artist(null, "Example Artist")), 200)
+    private val author = Artist("Karaoke Studio", "UCabcdefghijklmnopqrstuv")
+    private fun candidate(id: String = "lmnopqrstuv", title: String = "Example Artist - Example Song (Karaoke Version)", duration: Int? = 202) =
+        SongItem(id, title, listOf(author), duration = duration, thumbnail = "cover")
+
+    @Test fun requiresTitleArtistDurationAndVerifiableCredit() {
+        val good = candidate()
+        assertEquals(good, KaraokeVersionMatcher.select(original, listOf(
+            candidate("12345678901", "Other Artist - Example Song Karaoke"),
+            candidate("12345678902", "Example Artist - Other Song Karaoke"),
+            candidate("12345678903", duration = 280),
+            candidate("12345678904", "Example Artist - Example Song Karaoke with vocals"),
+            good), false))
+        assertEquals("https://music.youtube.com/channel/UCabcdefghijklmnopqrstuv", KaraokeVersionMatcher.creatorUrl(good))
+        assertNull(KaraokeVersionMatcher.select(original, listOf(good.copy(artists = listOf(Artist("Unknown", null)))), false))
+        assertNull(KaraokeVersionMatcher.select(original, listOf(good.copy(explicit = true)), true))
+        assertNull(KaraokeVersionMatcher.select(original, listOf(good.copy(id = original.id)), false))
+    }
+}

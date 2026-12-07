@@ -70,7 +70,10 @@ class PlayerConnection(
         mediaMetadata.flatMapLatest {
             database.song(it?.id)
         }
-    val currentLyrics = mediaMetadata.flatMapLatest { mediaMetadata ->
+    val lyricsMetadata = combine(mediaMetadata, service.karaokeVersionState) { metadata, karaoke ->
+        karaoke.original?.takeIf { karaoke.active && metadata?.id == karaoke.version?.id } ?: metadata
+    }.stateIn(scope, SharingStarted.Eagerly, mediaMetadata.value)
+    val currentLyrics = lyricsMetadata.flatMapLatest { mediaMetadata ->
         database.lyrics(mediaMetadata?.id)
     }
     val currentFormat =

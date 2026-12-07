@@ -47,8 +47,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.nikhil.yt.R
-import com.nikhil.yt.constants.CapsuleKaraokeEnabledKey
-import com.nikhil.yt.utils.rememberPreference
+import com.nikhil.yt.LocalPlayerConnection
+import com.nikhil.yt.playback.KaraokeVersionMatcher
+import androidx.compose.ui.platform.LocalUriHandler
 import com.nikhil.yt.ui.component.CapsuleMenuTileShape
 import com.nikhil.yt.ui.component.CapsuleMenuBlack
 import com.nikhil.yt.db.entities.LyricsEntity
@@ -68,7 +69,10 @@ fun LyricsMenu(
     viewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val (karaokeEnabled, setKaraokeEnabled) = rememberPreference(CapsuleKaraokeEnabledKey, defaultValue = false)
+    val service = LocalPlayerConnection.current?.service
+    val karaokeState = service?.karaokeVersionState?.collectAsState()?.value
+    val karaokeEnabled = karaokeState?.active == true || karaokeState?.loading == true
+    val uriHandler = LocalUriHandler.current
 
     var showEditDialog by rememberSaveable {
         mutableStateOf(false)
@@ -252,7 +256,8 @@ fun LyricsMenu(
             shape = CapsuleMenuTileShape,
             color = CapsuleMenuBlack,
             modifier = Modifier.fillMaxWidth().toggleable(
-                value = karaokeEnabled, role = Role.Switch, onValueChange = setKaraokeEnabled,
+                value = karaokeEnabled, role = Role.Switch, enabled = service != null,
+                onValueChange = { service?.setKaraokeVersionEnabled(it) },
             ),
         ) {
             Row(
@@ -262,11 +267,29 @@ fun LyricsMenu(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(stringResource(R.string.karaoke), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.capsule_karaoke_desc),
+                    Text(stringResource(when {
+                        karaokeState?.loading == true -> R.string.capsule_karaoke_searching
+                        karaokeState?.unavailable == true -> R.string.capsule_karaoke_unavailable
+                        else -> R.string.capsule_karaoke_desc
+                    }),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = karaokeEnabled, onCheckedChange = null)
+            }
+        }
+        karaokeState?.version?.let { version ->
+            val creator = KaraokeVersionMatcher.creator(version)
+            val url = KaraokeVersionMatcher.creatorUrl(version)
+            if (creator != null && url != null) {
+                TextButton(onClick = {
+                    try { uriHandler.openUri(url) }
+                    catch (error: Exception) { reportRecoverableException("LyricsMenu", "open karaoke creator", error) }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.capsule_karaoke_creator, creator.name))
+                }
+                Text(stringResource(R.string.capsule_karaoke_timing), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))

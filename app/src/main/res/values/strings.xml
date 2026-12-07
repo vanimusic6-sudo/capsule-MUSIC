@@ -416,7 +416,11 @@
     <string name="fade">Fade</string>
     <string name="slide">Slide</string>
     <string name="karaoke">Karaoke</string>
-    <string name="capsule_karaoke_desc">Reduce centered vocals in stereo audio</string>
+    <string name="capsule_karaoke_desc">Play a matching YouTube Music karaoke version</string>
+    <string name="capsule_karaoke_searching">Searching for a matching version…</string>
+    <string name="capsule_karaoke_unavailable">No suitable karaoke version available. Original retained.</string>
+    <string name="capsule_karaoke_creator">Karaoke version: %1$s · YouTube Music</string>
+    <string name="capsule_karaoke_timing">Lyrics timing may differ in this version.</string>
     <string name="apple_music_style">Apple Music</string>
     <!-- Lyrics line spacing -->
     <string name="lyrics_line_spacing">Lyrics line spacing</string>
