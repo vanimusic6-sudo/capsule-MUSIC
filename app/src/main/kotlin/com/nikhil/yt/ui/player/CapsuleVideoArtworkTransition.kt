@@ -103,7 +103,7 @@ internal fun CapsuleVideoArtworkTransition(
     outline: Color = Color.Transparent,
     artworkClickable: Boolean = false,
     onArtworkClick: () -> Unit = {},
-    videoSourceSize: Size? = null,
+    @Suppress("UNUSED_PARAMETER") videoSourceSize: Size? = null,
     video: @Composable (active: Boolean) -> Unit,
     artwork: @Composable () -> Unit,
 ) {
@@ -196,10 +196,11 @@ internal fun CapsuleVideoArtworkTransition(
         val videoHeightLimit = if (independentVideoViewport)
             (windowHeight * 0.40f).roundToInt().coerceAtLeast(1)
         else slotHeight
-        val videoBounds = capsuleVideoTargetSize(
+        // The design owns the window; the decoder owns only its inner fitted image.
+        // Even a late change of coded dimensions must not resize this contour.
+        val videoBounds = capsuleVideoWindowSize(
             minOf(if (independentVideoViewport) sharedWindowWidth else availableVideoWidth, sharedWindowWidth),
             videoHeightLimit,
-            videoSourceSize,
         )
         val videoWidth = videoBounds.width
         val videoHeight = videoBounds.height
@@ -467,6 +468,9 @@ internal fun capsuleVideoAlignedFrameDimension(cover: Int, video: Int, overscan:
 /** Fit the actual frame inside both screen limits, preserving portrait, square
  * and ultrawide ratios. Unknown/invalid metadata has a provisional 16:9 slot;
  * it is only shown once the normal first-frame gate allows VIDEO presentation. */
+internal fun capsuleVideoWindowSize(maxWidth: Int, maxHeight: Int): IntSize =
+    capsuleVideoTargetSize(maxWidth, maxHeight, Size(16f, 9f))
+
 internal fun capsuleVideoTargetSize(maxWidth: Int, maxHeight: Int, source: Size?): IntSize {
     val widthLimit = maxWidth.coerceAtLeast(1)
     val heightLimit = maxHeight.coerceAtLeast(1)

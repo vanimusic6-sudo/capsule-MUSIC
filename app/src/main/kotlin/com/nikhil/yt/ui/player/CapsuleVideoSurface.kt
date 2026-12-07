@@ -80,7 +80,6 @@ internal fun CapsuleVideoSurface(
     active: Boolean = true,
     keepScreenAwake: Boolean = true,
     displaySize: Size? = null,
-    cropPreview: Boolean = false,
 ) {
     // Cold first VIDEO request: the companion does not exist when the surface
     // composable first enters composition. Subscribe BEFORE the early return,
@@ -116,22 +115,17 @@ internal fun CapsuleVideoSurface(
         animationSpec = tween(if (holdFrame) 0 else 180),
         label = "videoFrameDissolve",
     )
-    // Decoder dimensions can arrive after the first frame. A provisional 16:9
-    // slot must never become a permanent lock for square/portrait clips.
-    // FULL receives the contour's exact geometry, including its retained size
-    // on closing. MINI independently resolves the same track's decoder size.
+    // Source dimensions determine only the fitted image inside the fixed
+    // design window. Neither the native output nor a retained frame may
+    // stretch to the outer contour or change its aspect.
     val viewportSize = displaySize ?: rememberCapsuleVideoDisplaySize(
         service, expectedMediaId,
     )
-    // FULL already owns a fitted integral rectangle. Measure the native child
-    // exactly once in that rectangle, never crop or fit it a second time.
-    // MINI crops only the shared presentation layer, not the TextureView
-    // buffer. Retained pause/handoff bitmaps still contain the whole picture
-    // and can be shown without a baked-in crop when FULL opens.
+    // Both leases fit the entire source in the available slot, including
+    // encoded bars. Keep the same geometry for paused and live content.
     val showMatte = visibleBitmap != null || (outputActive && (keepScreenAwake || state.firstFrameReady))
     Box(modifier.clipToBounds().background(if (showMatte) Color.Black else Color.Transparent)) {
-      CapsuleVideoViewport(viewportSize, exactBounds = displaySize != null,
-          cropPreview = cropPreview && displaySize == null) {
+      CapsuleVideoViewport(viewportSize) {
         if (outputActive) {
             val revision = service.videoSurfaceRevision.collectAsState().value
             key(revision) {

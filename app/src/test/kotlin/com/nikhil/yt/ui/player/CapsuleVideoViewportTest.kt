@@ -32,15 +32,16 @@ class CapsuleVideoViewportTest {
     @Test fun wideFrameKeepsItsScaleAndCentreOnPauseAndExit() = verify(Size(21f, 9f))
     @Test fun squareFrameKeepsItsScaleAndCentreOnPauseAndExit() = verify(Size(1f, 1f))
 
-    @Test fun lateSquareDimensionsReplaceTheColdWideSlotWithoutRecreatingOutput() {
+    @Test fun lateSquareDimensionsFitInsideTheUnchangedWideSlotWithoutRecreatingOutput() {
         val decoder = mutableStateOf<Size?>(null)
         val metadata = mutableStateOf<Size?>(null)
         val clip = mutableStateOf("first")
         var bounds = Rect.Zero
+        var outer = Rect.Zero
         var creates = 0
         compose.setContent {
             val aspect = rememberCapsuleVideoViewportSize(clip.value, decoder.value, metadata.value, null)
-            Box(Modifier.size(320.dp, 180.dp)) {
+            Box(Modifier.size(320.dp, 180.dp).onGloballyPositioned { outer = it.boundsInRoot() }) {
                 CapsuleVideoViewport(aspect) {
                     AndroidView(factory = { creates++; View(it) }, modifier = Modifier.fillMaxSize()
                         .onGloballyPositioned { bounds = it.boundsInRoot() })
@@ -49,6 +50,7 @@ class CapsuleVideoViewportTest {
         }
         compose.waitForIdle()
         assertEquals(16f / 9f, bounds.width / bounds.height, 0.02f)
+        val originalOuter = outer
         compose.runOnIdle { metadata.value = Size(720f, 720f) }
         compose.waitForIdle()
         assertEquals(1f, bounds.width / bounds.height, 0.02f)
@@ -62,6 +64,7 @@ class CapsuleVideoViewportTest {
         compose.waitForIdle()
         assertEquals(16f / 9f, bounds.width / bounds.height, 0.02f)
         assertEquals("Changing aspect never replaces the native output", 1, creates)
+        assertEquals("The design window stays fixed", originalOuter, outer)
     }
 
     @Test fun decoderAspectSurvivesStaleManifestAndOutputRecreation() {

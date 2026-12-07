@@ -99,6 +99,9 @@ jobs:
           --tests 'com.nikhil.yt.ui.player.CapsuleLyricsThemeTest'
           --tests 'com.nikhil.yt.ui.UiEnergyRegressionTest'
           --tests 'com.nikhil.yt.ui.player.CapsuleImmersiveContentTest'
+          --tests 'com.nikhil.yt.ui.player.CapsuleVideoViewportTest'
+          --tests 'com.nikhil.yt.ui.player.CapsuleVideoArtworkTransitionTest'
+          --tests 'com.nikhil.yt.ui.player.CapsuleVideoMorphPixelsTest'
           --stacktrace --no-daemon --max-workers=2
       - name: Static integrity and safe network boundaries
         run: python3 scripts/capsule_integrity_gate.py

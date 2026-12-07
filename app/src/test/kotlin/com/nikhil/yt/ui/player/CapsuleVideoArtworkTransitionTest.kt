@@ -103,6 +103,31 @@ class CapsuleVideoArtworkTransitionTest {
         assertEquals(0f, capsuleVideoMorphFitScale(10f, 10f, 0, 10), 0f)
     }
 
+    @Test fun videoWindowDoesNotFollowLateDecoderAspect() {
+        val source = mutableStateOf(Size(16f, 9f))
+        var window = IntSize.Zero
+        compose.setContent {
+            CapsuleVideoArtworkTransition(
+                presentingVideo = true,
+                needsSurface = true,
+                fillArtworkSlot = true,
+                modifier = Modifier.size(320.dp, 320.dp),
+                videoSourceSize = source.value,
+                video = { Box(Modifier.fillMaxSize().onSizeChanged { window = it }) },
+                artwork = { Box(Modifier.fillMaxSize()) },
+            )
+        }
+        compose.waitForIdle()
+        val initial = window
+        assertTrue(initial.width > 0)
+        assertEquals(16f / 9f, initial.width.toFloat() / initial.height, 0.02f)
+        for (aspect in listOf(Size(4f, 3f), Size(9f, 16f), Size(21f, 9f), Size(1f, 1f))) {
+            compose.runOnIdle { source.value = aspect }
+            compose.waitForIdle()
+            assertEquals("A different video cannot resize the window", initial, window)
+        }
+    }
+
     @Test fun realAspectFitsBothScreenLimits() {
         assertEquals(IntSize(360, 203), capsuleVideoTargetSize(360, 480, Size(16f, 9f)))
         assertEquals(IntSize(360, 135), capsuleVideoTargetSize(360, 480, Size(8f, 3f)))
