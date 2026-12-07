@@ -43,11 +43,14 @@ private val podcastTerms = setOf("podcast","podcasts","episode","episodes","inte
 private val tokens = Regex("[\\p{L}\\p{N}]+")
 private fun words(value: String) = tokens.findAll(normalized(value)).map { it.value }.toList()
 
+private fun isPodcastSearchTerm(word: String): Boolean =
+    word in podcastTerms || (word.length in 7..10 && listOf("подкаст", "подкасты", "podcast", "podcasts").any { oneSearchEdit(word, it) })
+
 internal data class PodcastSearchIntent(val subject: String)
 internal fun podcastSearchIntent(query: String): PodcastSearchIntent? {
     val normalizedWords = words(query)
-    if (normalizedWords.none { it in podcastTerms }) return null
-    return PodcastSearchIntent(normalizedWords.filterNot { it in podcastTerms }.joinToString(" "))
+    if (normalizedWords.none(::isPodcastSearchTerm)) return null
+    return PodcastSearchIntent(normalizedWords.filterNot(::isPodcastSearchTerm).joinToString(" "))
 }
 
 private fun isPodcastEpisode(song: SongItem): Boolean =
@@ -55,23 +58,30 @@ private fun isPodcastEpisode(song: SongItem): Boolean =
 
 internal fun correctedPodcastQuery(query: String): String =
     tokens.replace(query) { match ->
-        if (normalized(match.value) in setOf("подкачты", "подкастс", "подкастыы")) "подкасты" else match.value
+        if (normalized(match.value) in setOf("подкачты", "подкастс", "подкастыы") ||
+            (normalized(match.value) !in podcastTerms && isPodcastSearchTerm(normalized(match.value)))) {
+            if (match.value.any { it in 'а'..'я' || it in 'А'..'Я' }) "подкасты" else "podcasts"
+        } else match.value
     }
 
-private fun matchesSubject(song: SongItem, subject: String): Boolean {
-    val searchable = words(song.title + " " + song.artists.joinToString(" ") { it.name }).toSet()
-    return words(subject).all { it in searchable }
-}
+private fun matchesSubject(song: SongItem, subject: String): Boolean =
+    searchSubjectMatches(subject, song.title + " " + song.artists.joinToString(" ") { it.name })
 
 // Only a provider playlist with a matching title is a real catalog collection.
-internal fun findSearchPlaylist(query: String, candidates: List<YTItem>): PlaylistItem? {
-    val required = words(query).toSet()
-    if (required.isEmpty()) return null
+internal fun findSearchPlaylists(query: String, candidates: List<YTItem>): List<PlaylistItem> {
+    val required = searchWords(query)
+    if (required.isEmpty()) return emptyList()
+    val genre = knownSearchGenre(query)
     return candidates.filterIsInstance<PlaylistItem>()
-        .filter { it.id.isNotBlank() && required.all { word -> word in words(it.title) } }
+        .filter { it.id.isNotBlank() && if (genre != null) titleMatchesGenre(it.title, genre)
+            else searchSubjectMatches(query, it.title) }
         .distinctBy { it.id }
-        .minByOrNull { words(it.title).size - required.size }
+        .sortedBy { searchWords(it.title).size }
+        .take(8)
 }
+
+internal fun findSearchPlaylist(query: String, candidates: List<YTItem>): PlaylistItem? =
+    findSearchPlaylists(query, candidates).firstOrNull()
 
 internal fun buildSearchCollection(page: SearchSummaryPage, podcast: PodcastSearchIntent?, episodes: List<YTItem>, videos: List<YTItem> = emptyList()): List<YTItem> {
     if (podcast == null) return emptyList()

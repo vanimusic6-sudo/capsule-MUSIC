@@ -56,8 +56,9 @@ constructor(
 ) : ViewModel() {
     val query = savedStateHandle.get<String>("query")!!
     internal val podcastIntent = podcastSearchIntent(query)
-    private val effectiveQuery = correctedPodcastQuery(query)
-    internal var collectionPlaylist by mutableStateOf<PlaylistItem?>(null)
+    private val queryVariants = searchQueryVariants(query).ifEmpty { listOf(query) }
+    private var effectiveQuery = queryVariants.first()
+    internal var collectionPlaylists by mutableStateOf<List<PlaylistItem>>(emptyList())
         private set
     internal var podcastVideos by mutableStateOf<List<YTItem>>(emptyList())
         private set
@@ -80,6 +81,11 @@ constructor(
     val experimentalResults = mutableStateMapOf<ExperimentalCatalog.Source, ExperimentalSearchState>()
     private var experimentalSearchJob: Job? = null
     private var loadMoreJob: Job? = null
+    internal var paginationBusy by mutableStateOf(false)
+        private set
+    internal var paginationFailedFor by mutableStateOf<String?>(null)
+        private set
+    private val consumedCursors = mutableMapOf<String, MutableSet<String>>()
 
     init {
         // Unlike collectLatest on the selected chip, this work is NOT cancelled
@@ -96,7 +102,7 @@ constructor(
                     summaryJob?.join()
                     if (viewStateMap[selectedFilter.value] != null) return@collectLatest
                 }
-                YouTube.search(effectiveQuery, selectedFilter)
+                searchFiltered(selectedFilter)
                     .onSuccess { result ->
                         val hideExplicit = withContext(Dispatchers.IO) {
                             context.dataStore.get(HideExplicitKey, false)
@@ -108,6 +114,15 @@ constructor(
                     }.onFailure { reportException(it) }
             }
         }
+    }
+
+    private suspend fun searchFiltered(selectedFilter: YouTube.SearchFilter): Result<com.nikhil.yt.innertube.pages.SearchResult> {
+        val primary = YouTube.search(effectiveQuery, selectedFilter)
+        if (primary.getOrNull()?.items?.isNotEmpty() == true) return primary
+        if (primary.isFailure) return primary
+        val alternative = queryVariants.firstOrNull { it != effectiveQuery } ?: return primary
+        val fallback = withTimeoutOrNull(3500L) { YouTube.search(alternative, selectedFilter) }
+        return fallback?.takeIf { it.getOrNull()?.items?.isNotEmpty() == true } ?: primary
     }
 
     /**
@@ -127,21 +142,22 @@ constructor(
                 // This callback is diagnostic only; it does NOT change UI state.
                 val (response, episodePage) = supervisorScope {
                     val episodes = podcastIntent?.let {
-                        async(Dispatchers.IO) { withTimeoutOrNull(4500L) { YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_EPISODE).getOrNull() } }
+                        async(Dispatchers.IO) { withTimeoutOrNull(5500L) { searchFiltered(YouTube.SearchFilter.FILTER_EPISODE).getOrNull() } }
                     }
                     val extra = async(Dispatchers.IO) {
-                        withTimeoutOrNull(4500L) {
+                        withTimeoutOrNull(5500L) {
                             if (podcastIntent != null) {
-                                YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items.orEmpty()
+                                searchFiltered(YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items.orEmpty()
                             } else {
-                                val featured = async { YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()?.items.orEmpty() }
-                                val community = async { YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()?.items.orEmpty() }
+                                val featured = async { searchFiltered(YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()?.items.orEmpty() }
+                                val community = async { searchFiltered(YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()?.items.orEmpty() }
                                 featured.await() + community.await()
                             }
                         }.orEmpty()
                     }
-                    val summary = withContext(Dispatchers.Default) {
-                    YouTube.searchSummary(effectiveQuery, onPrimary = { primary ->
+                    val primaryQuery = effectiveQuery
+                    val primary = withContext(Dispatchers.Default) {
+                    YouTube.searchSummary(primaryQuery, onPrimary = { primary ->
                         if (GlobalLog.isEnabled) {
                             GlobalLog.append(Log.DEBUG, "SearchLatency",
                                 "primaryMs=${SystemClock.elapsedRealtime() - startedAt} shelves=${primary.summaries.size}")
@@ -149,9 +165,30 @@ constructor(
                     })
                     }.getOrThrow()
                     val candidates = extra.await().filterExplicit(hideExplicit)
+                    val episodeResult = episodes?.await()
+                    var summary = primary
+                    if (primary.summaries.all { it.items.isEmpty() }) {
+                        // One bounded fallback, preserving arbitrary names when the first query works.
+                        val alternative = queryVariants.firstOrNull { it != primaryQuery }
+                            ?: withTimeoutOrNull(1800L) {
+                                YouTube.searchSuggestions(primaryQuery).getOrNull()?.queries
+                                    ?.firstOrNull { suggestion ->
+                                        val a = searchLatin(primaryQuery).replace(" ", "")
+                                        val b = searchLatin(suggestion).replace(" ", "")
+                                        a.length >= 5 && oneSearchEdit(a, b)
+                                    }
+                            }
+                        if (alternative != null) {
+                            val fallback = withTimeoutOrNull(4000L) { YouTube.searchSummary(alternative).getOrNull() }
+                            if (fallback != null && fallback.summaries.any { it.items.isNotEmpty() }) {
+                                summary = fallback
+                                effectiveQuery = alternative
+                            }
+                        }
+                    }
                     if (podcastIntent != null) podcastVideos = candidates
-                    else collectionPlaylist = findSearchPlaylist(effectiveQuery, candidates + summary.summaries.flatMap { it.items })
-                    summary to episodes?.await()
+                    else collectionPlaylists = findSearchPlaylists(query, candidates + summary.summaries.flatMap { it.items })
+                    summary to episodeResult
                 }
                 episodePage?.let {
                     viewStateMap[YouTube.SearchFilter.FILTER_EPISODE.value] =
@@ -221,21 +258,35 @@ constructor(
         val viewState = viewStateMap[filterValue] ?: return
         val continuation = viewState.continuation ?: return
 
+        val used = consumedCursors.getOrPut(filterValue) { mutableSetOf() }
+        if (continuation in used) return
+        paginationBusy = true
+        paginationFailedFor = null
         loadMoreJob =
             viewModelScope.launch {
+                try {
                 val searchResult =
                     YouTube.searchContinuation(
                         continuation,
                         selectedFromVideoResults = filterValue == YouTube.SearchFilter.FILTER_VIDEO.value,
-                    ).getOrNull() ?: return@launch
+                    ).getOrThrow()
                 val hideExplicit = withContext(Dispatchers.IO) { context.dataStore.get(HideExplicitKey, false) }
                 val newItems = if (filterValue == YouTube.SearchFilter.FILTER_EPISODE.value)
                     searchResult.items.filterIsInstance<SongItem>() else searchResult.items
+                used += continuation
                 viewStateMap[filterValue] =
                     ItemsPage(
                         (viewState.items + newItems).distinctBy { it.id }.filterExplicit(hideExplicit),
-                        searchResult.continuation?.takeUnless { it == continuation },
+                        searchResult.continuation?.takeUnless { it in used },
                     )
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    paginationFailedFor = filterValue
+                    reportException(error)
+                } finally {
+                    paginationBusy = false
+                }
             }
     }
 

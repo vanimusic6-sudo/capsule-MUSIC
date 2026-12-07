@@ -173,7 +173,7 @@ fun OnlineSearchResult(
     }
     val searchSummary = viewModel.summaryPage
     val episodePage = viewModel.viewStateMap[FILTER_EPISODE.value]
-    val playlist = viewModel.collectionPlaylist
+    val playlists = viewModel.collectionPlaylists
     val podcastVideos = viewModel.podcastVideos
     val collection = remember(searchSummary, episodePage, viewModel.podcastIntent, podcastVideos) {
         searchSummary?.let { buildSearchCollection(it, viewModel.podcastIntent, episodePage?.items.orEmpty(), podcastVideos) }
@@ -183,15 +183,21 @@ fun OnlineSearchResult(
         collectionOpen = false
         coroutineScope.launch { listState.scrollToItem(0) }
     }
-    val collectionTitle = playlist?.title ?: stringResource(R.string.capsule_search_podcasts)
+    val collectionTitle = stringResource(R.string.capsule_search_podcasts)
     val rareStatus = rareSource?.let { viewModel.experimentalResults[it] }
     val rareTracks = (rareStatus as? OnlineSearchViewModel.ExperimentalSearchState.Ready)
         ?.tracks.orEmpty()
     val visibleRareTracks = remember(rareTracks, rareFilter) { filterRare(rareTracks, rareFilter) }
 
-    LaunchedEffect(listState, rareSource) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == "loading" } }
-            .collect { if (it && rareSource == null) viewModel.loadMore() }
+    val pagingFilter = if (collectionOpen) FILTER_EPISODE else filter
+    val pagingCursor = if (collectionOpen) episodePage?.continuation else filteredPage?.continuation
+    val pagingFailed = pagingFilter?.value != null && viewModel.paginationFailedFor == pagingFilter.value
+    LaunchedEffect(listState, rareSource, pagingFilter, pagingCursor, collectionOpen, viewModel.paginationBusy, pagingFailed) {
+        if (rareSource == null && pagingFilter != null && pagingCursor != null && !viewModel.paginationBusy && !pagingFailed) {
+            snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.any { it.key == "collection-loading" || it.key == "loading" }
+            }.collect { visible -> if (visible) viewModel.loadMore(pagingFilter) }
+        }
     }
 
     val youtubeItemContent: @Composable LazyItemScope.(YTItem) -> Unit = { item ->
@@ -263,24 +269,34 @@ fun OnlineSearchResult(
     ) {
         if (collectionOpen && filter == null && rareSource == null) {
             item(key = "collection-heading") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { collectionOpen = false; coroutineScope.launch { listState.scrollToItem(0) } }) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { collectionOpen = false; coroutineScope.launch { listState.scrollToItem(0) } }) {
+                            Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
+                        }
+                        Text(collectionTitle, style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(collectionTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
-                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        val cover = collection.orEmpty().firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail
+                        if (cover != null) AsyncImage(model = cover, contentDescription = null,
+                            modifier = Modifier.size(104.dp).clip(RoundedCornerShape(18.dp)),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.capsule_search_episodes), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
             items(collection.orEmpty(), key = { "collection_${it.id}" }, itemContent = youtubeItemContent)
             if (viewModel.podcastIntent != null && episodePage?.continuation != null) {
-                item(key = "collection-more") {
-                    TextButton(onClick = { viewModel.loadMore(FILTER_EPISODE) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.capsule_search_more))
-                    }
+                item(key = "collection-loading") {
+                    SearchPageFooter(pagingFailed, onRetry = { viewModel.loadMore(FILTER_EPISODE) })
                 }
             }
         } else if (rareSource != null) {
@@ -433,44 +449,54 @@ fun OnlineSearchResult(
                     }
                 }
             } else {
-                if (playlist != null || !collection.isNullOrEmpty()) {
+                if (playlists.isNotEmpty()) {
+                    item(key = "smart-playlists") {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(stringResource(R.string.capsule_search_playlists), style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                playlists.forEach { playlist ->
+                                    Column(
+                                        Modifier.width(142.dp).clip(RoundedCornerShape(14.dp))
+                                            .capsulePressClickable { navController.navigate("online_playlist/${Uri.encode(playlist.id)}") }
+                                            .padding(bottom = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        CollectionArtwork(playlist.thumbnail, Modifier.fillMaxWidth().aspectRatio(1f))
+                                        Text(playlist.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        playlist.author?.name?.takeIf { it.isNotBlank() }?.let { author ->
+                                            Text(author, style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!collection.isNullOrEmpty()) {
                     item(key = "smart-collection") {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 .fillMaxWidth().capsulePressClickable {
-                                    if (playlist != null) {
-                                        navController.navigate("online_playlist/${Uri.encode(playlist.id)}")
-                                    } else {
-                                        collectionOpen = true
-                                        coroutineScope.launch { listState.scrollToItem(0) }
-                                    }
+                                    collectionOpen = true
+                                    coroutineScope.launch { listState.scrollToItem(0) }
                                 },
                         ) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                val cover = playlist?.thumbnail ?: collection.orEmpty().firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail
-                                if (cover != null) {
-                                    AsyncImage(model = cover, contentDescription = null,
-                                        modifier = Modifier.size(60.dp).clip(RoundedCornerShape(10.dp)),
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                                } else {
-                                    Box(Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-                                        Icon(painterResource(R.drawable.queue_music), contentDescription = null)
-                                    }
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(collectionTitle, style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        if (playlist != null) stringResource(R.string.capsule_search_playlists)
-                                        else viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                CollectionArtwork(collection.firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail, Modifier.size(78.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(collectionTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Icon(painterResource(R.drawable.arrow_forward), contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -512,7 +538,7 @@ fun OnlineSearchResult(
                 items(page.items.distinctBy { it.id },
                     key = { "filtered_${it.id}" }, itemContent = youtubeItemContent)
                 if (page.continuation != null) item(key = "loading") {
-                    ShimmerHost { repeat(3) { ListItemPlaceHolder() } }
+                    SearchPageFooter(pagingFailed, onRetry = { viewModel.loadMore(filter) })
                 }
                 if (page.items.isEmpty()) item(key = "filtered-empty") {
                     EmptyPlaceholder(icon = R.drawable.search,
@@ -600,6 +626,28 @@ fun OnlineSearchResult(
                 SearchChip.RADIO to Color(0xFF26A99E),
             ),
         )
+    }
+}
+
+@Composable
+private fun CollectionArtwork(cover: String?, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center) {
+        if (cover.isNullOrBlank()) {
+            Icon(painterResource(R.drawable.queue_music), contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
+        } else {
+            AsyncImage(model = cover, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+    }
+}
+
+@Composable
+private fun SearchPageFooter(failed: Boolean, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(12.dp), contentAlignment = Alignment.Center) {
+        if (failed) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
 }
 
