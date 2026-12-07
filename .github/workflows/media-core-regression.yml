@@ -83,6 +83,7 @@ jobs:
           --tests 'com.nikhil.yt.playback.video.CapsuleVideoResolveCoordinatorTest'
           --tests 'com.nikhil.yt.playback.OfflinePlaybackQueueTest'
           --tests 'com.nikhil.yt.playback.PlaybackFailureClassifierTest'
+          --tests 'com.nikhil.yt.playback.TrackAvailabilityTest'
           --tests 'com.nikhil.yt.playback.video.CapsuleVideoMatchIdentityTest'
           --tests 'com.nikhil.yt.playback.video.CapsuleVideoFastStartPolicyTest'
           --tests 'com.nikhil.yt.playback.video.CapsuleVideoSessionTest'

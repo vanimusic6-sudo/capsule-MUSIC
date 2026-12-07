@@ -76,7 +76,8 @@ internal const val CAPSULE_VIDEO_MIN_BUFFER_MS = 30_000
 internal const val CAPSULE_VIDEO_MAX_BUFFER_MS = 75_000
 internal const val CAPSULE_VIDEO_START_BUFFER_MS = 1_800
 // Must allow a full 12s HTTP read timeout before the watchdog retires startup.
-internal const val CAPSULE_VIDEO_STARTUP_IDLE_MS = 15_000L
+internal const val CAPSULE_VIDEO_STARTUP_IDLE_MS = 25_000L
+internal const val CAPSULE_VIDEO_STARTUP_HARD_MS = 60_000L
 // Do not require another eight seconds of media before recovering on a weak link.
 internal const val CAPSULE_VIDEO_REBUFFER_MS = 5_000
 // Allow the 12s transport read deadline and one loader reconnect to complete.
@@ -365,7 +366,7 @@ internal class CapsuleVideoSession(
     private var seekStartedAtMs: Long? = null
     private var seekLatencyMs = 0L
     private var startupReadyMs = 0L
-    private var startupBudgetMs = 15_000L
+    private var startupBudgetMs = CAPSULE_VIDEO_STARTUP_IDLE_MS
     private var committed = false
     private var reportedBuffering = false
     private var volume = 1f
@@ -810,7 +811,7 @@ internal class CapsuleVideoSession(
         }
     }
 
-    fun start(mediaId: String, item: MediaItem, outputVolume: Float, startupBudgetMs: Long = 15_000L) {
+    fun start(mediaId: String, item: MediaItem, outputVolume: Float, startupBudgetMs: Long = CAPSULE_VIDEO_STARTUP_IDLE_MS) {
         val reuse = video.currentMediaItem?.mediaId == mediaId &&
             canReusePreparedVideo(preparedItem, item, video.playbackState)
         stop(keepPrepared = reuse)
@@ -984,7 +985,7 @@ internal class CapsuleVideoSession(
                 // A first frame/alignment seek is real progress. Do not throw away a
                 // healthy long clip at eight seconds while it is still synchronizing.
                 // Keep both the no-progress deadline and a hard overall startup bound.
-                if (startupIdleMs >= startupBudgetMs || startupMs >= 30_000L ||
+                if (startupIdleMs >= startupBudgetMs || startupMs >= CAPSULE_VIDEO_STARTUP_HARD_MS ||
                     stallMs >= CAPSULE_VIDEO_REBUFFER_IDLE_MS || rebufferMs >= CAPSULE_VIDEO_REBUFFER_HARD_MS || frozenClockMs >= 12_000L
                 ) {
                     Timber.tag("CapsuleVideo").w(

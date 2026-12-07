@@ -29,4 +29,15 @@ class TrackAvailabilityTest {
         for (id in listOf("old", "retained", "new")) store.record(id, PlaybackFailureKind.UNAVAILABLE)
         assertEquals(setOf("retained", "new"), store.states.value.keys)
     }
+    @org.junit.Test fun catalogRevisionAdvancesEvenWhenAvailabilityIsEmpty() {
+        val store = TrackAvailabilityStore()
+        val before = store.catalogRevision.value
+        store.clearAll()
+        org.junit.Assert.assertEquals(before + 1L, store.catalogRevision.value)
+        store.record("a", PlaybackFailureKind.UNAVAILABLE)
+        store.clearAll()
+        org.junit.Assert.assertTrue(store.states.value.isEmpty())
+        org.junit.Assert.assertEquals(before + 2L, store.catalogRevision.value)
+    }
 }
+

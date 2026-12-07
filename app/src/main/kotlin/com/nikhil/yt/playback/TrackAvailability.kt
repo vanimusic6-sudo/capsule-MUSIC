@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.update
 internal class TrackAvailabilityStore(private val capacity: Int = 256) {
     private val mutable = MutableStateFlow<Map<String, PlaybackFailureKind>>(emptyMap())
     val states = mutable.asStateFlow()
+    private val revision = MutableStateFlow(0L)
+    val catalogRevision = revision.asStateFlow()
 
     fun record(id: String, kind: PlaybackFailureKind) {
         if (kind !in setOf(PlaybackFailureKind.UNAVAILABLE, PlaybackFailureKind.AUTH_REQUIRED,
@@ -17,7 +19,10 @@ internal class TrackAvailabilityStore(private val capacity: Int = 256) {
                 .associate { it.toPair() }
         }
     }
-    fun clearAll() { mutable.value = emptyMap() }
+    fun clearAll() {
+        mutable.value = emptyMap()
+        revision.update { it + 1L }
+    }
     fun clear(id: String) { mutable.update { it - id } }
 }
 

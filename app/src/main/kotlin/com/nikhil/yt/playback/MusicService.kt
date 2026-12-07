@@ -1423,7 +1423,8 @@ class MusicService :
                 val attempt = ++videoRecoveryAttempts
                 if (attempt > 1) delay(WeakRoutePlaybackPolicy.videoRetryDelayMs(attempt))
                 if (lease != videoSessionGeneration || player.currentMediaItem?.mediaId != mediaId ||
-                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO || CapsuleVideoRequestGuard.isBlocked()) return@launch
+                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.VIDEO) return@launch
+                if (CapsuleVideoRequestGuard.isBlocked()) break
                 val transientTransport = com.nikhil.yt.playback.video.canRestartVideoTransport(lastFailure)
                 // Keep validated DASH/HLS/progressive URLs and cached segments
                 // when the error is only a timeout/reset, not an access verdict.
@@ -3006,10 +3007,27 @@ class MusicService :
 
 
 
-    private fun skipOnError() {
-        val nextWindowIndex = player.nextMediaItemIndex
+    private fun isKnownUnavailable(item: MediaItem): Boolean =
+        (item.metadata?.unavailable == true ||
+            TrackAvailability.states.value[item.mediaId] == PlaybackFailureKind.UNAVAILABLE) &&
+            !hasOfflineTrack(item.mediaId)
 
-        if (nextWindowIndex != C.INDEX_UNSET) {
+    private fun skipOnError() {
+        // Skip known unavailable entries without making extraction requests.
+        // Preserve shuffle order and bound traversal even with repeat-all.
+        val timeline = player.currentTimeline
+        var nextWindowIndex = player.nextMediaItemIndex
+        val visited = hashSetOf(player.currentMediaItemIndex)
+        while (nextWindowIndex != C.INDEX_UNSET && nextWindowIndex in 0 until player.mediaItemCount) {
+            if (!visited.add(nextWindowIndex)) {
+                nextWindowIndex = C.INDEX_UNSET
+                break
+            }
+            if (!isKnownUnavailable(player.getMediaItemAt(nextWindowIndex))) break
+            nextWindowIndex = timeline.getNextWindowIndex(nextWindowIndex, player.repeatMode, player.shuffleModeEnabled)
+        }
+
+        if (nextWindowIndex != C.INDEX_UNSET && nextWindowIndex in 0 until player.mediaItemCount) {
             pendingErrorSkipIndex = nextWindowIndex.takeIf { it != player.currentMediaItemIndex }
             player.seekTo(nextWindowIndex, C.TIME_UNSET)
             player.prepare()
@@ -3032,7 +3050,7 @@ class MusicService :
         val manualRetry = manuallyRetriedSelection ==
             (mediaId to player.currentMediaItemIndex)
         // Respect the actual auto-skip setting and playback intent, including repeat-one.
-        val autoSkipRequested = player.playWhenReady && isNetworkConnected.value &&
+        val autoSkipRequested = player.playWhenReady && connectivityObserver.isCurrentlyConnected() &&
             player.repeatMode != Player.REPEAT_MODE_ONE &&
             dataStore.get(AutoSkipNextOnErrorKey, ReleasePlaybackDefaults.autoSkipOnError)
         val queueSkipAllowed = mayAutoSkipAfterTerminalFailure(
@@ -3040,6 +3058,9 @@ class MusicService :
             rejectedStream = !confirmedUnavailable && mediaId != null && queueSkipBlockedForMediaId == mediaId,
             manualRetry = !confirmedUnavailable && manualRetry,
         )
+        // A confirmed catalogue verdict is not a transient route failure.
+        // Known unavailable entries can be traversed without any extra requests;
+        // still keep the consecutive-error circuit for newly failing items.
         val decision = playbackRecoveryCoordinator.recordTerminalFailure(
             mediaId = mediaId,
             autoSkipEnabled = queueSkipAllowed,
@@ -4406,6 +4427,23 @@ class MusicService :
         playbackRecoveryCoordinator.cancelNetworkRecovery()
         audioResolveStability.onSelectionChanged()
         songMetadataRecoveryCoordinator.cancelExcept(mediaItem?.mediaId)
+        // Only automatic queue transitions skip known catalogue misses. Explicit
+        // selections remain under user control, including offline playback.
+        if (mediaItem != null && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+            player.playWhenReady && player.repeatMode != Player.REPEAT_MODE_ONE &&
+            isKnownUnavailable(mediaItem) && connectivityObserver.isCurrentlyConnected() &&
+            dataStore.get(AutoSkipNextOnErrorKey, ReleasePlaybackDefaults.autoSkipOnError)
+        ) {
+            val index = player.currentMediaItemIndex
+            scope.launch {
+                if (player.currentMediaItemIndex == index && player.currentMediaItem == mediaItem &&
+                    player.playWhenReady && isKnownUnavailable(mediaItem) &&
+                    connectivityObserver.isCurrentlyConnected() &&
+                    com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor() == null &&
+                    CapsuleAudioEngine.playbackBlockedExceptionOrNull() == null
+                ) skipOnError()
+            }
+        }
         prefetchUpcomingAudio()
 
         val transitionedMediaId =
@@ -5105,6 +5143,23 @@ class MusicService :
         val currentMediaId = player.currentMediaItem?.mediaId
         val httpStatusCode = error.httpStatusCodeOrNull()
         val accessStop = com.nikhil.yt.playback.audio.audioAccessStopFrom(error)
+        val itemUnavailable = currentMediaId != null &&
+            (PlaybackFailureClassifier.classify(error, isSignedIntoYouTube()) == PlaybackFailureKind.UNAVAILABLE ||
+                (accessStop?.reason == com.nikhil.yt.playback.audio.AudioAccessStopReason.TRACK_REFUSED &&
+                    player.currentMediaItem?.let(::isKnownUnavailable) == true))
+        if (currentMediaId != null && itemUnavailable &&
+            connectivityObserver.isCurrentlyConnected() &&
+            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor() == null &&
+            CapsuleAudioEngine.playbackBlockedExceptionOrNull() == null &&
+            !CapsuleAudioEngine.isBotDetectionException(error) &&
+            !CapsuleAudioEngine.isRateLimitedException(error)
+        ) {
+            TrackAvailability.record(currentMediaId, PlaybackFailureKind.UNAVAILABLE)
+            audioResolveCoordinator.cancelMedia(currentMediaId) { playbackUrlCache.remove(currentMediaId) }
+            playbackRecoveryCoordinator.cancelNetworkRecovery()
+            handleTerminalPlaybackError(confirmedUnavailable = true)
+            return
+        }
         // A route can lose validated Internet while an HTTP refusal is
         // already in flight. Never attach that refusal to this song.
         if (currentMediaId != null && httpStatusCode in setOf(401, 403, 410) &&
@@ -5250,15 +5305,6 @@ class MusicService :
             return
         }
 
-        if (currentMediaId != null &&
-            PlaybackFailureClassifier.classify(error, isSignedIntoYouTube()) == PlaybackFailureKind.UNAVAILABLE &&
-            connectivityObserver.isCurrentlyConnected() &&
-            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(currentMediaId) == null
-        ) {
-            // A confirmed item verdict supersedes old CDN-retry bookkeeping for this selection.
-            handleTerminalPlaybackError(confirmedUnavailable = true)
-            return
-        }
         if (currentMediaId != null && error.isNoPlayableStreamFailure()) {
             /*
              * An answer of "this needs an account" is settled, and asking the same way again gets

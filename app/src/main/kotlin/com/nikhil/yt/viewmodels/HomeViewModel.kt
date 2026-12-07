@@ -649,6 +649,18 @@ class HomeViewModel @Inject constructor(
             load()
         }
 
+        // Region/route/session changes invalidate availability and refresh the
+        // existing Home feed, without touching the playing queue or local shelves.
+        viewModelScope.launch(Dispatchers.IO) {
+            com.nikhil.yt.playback.TrackAvailability.catalogRevision.drop(1).collect {
+                kotlinx.coroutines.delay(1_000L)
+                isLoading.first { !it }
+                if (com.nikhil.yt.playback.audio.CapsulePlaybackSafety.optionalTrafficQuietRemainingMs() == 0L) {
+                    load()
+                }
+            }
+        }
+
         // Stay current when playback history changes while Home remains in the
         // navigation back stack. A one-time snapshot left Continue Listening stale.
         viewModelScope.launch(Dispatchers.IO) {

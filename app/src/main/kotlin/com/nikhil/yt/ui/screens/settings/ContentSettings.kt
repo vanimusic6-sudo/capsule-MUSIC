@@ -186,6 +186,7 @@ fun ContentSettings(
                         ?: "US"
                 )
  
+                com.nikhil.yt.playback.TrackAvailability.clearAll()
                 onContentCountryChange(newValue)
            }
         )
