@@ -243,11 +243,12 @@ constructor(
                     } else {
                         val serverItems = summary.summaries.flatMap { it.items }.filterExplicit(hideExplicit)
                         val styleQuery = if (isKnownSearchStyle(query)) "Deep House" else effectiveQuery
-                        if (!isNamedMusicQuery(styleQuery, serverItems) && !isNamedMusicQuery(query, serverItems)) {
-                            val genres = withContext(Dispatchers.IO) { SearchGenreCatalogue.get() }
+                        val knownStyle = isKnownSearchStyle(styleQuery)
+                        if (knownStyle || (!isNamedMusicQuery(styleQuery, serverItems) && !isNamedMusicQuery(query, serverItems))) {
+                            val genres = if (knownStyle) emptyList() else withContext(Dispatchers.IO) { SearchGenreCatalogue.get() }
                             val catalog = findSearchPlaylists(styleQuery, serverItems)
                                 .filter { stylePlaylistMatches(styleQuery, it.title) }
-                            val additional = if (catalog.size >= 4 && !isKnownSearchStyle(styleQuery)) emptyList() else supervisorScope {
+                            val additional = if (catalog.size >= 4 && !knownStyle) emptyList() else supervisorScope {
                                 listOf(YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
                                     .map { filter ->
                                         async(Dispatchers.IO) {
