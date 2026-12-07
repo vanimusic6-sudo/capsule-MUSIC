@@ -3,20 +3,23 @@ package com.nikhil.yt.playback
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.sqrt
+import kotlin.math.tan
 
-/**
- * Frequency-shaped mid/side subtraction, not stem separation.
- * Center bass remains substantially intact, stereo side signal is unchanged.
- * No FFT, model, lookahead, allocations per frame, or added clock delay.
+/** Full center subtraction above a second-order bass-preserving crossover.
+ * This is not stem separation: stereo vocals and central instruments remain a limitation.
  */
 internal class CapsuleKaraokeStage(sampleRate: Int, private val channels: Int) {
-    private val bassStep = 1.0 - exp(-2.0 * PI * 120.0 / sampleRate)
-    private val airStep = 1.0 - exp(-2.0 * PI * minOf(6500.0, sampleRate * 0.35) / sampleRate)
+    private val k = tan(PI * minOf(125.0, sampleRate * 0.2) / sampleRate)
+    private val norm = 1.0 / (1.0 + sqrt(2.0) * k + k * k)
+    private val b0 = k * k * norm
+    private val b1 = 2.0 * b0
+    private val a1 = 2.0 * (k * k - 1.0) * norm
+    private val a2 = (1.0 - sqrt(2.0) * k + k * k) * norm
     private val rampStep = 1.0 / (sampleRate * 0.065).coerceAtLeast(1.0)
-    private var bass = 0.0
-    private var airLow = 0.0
+    private var z1 = 0.0
+    private var z2 = 0.0
     private var strength = 0.0
     private var requested = false
 
@@ -31,21 +34,19 @@ internal class CapsuleKaraokeStage(sampleRate: Int, private val channels: Int) {
         val left = frame[0]
         val right = frame[1]
         val mid = (left + right) * 0.5
-        bass += (mid - bass) * bassStep
-        airLow += (mid - airLow) * airStep
+        val bass = b0 * mid + z1
+        z1 = b1 * mid - a1 * bass + z2
+        z2 = b0 * mid - a2 * bass
         strength = if (requested) minOf(1.0, strength + rampStep) else maxOf(0.0, strength - rampStep)
-        // Suppress correlated voice-band energy, retain low bass and a little
-        // high-end center information. Never amplify side information.
-        val reduction = strength * 0.94 * (mid - bass * 0.92 - (mid - airLow) * 0.18)
+        val reduction = strength * (mid - bass)
         frame[0] = left - reduction
         frame[1] = right - reduction
         if (!requested && strength == 0.0) {
-            bass = 0.0
-            airLow = 0.0
+            z1 = 0.0
+            z2 = 0.0
         }
     }
 
-    /** Linked sample-peak safety for the karaoke-only fast path. */
     fun protect(frame: DoubleArray) {
         val peak = max(abs(frame[0]), abs(frame[1]))
         if (peak > 0.999) {

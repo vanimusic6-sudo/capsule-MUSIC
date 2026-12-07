@@ -25,11 +25,11 @@ class CapsuleKaraokeTest {
     }
 
     @Test fun reducesCenteredVoiceButKeepsBassAndStereoSide() {
-        for (rate in listOf(44100, 48000, 96000)) {
+        for (rate in listOf(4000, 16000, 44100, 48000, 96000, 384000)) {
             val vocal = rms(rate, 1000, false, true) / rms(rate, 1000, false, false)
             val bass = rms(rate, 50, false, true) / rms(rate, 50, false, false)
-            assertTrue("center voice ratio = $vocal", vocal < 0.25)
-            assertTrue("bass ratio = $bass", bass > 0.8)
+            assertTrue("center voice ratio = $vocal", vocal < 0.025)
+            assertTrue("bass ratio = $bass", bass > 0.95)
             assertEquals(rms(rate, 1000, true, false), rms(rate, 1000, true, true), 1e-10)
         }
     }
