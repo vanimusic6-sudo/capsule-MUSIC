@@ -9,6 +9,7 @@
 package com.nikhil.yt.innertube.models.response
 
 import com.nikhil.yt.innertube.models.Continuation
+import com.nikhil.yt.innertube.models.ContinuationItemRenderer
 import com.nikhil.yt.innertube.models.MusicResponsiveListItemRenderer
 import com.nikhil.yt.innertube.models.Tabs
 import kotlinx.serialization.Serializable
@@ -34,7 +35,8 @@ data class SearchResponse(
         ) {
             @Serializable
             data class Content(
-                val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer,
+                val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer? = null,
+                val continuationItemRenderer: ContinuationItemRenderer? = null,
             )
         }
     }

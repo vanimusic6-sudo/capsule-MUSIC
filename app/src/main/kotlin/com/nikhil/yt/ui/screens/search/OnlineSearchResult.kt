@@ -568,7 +568,9 @@ fun OnlineSearchResult(
                         }
                     }
                 }
-                searchSummary.summaries.forEachIndexed { index, summary ->
+                if (viewModel.podcastIntent != null) {
+                    items(collection.orEmpty().take(4), key = { "podcast_preview_${it.id}" }, itemContent = youtubeItemContent)
+                } else searchSummary.summaries.forEachIndexed { index, summary ->
                     if (index > 0) item(key = "divider_$index") {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -586,7 +588,7 @@ fun OnlineSearchResult(
                     items(summary.items.distinctBy { it.id }, key = { "shelf_${index}_${it.id}" },
                         itemContent = youtubeItemContent)
                 }
-                if (searchSummary.summaries.isEmpty()) item(key = "all-empty") {
+                if (searchSummary.summaries.isEmpty() && viewModel.podcastIntent == null && playlists.isEmpty()) item(key = "all-empty") {
                     EmptyPlaceholder(icon = R.drawable.search,
                         text = stringResource(R.string.no_results_found))
                 }

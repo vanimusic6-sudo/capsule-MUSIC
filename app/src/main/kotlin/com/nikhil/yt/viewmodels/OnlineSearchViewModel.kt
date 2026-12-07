@@ -77,6 +77,8 @@ constructor(
     private var mixGeneration = 0L
     private var lastMixSeed: String? = null
     private val mixCursors = mutableSetOf<String>()
+    private var mixEmptyPages = 0
+    private val emptySearchPages = mutableMapOf<String, Int>()
     internal var collectionPlaylists by mutableStateOf<List<PlaylistItem>>(emptyList())
         private set
     internal var podcastVideos by mutableStateOf<List<YTItem>>(emptyList())
@@ -322,6 +324,7 @@ constructor(
         mixJob?.cancel()
         mixGeneration++
         mixCursors.clear()
+        mixEmptyPages = 0
         mixSongs = emptyList()
         mixCursor = null
         mixEndpoint = WatchEndpoint(videoId = seed.id)
@@ -364,7 +367,8 @@ constructor(
                 mixEndpoint = result.endpoint
                 val oldSize = mixSongs.size
                 mixSongs = appendSearchMix(mixSongs, result.items, hideExplicit)
-                mixCursor = result.continuation?.takeUnless { it in mixCursors || mixSongs.size == oldSize }
+                mixEmptyPages = if (mixSongs.size > oldSize) 0 else mixEmptyPages + 1
+                mixCursor = result.continuation?.takeUnless { it in mixCursors || mixEmptyPages >= 3 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
@@ -446,11 +450,16 @@ constructor(
                 val newItems = if (filterValue == YouTube.SearchFilter.FILTER_EPISODE.value)
                     searchResult.items.filterIsInstance<SongItem>() else searchResult.items
                 used += continuation
+                val merged = (viewState.items + newItems).distinctBy { it.id }.filterExplicit(hideExplicit)
+                val intent = podcastIntent
+                val hasNewVisibleItems = if (intent != null && filterValue == YouTube.SearchFilter.FILTER_EPISODE.value) {
+                    val oldIds = viewState.items.map { it.id }.toHashSet()
+                    merged.filterIsInstance<SongItem>().any { it.id !in oldIds && relevantPodcast(it, intent.subject, true) }
+                } else merged.size > viewState.items.size
+                val emptyCount = if (hasNewVisibleItems) 0 else (emptySearchPages[filterValue] ?: 0) + 1
+                emptySearchPages[filterValue] = emptyCount
                 viewStateMap[filterValue] =
-                    ItemsPage(
-                        (viewState.items + newItems).distinctBy { it.id }.filterExplicit(hideExplicit),
-                        searchResult.continuation?.takeUnless { it in used },
-                    )
+                    ItemsPage(merged, searchResult.continuation?.takeUnless { it in used || emptyCount >= 3 })
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {

@@ -288,15 +288,17 @@ object YouTube {
         // Ignore non-shelf sections without discarding earlier valid results.
         val shelves = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents.orEmpty()
-            .mapNotNull { it.musicShelfRenderer }
+            .flatMap { section -> listOfNotNull(section.musicShelfRenderer) +
+                section.itemSectionRenderer?.contents.orEmpty().mapNotNull { it.musicShelfRenderer } }
         SearchResult(
             items = mergeSearchSameVideoCredits(shelves.flatMap { shelf ->
                 shelf.contents.orEmpty().getItems().mapNotNull {
                     SearchPage.toYTItem(it, selectedFromVideoResults = filter == SearchFilter.FILTER_VIDEO)
                 }
             }).let { if (filter == SearchFilter.FILTER_EPISODE) it.filterIsInstance<SongItem>() else it },
-            continuation = shelves.lastOrNull { it.continuations?.getContinuation() != null }
-                ?.continuations?.getContinuation(),
+            continuation = shelves.asReversed().firstNotNullOfOrNull { shelf ->
+                shelf.continuations?.getContinuation() ?: shelf.contents?.getContinuation()
+            },
         )
     }
 
@@ -307,11 +309,14 @@ object YouTube {
         val response = innerTube.search(WEB_REMIX, continuation = continuation).body<SearchResponse>()
         val items = response.continuationContents?.musicShelfContinuation?.contents
             ?.mapNotNull {
-                SearchPage.toYTItem(it.musicResponsiveListItemRenderer, selectedFromVideoResults)
+                it.musicResponsiveListItemRenderer?.let { renderer -> SearchPage.toYTItem(renderer, selectedFromVideoResults) }
             } ?: emptyList()
+        val shelf = response.continuationContents?.musicShelfContinuation
         SearchResult(
             items = items,
-            continuation = if (items.isEmpty()) null else response.continuationContents?.musicShelfContinuation?.continuations?.getContinuation()
+            continuation = shelf?.continuations?.getContinuation() ?: shelf?.contents?.firstNotNullOfOrNull {
+                it.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
+            }
         )
     }
 
