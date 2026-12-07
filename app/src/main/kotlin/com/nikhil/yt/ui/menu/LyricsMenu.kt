@@ -71,7 +71,7 @@ fun LyricsMenu(
     val context = LocalContext.current
     val service = LocalPlayerConnection.current?.service
     val karaokeState = service?.karaokeVersionState?.collectAsState()?.value
-    val karaokeEnabled = karaokeState?.active == true || karaokeState?.loading == true
+    val karaokeEnabled = karaokeState?.enabled == true
     val uriHandler = LocalUriHandler.current
 
     var showEditDialog by rememberSaveable {

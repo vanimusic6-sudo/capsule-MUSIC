@@ -801,7 +801,7 @@ class MusicService :
     private fun audioResolvePriority(mediaId: String): AudioResolvePriority =
         CapsuleAudioEngine.effectiveResolvePriority(
             mediaId,
-            if (mediaId == player.currentMediaItem?.mediaId) AudioResolvePriority.PLAYBACK
+            if (mediaId == activeAudioSourceId()) AudioResolvePriority.PLAYBACK
             else AudioResolvePriority.PREFETCH,
         )
 
@@ -934,8 +934,8 @@ class MusicService :
             )
 
     private fun isAudioNetworkSelectionRelevant(mediaId: String): Boolean =
-        mediaId == player.currentMediaItem?.mediaId ||
-            isUpcomingAudioNetworkEligible(mediaId)
+        mediaId == activeAudioSourceId() ||
+            (!karaokeRouter.enabled() && isUpcomingAudioNetworkEligible(mediaId))
 
     // Media3 prepares the next period before currentMediaItem changes, including while paused.
     // Treating that real demand like optional prefetch caused 1–5 ms cancellation/retry loops.
@@ -952,13 +952,13 @@ class MusicService :
 
     private fun isAudioLoaderSelectionRelevant(mediaId: String): Boolean =
         isAudioLoaderSelectionRelevant(
-            mediaId, player.currentMediaItem?.mediaId, audioLoaderUpcomingIds(), isCurrentCapsuleVideoItem(),
+            mediaId, activeAudioSourceId(), audioLoaderUpcomingIds().mapNotNull(karaokeRouter::selectedId), isCurrentCapsuleVideoItem(),
         )
 
     private fun prefetchUpcomingAudio() {
         // Strict SABR diagnosis should not concurrently prepare the next track:
         // background UMP sessions distort traffic and thermal measurements.
-        if (forceSabrAudio) {
+        if (forceSabrAudio || karaokeRouter.enabled()) {
             prefetchScheduleJob?.cancel()
             prefetchScheduleJob = null
             audioResolveCoordinator.invalidatePrefetches()
@@ -981,7 +981,7 @@ class MusicService :
         // next-period demand: its failure can propagate into the current audio.
         if (isCompanionVideoRequested()) {
             audioResolveCoordinator.cancelSpeculativeExcept(
-                setOfNotNull(player.currentMediaItem?.mediaId),
+                setOfNotNull(activeAudioSourceId()),
             )
             return
         }
@@ -1658,7 +1658,7 @@ class MusicService :
 
     private fun updateAudioBufferStallWatch() {
         val mediaId = player.currentMediaItem?.mediaId
-        val eligible = mediaId != null &&
+        val eligible = mediaId != null && (!karaokeRouter.enabled() || karaokeRouter.decision(mediaId) != null) &&
             player.playbackState == Player.STATE_BUFFERING &&
             player.playWhenReady &&
             !isCurrentCapsuleVideoItem() &&
@@ -1705,16 +1705,17 @@ class MusicService :
 
                 // An access stop can arrive while the watchdog is asleep. It
                 // must not start a fresh resolve or advance the queue.
-                if (com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(id) != null ||
+                val sourceId = activeAudioSourceId() ?: return@launch
+                if (com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(sourceId) != null ||
                     CapsuleAudioEngine.playbackBlockedExceptionOrNull() != null
                 ) {
                     queueSkipBlockedForMediaId = id
-                    audioResolveCoordinator.cancelMedia(id) { playbackUrlCache.remove(id) }
+                    audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
                     pausePlaybackFor("audio-stall-access-stop")
                     return@launch
                 }
                 val now = android.os.SystemClock.elapsedRealtime()
-                val resolving = audioResolveCoordinator.hasInFlight(id)
+                val resolving = audioResolveCoordinator.hasInFlight(sourceId)
                 if (resolving) lastResolveObservedAtMs = now
                 if (AudioBufferStallPolicy.deferInitialRecovery(
                         hasEverBeenReady = audioBufferLastReadyMediaId == id,
@@ -1767,7 +1768,7 @@ class MusicService :
                     // The same selection has spent its only CDN recovery.
                     // Do not start a queue-wide chain of new requests.
                     queueSkipBlockedForMediaId = id
-                    audioResolveCoordinator.cancelMedia(id) { playbackUrlCache.remove(id) }
+                    audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
                     pausePlaybackFor("audio-stall-recovery-exhausted")
                     return@launch
                 }
@@ -1778,7 +1779,7 @@ class MusicService :
                     // shared retry budget. Do not silently abandon BUFFERING.
                     Timber.tag("PlaybackRecovery").w("audio-buffer-stall shared retry budget exhausted id=%s", id)
                     queueSkipBlockedForMediaId = id
-                    audioResolveCoordinator.cancelMedia(id) { playbackUrlCache.remove(id) }
+                    audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
                     pausePlaybackFor("audio-stall-budget-exhausted")
                     return@launch
                 }
@@ -1794,7 +1795,7 @@ class MusicService :
                 )
                 // A slow socket does not establish a bad extractor identity.
                 // Preserve the selected Direct policy and refresh only the URL.
-                audioResolveCoordinator.cancelMedia(id) { playbackUrlCache.remove(id) }
+                audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
                 scheduleStreamRefreshRetry(
                     mediaId = id,
                     refreshCipherConfig = false,
@@ -2663,7 +2664,7 @@ class MusicService :
             .map { (it[AudioCrossfadeDurationKey] ?: 0) * 1000 }
             .distinctUntilChanged()
             .collectLatest(scope) {
-                crossfadeDurationMs.value = it
+                crossfadeDurationMs.value = if (karaokeRouter.enabled()) 0 else it
                 // Crossfade requires software mixing, so offload must stop immediately.
                 updateAudioOffload(dataStore.get(AudioOffload, false))
             }
@@ -4221,103 +4222,99 @@ class MusicService :
     }
 
     internal val karaokeVersionState = MutableStateFlow(KaraokeVersionState())
-    private var karaokeSearchJob: Job? = null
-    private var karaokeGeneration = 0L
-    private var karaokeOriginalItem: MediaItem? = null
-    private var karaokeToken: String? = null
+    private val karaokeRouter = KaraokeSourceRouter { android.os.SystemClock.elapsedRealtime() }
+    private fun activeAudioSourceId(): String? = karaokeRouter.selectedId(player.currentMediaItem?.mediaId)
 
-    private fun MediaItem.isKaraokeVersion(token: String? = karaokeToken): Boolean =
-        token != null && mediaMetadata.extras?.getString(KARAOKE_QUEUE_TOKEN) == token
-
-    internal fun setKaraokeVersionEnabled(enabled: Boolean) {
-        if (!enabled) {
-            restoreKaraokeOriginal()
+    private fun publishKaraokeSelection(metadata: com.nikhil.yt.models.MediaMetadata? = player.currentMediaItem?.metadata) {
+        if (!karaokeRouter.enabled()) {
+            karaokeVersionState.value = KaraokeVersionState()
             return
         }
-        if (karaokeVersionState.value.active || karaokeVersionState.value.loading) return
-        val original = player.currentMediaItem ?: return
-        val metadata = original.metadata ?: return
-        val index = player.currentMediaItemIndex
-        if (!metadata.id.matches(Regex("[A-Za-z0-9_-]{11}")) || metadata.duration <= 0 ||
-            videoPlaybackState.value.preferredMode != CapsulePlaybackMode.AUDIO ||
-            togetherSessionState.value is com.nikhil.yt.together.TogetherSessionState.Joined) {
-            karaokeVersionState.value = KaraokeVersionState(original = metadata, unavailable = true)
-            return
-        }
-        val generation = ++karaokeGeneration
-        karaokeVersionState.value = KaraokeVersionState(original = metadata, loading = true)
-        karaokeSearchJob = scope.launch {
-            try {
-                val version = withContext(Dispatchers.IO) {
-                    kotlinx.coroutines.withTimeoutOrNull(9000L) {
-                        val query = (metadata.artists.joinToString(" ") { it.name } + " " + metadata.title + " Karaoke version").take(256)
-                        val hideExplicit = dataStore.get(HideExplicitKey, false)
-                        val songs = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
-                            ?.items.orEmpty().filterIsInstance<com.nikhil.yt.innertube.models.SongItem>()
-                        KaraokeVersionMatcher.select(metadata, songs, hideExplicit)
-                            ?: KaraokeVersionMatcher.select(metadata,
-                                YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
-                                    ?.items.orEmpty().filterIsInstance<com.nikhil.yt.innertube.models.SongItem>(), hideExplicit)
+        val key = metadata?.id?.let(karaokeRouter::keyFor)
+        val choice = key?.originalId?.let(karaokeRouter::decision)
+        karaokeVersionState.value = KaraokeVersionState(enabled = true, original = metadata,
+            version = choice?.version, loading = key != null && choice == null,
+            unavailable = key == null || (choice != null && choice.version == null))
+    }
+
+    private fun isKaraokeQueueIdRelevant(id: String) =
+        id == player.currentMediaItem?.mediaId || id in audioLoaderUpcomingIds()
+
+    private fun karaokeSourceSpec(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
+        val key = KaraokeSourceRouter.parse(requireNotNull(spec.key)) ?: return spec
+        try {
+            val decision = runBlocking {
+                val original = withContext(Dispatchers.Main.immediate) {
+                    if (!karaokeRouter.current(key) || !isKaraokeQueueIdRelevant(key.originalId))
+                        throw kotlinx.coroutines.CancellationException("Discarded karaoke loader")
+                    val item = player.currentMediaItem?.takeIf { it.mediaId == key.originalId }
+                        ?: (0 until player.mediaItemCount).asSequence().map(player::getMediaItemAt)
+                            .firstOrNull { it.mediaId == key.originalId }
+                    item?.metadata
+                }
+                val hideExplicit = dataStore.get(HideExplicitKey, false)
+                val selected = karaokeRouter.resolve(key, original, hideExplicit,
+                    search = { metadata ->
+                        withContext(Dispatchers.IO) {
+                            if (!connectivityObserver.isCurrentlyConnected() || metadata.duration <= 0 ||
+                                CapsuleAudioEngine.playbackBlockedExceptionOrNull() != null ||
+                                com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor() != null) null
+                            else kotlinx.coroutines.withTimeoutOrNull(9000L) {
+                                val query = (metadata.artists.joinToString(" ") { it.name } + " " + metadata.title + " Karaoke version").take(256)
+                                val songs = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                                    ?: return@withTimeoutOrNull null
+                                KaraokeVersionMatcher.select(metadata, songs.items.filterIsInstance<com.nikhil.yt.innertube.models.SongItem>(), hideExplicit)
+                                    ?: KaraokeVersionMatcher.select(metadata,
+                                        YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
+                                            ?.items.orEmpty().filterIsInstance<com.nikhil.yt.innertube.models.SongItem>(), hideExplicit)
+                            }
+                        }
+                    },
+                    stillWanted = { withContext(Dispatchers.Main.immediate) {
+                        karaokeRouter.current(key) && isKaraokeQueueIdRelevant(key.originalId)
+                    } })
+                withContext(Dispatchers.Main.immediate) {
+                    if (!karaokeRouter.current(key) || !isKaraokeQueueIdRelevant(key.originalId))
+                        throw kotlinx.coroutines.CancellationException("Karaoke source expired")
+                    if (player.currentMediaItem?.mediaId == key.originalId) {
+                        publishKaraokeSelection()
+                        updateAudioBufferStallWatch()
                     }
                 }
-                if (generation != karaokeGeneration || player.currentMediaItemIndex != index ||
-                    player.currentMediaItem?.mediaId != original.mediaId ||
-                    videoPlaybackState.value.preferredMode != CapsulePlaybackMode.AUDIO ||
-                    togetherSessionState.value is com.nikhil.yt.together.TogetherSessionState.Joined) return@launch
-                if (version == null) {
-                    karaokeVersionState.value = KaraokeVersionState(original = metadata, unavailable = true)
-                    return@launch
-                }
-                val coverMetadata = version.toMediaMetadata().copy(isOriginalVideo = false)
-                val cover = coverMetadata.toMediaItem()
-                val token = java.util.UUID.randomUUID().toString()
-                val extras = android.os.Bundle(cover.mediaMetadata.extras ?: android.os.Bundle())
-                extras.putString(KARAOKE_QUEUE_TOKEN, token)
-                val replacement = cover.buildUpon().setMediaMetadata(cover.mediaMetadata.buildUpon().setExtras(extras).build()).build()
-                val position = player.currentPosition.coerceIn(0L, (requireNotNull(version.duration) * 1000L - 1).coerceAtLeast(0L))
-                val wasPlaying = player.playWhenReady
-                karaokeOriginalItem = original
-                karaokeToken = token
-                karaokeVersionState.value = KaraokeVersionState(original = metadata, version = version)
-                crossfadeAudio?.stop(resetMainFade = true)
-                player.replaceMediaItem(index, replacement)
-                player.seekTo(index, position)
-                player.prepare()
-                player.playWhenReady = wasPlaying
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                reportRecoverableException("Karaoke", "select instrumental version", error)
-                if (generation == karaokeGeneration) restoreKaraokeOriginal(failed = true)
-            } finally {
-                if (generation == karaokeGeneration && karaokeVersionState.value.loading)
-                    karaokeVersionState.value = KaraokeVersionState()
+                selected
             }
+            return spec.buildUpon().setKey(decision.sourceId).build()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw InterruptedIOException("Obsolete karaoke audio source").apply { initCause(cancelled) }
+        } catch (interrupted: InterruptedException) {
+            throw InterruptedIOException("Karaoke loader interrupted").apply { initCause(interrupted) }
         }
     }
 
-    private fun restoreKaraokeOriginal(failed: Boolean = false) {
-        ++karaokeGeneration
-        karaokeSearchJob?.cancel()
-        karaokeSearchJob = null
-        val original = karaokeOriginalItem
-        val token = karaokeToken
-        karaokeOriginalItem = null
-        karaokeToken = null
-        val previous = karaokeVersionState.value
-        karaokeVersionState.value = if (failed) KaraokeVersionState(original = previous.original, unavailable = true) else KaraokeVersionState()
-        if (original == null || token == null) return
-        val index = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).isKaraokeVersion(token) } ?: return
-        val current = index == player.currentMediaItemIndex
+    internal fun setKaraokeVersionEnabled(enabled: Boolean) {
+        if (enabled && (videoPlaybackState.value.preferredMode != CapsulePlaybackMode.AUDIO ||
+                togetherSessionState.value is com.nikhil.yt.together.TogetherSessionState.Joined)) return
+        if (!karaokeRouter.changeMode(enabled)) return
+        val index = player.currentMediaItemIndex
         val position = player.currentPosition.coerceAtLeast(0L)
         val wasPlaying = player.playWhenReady
-        player.replaceMediaItem(index, original)
-        if (current) {
-            val maxPosition = original.metadata?.duration?.takeIf { it > 0 }?.times(1000L)?.minus(1) ?: Long.MAX_VALUE
-            player.seekTo(index, position.coerceAtMost(maxPosition))
-            player.prepare()
-            player.playWhenReady = wasPlaying
-        }
+        prefetchScheduleJob?.cancel()
+        prefetchScheduleJob = null
+        streamRetryJob?.cancel()
+        streamRetryJob = null
+        audioBufferStallWatchJob?.cancel()
+        audioBufferStallWatchJob = null
+        audioBufferStallWatchMediaId = null
+        audioResolveCoordinator.invalidatePolicy(invalidatePrefetch = true)
+        playbackRecoveryCoordinator.cancelNetworkRecovery()
+        crossfadeAudio?.stop(resetMainFade = true)
+        crossfadeDurationMs.value = if (enabled) 0 else dataStore.get(AudioCrossfadeDurationKey, 0) * 1000
+        audioResolveStability.onSelectionChanged()
+        publishKaraokeSelection()
+        if (player.mediaItemCount == 0 || index < 0) return
+        player.stop()
+        recreateAudioSources(index, position, wasPlaying)
+        updateAudioOffload(dataStore.get(AudioOffload, false))
     }
 
     private fun readSoundStudio(prefs: Preferences): CapsuleStudioSound {
@@ -4490,10 +4487,11 @@ class MusicService :
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         super.onMediaItemTransition(mediaItem, reason)
-        val karaoke = karaokeVersionState.value
-        if ((karaoke.active && mediaItem?.isKaraokeVersion() != true) ||
-            (!karaoke.active && karaoke.original != null && mediaItem?.mediaId != karaoke.original.id)) {
-            restoreKaraokeOriginal()
+        if (karaokeRouter.enabled()) {
+            val relevant = (audioLoaderUpcomingIds() + listOfNotNull(mediaItem?.mediaId)).toSet()
+            karaokeRouter.retainDecisions(relevant)
+            publishKaraokeSelection(mediaItem?.metadata)
+            audioResolveCoordinator.cancelStaleExcept(relevant.mapNotNull(karaokeRouter::selectedId).toSet())
         }
         val selectedId = mediaItem?.mediaId
         val previousSelectionId = lastRecoverySelectionId
@@ -4855,7 +4853,7 @@ class MusicService :
         // A speculative resolve admitted while READY can still be active
         // when the current song starves. Protect actual loader demands.
         val cancelled = audioResolveCoordinator.cancelSpeculativeExcept(
-            setOfNotNull(player.currentMediaItem?.mediaId),
+            setOfNotNull(activeAudioSourceId()),
         )
         if (cancelled.isNotEmpty()) {
             prefetchUpcomingAudio()
@@ -5234,9 +5232,40 @@ class MusicService :
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        if (player.currentMediaItem?.isKaraokeVersion() == true) {
-            restoreKaraokeOriginal(failed = true)
-            return
+        val karaokeId = player.currentMediaItem?.mediaId
+        val karaokeChoice = karaokeId?.let(karaokeRouter::decision)
+        if (karaokeRouter.enabled() && karaokeChoice?.version != null) {
+            val sourceId = karaokeChoice.sourceId
+            // Respect access gates: never try another track after a server refusal.
+            if (error.httpStatusCodeOrNull() in setOf(401, 403, 429) ||
+                com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(sourceId) != null ||
+                CapsuleAudioEngine.playbackBlockedExceptionOrNull() != null ||
+                CapsuleAudioEngine.isBotDetectionException(error) || CapsuleAudioEngine.isRateLimitedException(error)) {
+                audioResolveCoordinator.cancelAll()
+                pausePlaybackFor("karaoke-access-stop")
+                return
+            }
+            if (error.isExpectedAudioCdnInterruption()) {
+                val selection = playbackPositionGeneration.snapshot()
+                val index = player.currentMediaItemIndex
+                if (cancelledLoadRecoveredId != karaokeId || cancelledLoadRecoveredGeneration != selection) {
+                    cancelledLoadRecoveredId = karaokeId
+                    cancelledLoadRecoveredGeneration = selection
+                    scope.launch {
+                        delay(100L)
+                        if (player.currentMediaItemIndex == index && player.currentMediaItem?.mediaId == karaokeId &&
+                            player.playWhenReady && player.playbackState == Player.STATE_IDLE &&
+                            playbackPositionGeneration.isCurrent(selection)) player.prepare()
+                    }
+                    return
+                }
+            }
+            if (karaokeRouter.fallback(requireNotNull(karaokeId))) {
+                audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
+                publishKaraokeSelection()
+                recreateAudioSources()
+                return
+            }
         }
 
         if (player.currentMediaItem?.mediaId?.startsWith(EXPERIMENTAL_MEDIA_PREFIX) == true) {
@@ -5856,7 +5885,8 @@ class MusicService :
 
         return DataSource.Factory {
             val contract = AudioStreamContract()
-            ResolvingDataSource(audioCacheFactory.createDataSource()) { dataSpec ->
+            ResolvingDataSource(audioCacheFactory.createDataSource()) { originalSpec ->
+                val dataSpec = karaokeSourceSpec(originalSpec)
                 // VIDEO never enters the MUSIC loader. A persisted old
                 // synthetic item is normalized to its canonical AUDIO ID by
                 // createMediaSourceFactory before reaching this resolver.
@@ -6147,9 +6177,7 @@ class MusicService :
     }
 
     fun setCapsulePlaybackMode(mode: CapsulePlaybackMode) {
-        if (mode == CapsulePlaybackMode.VIDEO && (karaokeVersionState.value.active || karaokeVersionState.value.loading)) {
-            restoreKaraokeOriginal()
-        }
+        if (mode == CapsulePlaybackMode.VIDEO && karaokeRouter.enabled()) setKaraokeVersionEnabled(false)
         if (mode == CapsulePlaybackMode.VIDEO) {
             val current = videoPlaybackState.value
             val mediaId = player.currentMediaItem?.mediaId ?: return
@@ -6773,7 +6801,7 @@ class MusicService :
 
                 // A challenge or rate limit may arrive from an in-flight request
                 // while this retry is waiting. Recheck all access gates before prepare.
-                if (com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(mediaId) != null) {
+                if (com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(activeAudioSourceId() ?: mediaId) != null) {
                     pausePlaybackFor("stream-retry-access-stop")
                     return@launch
                 }
@@ -6906,7 +6934,14 @@ class MusicService :
                 val legacyVideoItem = mediaItem.localConfiguration?.uri?.scheme == CAPSULE_VIDEO_SCHEME
                 val musicItem = if (legacyVideoItem) mediaItem.buildUpon()
                     .setUri(mediaItem.mediaId).setCustomCacheKey(mediaItem.mediaId).build() else mediaItem
-                return delegate.createMediaSource(musicItem)
+                val karaokeKey = karaokeRouter.keyFor(musicItem.mediaId)
+                val routedItem = when {
+                    karaokeKey != null -> musicItem.buildUpon().setCustomCacheKey(karaokeKey.toString()).build()
+                    musicItem.localConfiguration?.customCacheKey?.startsWith(KARAOKE_SOURCE_PREFIX) == true ->
+                        musicItem.buildUpon().setCustomCacheKey(musicItem.mediaId).build()
+                    else -> musicItem
+                }
+                return delegate.createMediaSource(routedItem)
             }
 
             override fun getSupportedTypes(): IntArray =
@@ -6948,8 +6983,8 @@ class MusicService :
         playbackStats: PlaybackStats,
     ) {
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
-        // Karaoke sessions must not pollute the original track's taste model or remote history.
-        if (mediaItem.mediaMetadata.extras?.getString(KARAOKE_QUEUE_TOKEN) != null) return
+        // Karaoke playback is not an observation of the original recording.
+        if (mediaItem.localConfiguration?.customCacheKey?.startsWith(KARAOKE_SOURCE_PREFIX) == true) return
 
         if (playbackStats.totalPlayTimeMs >= (
                 dataStore[HistoryDuration]?.times(1000f)
@@ -7093,9 +7128,7 @@ class MusicService :
     private fun capturePersistentPlaybackSnapshot(): PersistentPlaybackSnapshot? {
         if (currentQueue == EmptyQueue) return null
 
-        val mediaItemsSnapshot = persistableList(offlinePlaybackQueue.savedItems().mapNotNull {
-            if (it.isKaraokeVersion()) karaokeOriginalItem?.metadata ?: it.metadata else it.metadata
-        })
+        val mediaItemsSnapshot = persistableList(offlinePlaybackQueue.savedItems().mapNotNull { it.metadata })
         if (mediaItemsSnapshot.isEmpty()) return null
 
         val currentMediaItemIndex = offlinePlaybackQueue.savedIndex()

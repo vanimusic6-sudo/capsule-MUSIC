@@ -65,14 +65,15 @@ class PlayerConnection(
             SharingStarted.Lazily,
             player.playWhenReady && player.playbackState != STATE_ENDED
         )
-    val mediaMetadata = MutableStateFlow(player.currentMetadata)
+    private val originalMetadata = MutableStateFlow(player.currentMetadata)
+    val mediaMetadata = combine(originalMetadata, service.karaokeVersionState) { metadata, karaoke ->
+        karaoke.display(metadata)
+    }.stateIn(scope, SharingStarted.Eagerly, originalMetadata.value)
     val currentSong =
         mediaMetadata.flatMapLatest {
             database.song(it?.id)
         }
-    val lyricsMetadata = combine(mediaMetadata, service.karaokeVersionState) { metadata, karaoke ->
-        karaoke.original?.takeIf { karaoke.active && metadata?.id == karaoke.version?.id } ?: metadata
-    }.stateIn(scope, SharingStarted.Eagerly, mediaMetadata.value)
+    val lyricsMetadata = originalMetadata
     val currentLyrics = lyricsMetadata.flatMapLatest { mediaMetadata ->
         database.lyrics(mediaMetadata?.id)
     }
@@ -104,7 +105,7 @@ class PlayerConnection(
         playWhenReady.value = player.playWhenReady
         playbackParameters.value = player.playbackParameters
         val currentMeta = player.currentMetadata ?: service.currentMediaMetadata.value
-        mediaMetadata.value = currentMeta
+        originalMetadata.value = currentMeta
         queueTitle.value = service.queueTitle
         queueWindows.value = player.getQueueWindows()
         currentWindowIndex.value = player.getCurrentQueueIndex()
@@ -115,7 +116,7 @@ class PlayerConnection(
         if (currentMeta == null && player.mediaItemCount > 0) {
             val mediaItem = player.currentMediaItem
             if (mediaItem != null) {
-                mediaMetadata.value = mediaItem.metadata
+                originalMetadata.value = mediaItem.metadata
             }
         }
     }
@@ -148,7 +149,7 @@ class PlayerConnection(
     }
 
     fun toggleLike() {
-        service.toggleLike("player_ui", mediaMetadata.value)
+        service.toggleLike("player_ui", originalMetadata.value)
     }
 
     fun seekToNext() {
@@ -218,7 +219,7 @@ class PlayerConnection(
         // Never carry an obsolete source failure onto the artwork of the next track.
         clearPendingUiError()
         val meta = mediaItem?.metadata ?: service.currentMediaMetadata.value
-        mediaMetadata.value = meta
+        originalMetadata.value = meta
         currentMediaItemIndex.value = player.currentMediaItemIndex
         currentWindowIndex.value = player.getCurrentQueueIndex()
         updateCanSkipPreviousAndNext()

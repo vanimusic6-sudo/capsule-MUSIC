@@ -101,7 +101,7 @@ fun LyricsScreen(
     BackHandler(enabled = backHandlerEnabled, onBack = onBackClick)
 
     CapsuleLyricsContent(
-        mediaMetadata = textMetadata,
+        mediaMetadata = mediaMetadata,
         sliderPosition = sliderPosition,
         positionMs = position,
         durationMs = duration,

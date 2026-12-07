@@ -12,6 +12,16 @@ class KaraokeVersionMatcherTest {
     private fun candidate(id: String = "lmnopqrstuv", title: String = "Example Artist - Example Song (Karaoke Version)", duration: Int? = 202) =
         SongItem(id, title, listOf(author), duration = duration, thumbnail = "cover")
 
+    @Test fun displayPreservesOriginalIdentityAndArtwork() {
+        val metadata = original.copy(thumbnailUrl = "original-art")
+        val state = KaraokeVersionState(enabled = true, original = metadata, version = candidate())
+        val display = requireNotNull(state.display(metadata))
+        assertEquals(metadata.id, display.id)
+        assertEquals("original-art", display.thumbnailUrl)
+        assertEquals("Example Song (Karaoke)", display.title)
+        assertEquals("Karaoke Studio", display.artists.single().name)
+        assertEquals(metadata, state.copy(enabled = false).display(metadata))
+    }
     @Test fun requiresTitleArtistDurationAndVerifiableCredit() {
         val good = candidate()
         assertEquals(good, KaraokeVersionMatcher.select(original, listOf(

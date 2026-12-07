@@ -7,14 +7,22 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.abs
 
-internal const val KARAOKE_QUEUE_TOKEN = "com.nikhil.yt.extra.KARAOKE_QUEUE_TOKEN"
+internal const val KARAOKE_SOURCE_PREFIX = "capsule-karaoke:"
 internal data class KaraokeVersionState(
+    val enabled: Boolean = false,
     val original: MediaMetadata? = null,
     val version: SongItem? = null,
     val loading: Boolean = false,
     val unavailable: Boolean = false,
 ) {
-    val active: Boolean get() = original != null && version != null
+    val active: Boolean get() = enabled && original != null && version != null
+    fun display(metadata: MediaMetadata?): MediaMetadata? {
+        val cover = version ?: return metadata
+        if (!active || metadata == null || metadata.id != original?.id) return metadata
+        return metadata.copy(title = metadata.title + " (Karaoke)",
+            artists = cover.artists.filter { it.name.isNotBlank() }.map { MediaMetadata.Artist(it.id, it.name) }
+                .ifEmpty { metadata.artists })
+    }
 }
 
 internal object KaraokeVersionMatcher {
