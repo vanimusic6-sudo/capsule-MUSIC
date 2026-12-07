@@ -492,10 +492,10 @@ fun OnlineSearchResult(
                     }
                 }
             } else {
-                if (viewModel.mixSeeds.isNotEmpty() && viewModel.podcastIntent == null) {
+                if (viewModel.hasSearchMix && viewModel.podcastIntent == null) {
                     item(key = "dynamic-mix") {
                         SearchCollectionCard(viewModel.query, stringResource(R.string.start_mix),
-                            viewModel.mixSeeds.map { it.thumbnail }, R.drawable.radio) {
+                            viewModel.mixSeeds.map { it.thumbnail } + playlists.map { it.thumbnail }, R.drawable.radio) {
                             viewModel.openSearchMix()
                             mixOpen = true
                             coroutineScope.launch { listState.scrollToItem(0) }
@@ -503,32 +503,18 @@ fun OnlineSearchResult(
                     }
                 }
                 if (playlists.isNotEmpty()) {
-                    item(key = "smart-playlists") {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(stringResource(R.string.capsule_search_playlists), style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                items(playlists, key = { it.id }) { playlist ->
-                                    Column(
-                                        Modifier.width(142.dp).clip(RoundedCornerShape(14.dp))
-                                            .capsulePressClickable { navController.navigate("online_playlist/${Uri.encode(playlist.id)}") }
-                                            .padding(bottom = 6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        CollectionArtwork(playlist.thumbnail, Modifier.fillMaxWidth().aspectRatio(1f))
-                                        Text(playlist.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        playlist.author?.name?.takeIf { it.isNotBlank() }?.let { author ->
-                                            Text(author, style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    item(key = "smart-playlists-heading") {
+                        Text(stringResource(R.string.capsule_search_playlists), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                    }
+                    items(playlists, key = { "style_playlist_${it.id}" }) { playlist ->
+                        SearchCollectionCard(
+                            title = playlist.title,
+                            subtitle = playlist.author?.name?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.capsule_search_playlists),
+                            covers = listOfNotNull(playlist.thumbnail),
+                            icon = R.drawable.queue_music,
+                        ) { navController.navigate("online_playlist/${Uri.encode(playlist.id)}") }
                     }
                 }
                 if (viewModel.podcastIntent != null) {
@@ -673,20 +659,42 @@ fun OnlineSearchResult(
 
 @Composable
 private fun SearchCollectionCard(title: String, subtitle: String, covers: List<String>, icon: Int, onClick: () -> Unit) {
-    val artwork = remember(covers) { covers.firstOrNull { it.isNotBlank() } }
+    val artwork = remember(covers) { covers.filter { it.isNotBlank() }.distinct().take(3) }
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainer,
-        
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().capsulePressClickable(onClick = onClick)) {
-        Row(Modifier.background(Brush.horizontalGradient(listOf(scheme.secondaryContainer.copy(alpha = 0.38f), scheme.surfaceContainer)))
-            .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(68.dp).clip(RoundedCornerShape(16.dp)).background(scheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                if (artwork != null) CollectionArtwork(artwork, Modifier.fillMaxSize())
-                else Icon(painterResource(icon), contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(30.dp))
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = scheme.surfaceContainer,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp)).capsulePressClickable(onClick = onClick),
+    ) {
+        Row(
+            Modifier.background(Brush.linearGradient(listOf(
+                scheme.secondaryContainer.copy(alpha = 0.80f),
+                scheme.surfaceContainerHigh,
+                scheme.surfaceContainer,
+            ))).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(Modifier.size(width = 84.dp, height = 76.dp), contentAlignment = Alignment.CenterStart) {
+                if (artwork.isEmpty()) {
+                    Box(Modifier.size(68.dp).clip(RoundedCornerShape(14.dp)).background(scheme.secondaryContainer),
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(icon), contentDescription = null, tint = scheme.onSecondaryContainer,
+                            modifier = Modifier.size(30.dp))
+                    }
+                } else {
+                    artwork.indices.reversed().forEach { index ->
+                        CollectionArtwork(artwork[index], Modifier.offset(x = (index * 7).dp, y = (-index * 3).dp)
+                            .size(68.dp))
+                    }
+                }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(painterResource(R.drawable.arrow_forward), contentDescription = null,
                 tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -697,24 +705,21 @@ private fun SearchCollectionCard(title: String, subtitle: String, covers: List<S
 @Composable
 private fun SearchCollectionHeader(title: String, subtitle: String, cover: String?, onBack: () -> Unit, onPlay: (() -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
             }
-            Text(subtitle, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
         }
-        Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainer) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(scheme.secondaryContainer.copy(alpha = 0.48f), scheme.surfaceContainer)))
-                .padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CollectionArtwork(cover, Modifier.size(144.dp))
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (onPlay != null) FilledTonalButton(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.start_mix))
-                }
+        Column(Modifier.fillMaxWidth().padding(bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CollectionArtwork(cover, Modifier.size(212.dp))
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            if (onPlay != null) Button(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.play))
             }
         }
     }
