@@ -29,15 +29,19 @@ class CapsuleVideoSessionTest {
         val f = Fixture(this)
         f.session.setSurfaceAttached(true)
         f.session.start("song", indexedVideoItem(), 0.8f)
-        advanceTimeBy(11_000L); runCurrent()
+        // Each independent index load arrives before the 25s idle limit.
+        advanceTimeBy(20_000L); runCurrent()
         f.session.noteStartupLoadCompleted(739L, 0L)
-        advanceTimeBy(4_000L); runCurrent()
+        advanceTimeBy(20_000L); runCurrent()
         assertTrue("A completed audio index is progress even if video is still buffering", f.failures.isEmpty())
         assertEquals(1f, f.music.volume)
-        advanceTimeBy(10_000L); runCurrent()
         f.session.noteStartupLoadCompleted(1119L, 0L)
-        advanceTimeBy(5_501L); runCurrent()
-        assertEquals("Independent progress cannot extend the 30s hard deadline", 1, f.failures.size)
+        advanceTimeBy(19_999L); runCurrent()
+        assertTrue("Progress must keep startup alive until the hard deadline", f.failures.isEmpty())
+        advanceTimeBy(1L); runCurrent()
+        assertEquals("Independent progress cannot extend the 60s hard deadline", 1, f.failures.size)
+        assertTrue(f.failures.single() is java.net.SocketTimeoutException)
+        assertEquals(1f, f.music.volume)
         f.session.stop()
     }
 
@@ -642,7 +646,11 @@ class CapsuleVideoSessionTest {
 
     @Test fun selectedTracksWithoutFirstFrameTimeOutWithoutMutingMusic() = runTest {
         val f = Fixture(this); f.start(); f.clip.ready()
-        advanceTimeBy(15_100); runCurrent()
+        advanceTimeBy(24_999L); runCurrent()
+        assertTrue("Startup must allow the full transport idle budget", f.failures.isEmpty())
+        assertEquals(1f, f.music.volume)
+        assertEquals(0f, f.clip.volume)
+        advanceTimeBy(1L); runCurrent()
         assertEquals(1, f.failures.size)
         assertTrue(f.failures.single() is java.net.SocketTimeoutException)
         assertEquals(1f, f.music.volume)

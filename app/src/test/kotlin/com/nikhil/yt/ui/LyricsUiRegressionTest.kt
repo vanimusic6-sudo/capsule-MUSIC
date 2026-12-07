@@ -87,7 +87,7 @@ class LyricsUiRegressionTest {
         assertTrue(compact.contains("allowUserInteraction = false"))
         assertFalse("Preview must never seek Media3", compact.contains("onLineSeek = onLineSeek"))
         assertTrue(lyrics.contains("userScrollEnabled = allowUserInteraction && hasDisplayableLyrics"))
-        assertTrue(lyrics.contains("enabled = allowUserInteraction && !isReturningToSync"))
+        assertTrue(lyrics.contains("enabled = allowUserInteraction && !languagePreparationPending && !isReturningToSync"))
         assertTrue("Nested scroll must return unconsumed drag to the parent",
             lyrics.contains("if (!allowUserInteraction) return Offset.Zero"))
         assertTrue("Nested fling must return unconsumed velocity to the parent",
