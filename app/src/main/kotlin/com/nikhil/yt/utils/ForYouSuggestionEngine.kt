@@ -6,6 +6,10 @@
 package com.nikhil.yt.utils
 
 import com.nikhil.yt.db.MusicDatabase
+import com.nikhil.yt.discovery.CapsuleFlowModel
+import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.nikhil.yt.db.entities.Song
 import com.nikhil.yt.db.entities.SongSkipEntity
 import com.nikhil.yt.innertube.YouTube
@@ -117,7 +121,9 @@ class ForYouSuggestionEngine @Inject constructor(
                 .associateBy { it.id }
         val likedIds = database.likedSongsByPlayTimeAsc().first().map { it.id }.toSet()
         val skipMap = database.getAllSkips().first().associateBy { it.songId }
-        val recentIds = database.events().first().take(24).map { it.song.id }.toSet()
+        val events = database.flowTrainingEvents(CapsuleFlowModel.MAX_OBSERVATIONS)
+        val recentIds = events.take(24).map { it.song.id }.toSet()
+        val now = LocalDateTime.now()
 
         // Two recent songs cannot represent a person's taste. Wait for meaningful,
         // varied listening history instead of pretending to have recommendations.
@@ -125,6 +131,12 @@ class ForYouSuggestionEngine @Inject constructor(
         val listenedMs = statsById.values.sumOf { (it.timeListened ?: 0L).coerceAtLeast(0L) }
         if (listenedMs < MIN_WINDOW_PLAY_TIME_MS) return emptyList()
 
+        val model = withContext(Dispatchers.Default) {
+            CapsuleFlowModel.train(events.map { event ->
+                CapsuleFlowModel.Observation(event.song.id, event.song.artists.map { it.name },
+                    event.song.song.duration, event.event.playTime, event.event.timestamp)
+            }, now)
+        }
         val heardIds = allSongs.mapTo(hashSetOf()) { it.id }
         val seedSongs =
             allSongs
@@ -142,7 +154,7 @@ class ForYouSuggestionEngine @Inject constructor(
                         likedIds = likedIds,
                         recentIds = recentIds,
                         timeOfDay = timeOfDay,
-                    )
+                    ) * (0.7f + 0.6f * model.seedAffinity(song.id, song.artists.map { it.name }, now.hour).toFloat())
                 }
                 .filter { (_, score) -> score > 0f }
                 .sortedByDescending { (_, score) -> score }
@@ -174,7 +186,8 @@ class ForYouSuggestionEngine @Inject constructor(
                     related.songs
                         .filterExplicit(hideExplicit)
                         .filter { candidate ->
-                            candidate.id !in heardIds &&
+                            !candidate.unavailable && !candidate.isOriginalVideo &&
+                                candidate.id !in heardIds &&
                                 candidate.id !in recentIds &&
                                 candidate.title.isNotBlank() &&
                                 (candidate.duration == null || candidate.duration in 35..900) &&
@@ -187,7 +200,11 @@ class ForYouSuggestionEngine @Inject constructor(
                         }
                         .distinctBy { it.id }
                         .take(14)
-                if (bucket.isNotEmpty()) relatedBuckets += bucket
+                val seedAffinity = model.seedAffinity(seed.id, seed.artists.map { it.name }, now.hour)
+                val ranked = bucket.withIndex().sortedByDescending { (rank, song) ->
+                    model.candidateScore(song.artists.map { it.name }, seedAffinity, rank, now.hour)
+                }.map { it.value }
+                if (ranked.isNotEmpty()) relatedBuckets += ranked
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
