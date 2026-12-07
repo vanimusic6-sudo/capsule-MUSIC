@@ -293,7 +293,8 @@ fun OnlineSearchResult(
                 SearchCollectionHeader(
                     title = viewModel.query,
                     subtitle = stringResource(R.string.radio),
-                    cover = viewModel.mixSongs.firstOrNull()?.thumbnail ?: viewModel.mixSeeds.firstOrNull()?.thumbnail,
+                    cover = viewModel.mixSongs.firstOrNull()?.thumbnail ?: viewModel.mixSeeds.firstOrNull()?.thumbnail
+                        ?: playlists.firstOrNull()?.thumbnail,
                     onBack = {
                         mixOpen = false
                         viewModel.closeSearchMix()
