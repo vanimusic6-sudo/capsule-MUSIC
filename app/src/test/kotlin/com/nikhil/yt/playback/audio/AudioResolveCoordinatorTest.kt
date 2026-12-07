@@ -46,6 +46,30 @@ class AudioResolveCoordinatorTest {
     }
 
     @Test
+    fun cancelledJobStillCleaningUpCannotCaptureNewDemand() = runTest {
+        val cleanup = CompletableDeferred<Unit>()
+        val coordinator = AudioResolveCoordinator<Int>({ this }, { null })
+        val old = coordinator.resolve("track", loaderDemand = true) {
+            try {
+                awaitCancellation()
+            } finally {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { cleanup.await() }
+            }
+        }
+        runCurrent()
+        old.cancel()
+        runCurrent()
+        try {
+            assertFalse(coordinator.hasInFlight("track"))
+            assertFalse(coordinator.hasLoaderDemand("track"))
+            val fresh = coordinator.resolve("track", loaderDemand = true) { Result.success(9) }
+            assertEquals(9, fresh.await().getOrThrow())
+        } finally {
+            cleanup.complete(Unit)
+        }
+    }
+
+    @Test
     fun cachedValueBypassesInFlightWork() = runTest {
         var calls = 0
         val coordinator =

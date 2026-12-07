@@ -149,6 +149,24 @@ class CapsuleVideoRequestGuardTest {
         }
     }
 
+    @Test fun explicitRetryAfterIsSharedPreservedAndCannotBeClearedByLocalReset() {
+        var now = 100_000L
+        CapsuleVideoRequestGuard.resetForTests { now }
+        CapsuleVideoRequestGuard.noteStreamStatus(429, retryAfter = "28800")
+        assertEquals(28_800_000L, CapsuleVideoRequestGuard.serverRateLimitRemainingMs())
+        val saved = CapsuleVideoRequestGuard.snapshot()
+        CapsuleVideoRequestGuard.resetCooldown()
+        assertEquals(saved, CapsuleVideoRequestGuard.snapshot())
+        CapsuleVideoRequestGuard.resetForTests { now }
+        CapsuleVideoRequestGuard.restore(saved)
+        assertEquals(28_800_000L, CapsuleVideoRequestGuard.serverRateLimitRemainingMs())
+        now += 1_000L
+        CapsuleVideoRequestGuard.noteStreamStatus(429)
+        assertEquals(28_799_000L, CapsuleVideoRequestGuard.serverRateLimitRemainingMs())
+        CapsuleVideoRequestGuard.noteStreamStatus(429, retryAfter = "30000")
+        assertEquals(30_000_000L, CapsuleVideoRequestGuard.serverRateLimitRemainingMs())
+    }
+
     @Test fun simultaneousSegmentFailuresAreOneCooldownIncident() {
         var now = 100_000L
         CapsuleVideoRequestGuard.resetForTests { now }

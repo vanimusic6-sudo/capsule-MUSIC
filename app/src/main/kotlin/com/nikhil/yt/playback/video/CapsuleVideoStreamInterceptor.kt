@@ -32,7 +32,7 @@ internal class CapsuleVideoStreamInterceptor : Interceptor {
 
         val guardEpoch = CapsuleVideoRequestGuard.resetEpoch()
         val response = chain.proceed(chain.request())
-        CapsuleVideoRequestGuard.noteStreamStatus(response.code, guardEpoch)
+        CapsuleVideoRequestGuard.noteStreamStatus(response.code, guardEpoch, response.header("Retry-After"))
         return response
     }
 }

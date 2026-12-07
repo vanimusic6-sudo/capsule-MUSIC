@@ -42,7 +42,7 @@ internal class AudioResolveCoordinator<T>(
             }
 
             val shared = inFlight[mediaId]
-                ?.takeIf { !it.isCompleted }
+                ?.takeIf { !it.isCompleted && !it.isCancelled }
                 ?: run {
                     val generation = policyGeneration
                     scopeProvider()
@@ -65,10 +65,10 @@ internal class AudioResolveCoordinator<T>(
         }
 
     fun hasLoaderDemand(mediaId: String): Boolean =
-        loaderDemands[mediaId]?.isCompleted == false
+        loaderDemands[mediaId]?.let { !it.isCompleted && !it.isCancelled } == true
 
     fun hasInFlight(mediaId: String): Boolean =
-        inFlight[mediaId]?.isCompleted == false
+        inFlight[mediaId]?.let { !it.isCompleted && !it.isCancelled } == true
 
     fun cancelStaleExcept(relevantIds: Set<String>): List<String> {
         val cancelled = ArrayList<String>()

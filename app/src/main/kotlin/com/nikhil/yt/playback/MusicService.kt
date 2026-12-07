@@ -6678,10 +6678,12 @@ class MusicService :
         playbackRecoveryCoordinator.resetRetry(mediaId)
         audioBufferStallRefreshes.remove(mediaId)
         playbackRecoveryCoordinator.cancelNetworkRecovery()
-        CapsuleAudioEngine.clearTrackClientFailures(mediaId)
+        val sourceId = activeAudioSourceId() ?: mediaId
+        CapsuleAudioEngine.clearTrackClientFailures(sourceId)
+        audioBufferStallRefreshes.remove(sourceId)
 
-        audioResolveCoordinator.cancelMedia(mediaId) {
-            playbackUrlCache.remove(mediaId)
+        audioResolveCoordinator.cancelMedia(sourceId) {
+            playbackUrlCache.remove(sourceId)
         }
         player.prepare()
         player.playWhenReady = true

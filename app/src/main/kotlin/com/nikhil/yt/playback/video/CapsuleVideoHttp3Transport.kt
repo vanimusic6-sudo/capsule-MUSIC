@@ -86,7 +86,9 @@ internal class CapsuleVideoHttp3RoutingDataSource(
                 return opened
             } catch (rejected: InvalidResponseCodeException) {
                 // A real 429 must trip VIDEO's guard. A signed-URL 403 must NOT.
-                CapsuleVideoRequestGuard.noteStreamStatus(rejected.responseCode, guardEpoch)
+                val retryAfter = rejected.headerFields.entries
+                    .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }?.value?.firstOrNull()
+                CapsuleVideoRequestGuard.noteStreamStatus(rejected.responseCode, guardEpoch, retryAfter)
                 throw rejected
             }
         } catch (failure: Throwable) {

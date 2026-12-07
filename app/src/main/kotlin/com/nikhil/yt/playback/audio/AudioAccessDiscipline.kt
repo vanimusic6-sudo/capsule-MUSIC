@@ -33,6 +33,7 @@ internal class AudioAccessDiscipline(
     private val globalQuietMs: Long = 120_000L,
     private val burstLimit: Int = 3,
     private val routeQuietMs: Long = 15_000L,
+    private val sharedRateLimitRemainingMs: () -> Long = { 0L },
 ) {
     init { require(trackQuietMs > 0 && burstWindowMs > 0 && globalQuietMs > 0 && burstLimit > 0 && routeQuietMs > 0) }
     private val tracks = LinkedHashMap<String, Long>(16, .75f, true)
@@ -112,11 +113,19 @@ internal class AudioAccessDiscipline(
     }
 
     @Synchronized fun globalRemainingMs(): Long =
-        (maxOf(challengeUntil, challengeRetryAfterUntil, rateLimitUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L)
+        maxOf(
+            (maxOf(challengeUntil, challengeRetryAfterUntil, rateLimitUntil, routeQuietUntil) - nowMs()).coerceAtLeast(0L),
+            sharedRateLimitRemainingMs(),
+        )
 
     @Synchronized fun stopFor(id: String? = null): AudioAccessStopException? {
         val now = nowMs()
         val until = maxOf(challengeUntil, challengeRetryAfterUntil, rateLimitUntil, routeQuietUntil)
+        val sharedRemaining = sharedRateLimitRemainingMs()
+        if (sharedRemaining > 0L && sharedRemaining >= (until - now).coerceAtLeast(0L)) {
+            return AudioAccessStopException(AudioAccessStopReason.SERVER_COOLDOWN, sharedRemaining,
+                AudioCooldownOrigin.SERVER_RATE_LIMIT)
+        }
         if (until > now) {
             val origin = when (until) {
                 rateLimitUntil -> AudioCooldownOrigin.SERVER_RATE_LIMIT
@@ -133,7 +142,9 @@ internal class AudioAccessDiscipline(
 }
 
 internal object AudioAccessGate {
-    val discipline = AudioAccessDiscipline()
+    val discipline = AudioAccessDiscipline(
+        sharedRateLimitRemainingMs = com.nikhil.yt.innertube.CapsuleVideoRequestGuard::serverRateLimitRemainingMs,
+    )
     fun check(id: String? = null) { discipline.stopFor(id)?.let { throw it } }
 }
 

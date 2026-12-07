@@ -90,6 +90,8 @@ object CapsuleVideoRequestGuard {
     /** Explicit developer action; persists through the same bridge as a trip. */
     @Synchronized
     fun resetCooldown() {
+        // A local debug action is not permission to ignore a live HTTP 429.
+        if (serverRateLimitRemainingMs() > 0L) return
         resetGeneration++
         blockedUntilMs = 0L
         blockReason = null
@@ -127,7 +129,8 @@ object CapsuleVideoRequestGuard {
         }
 
         val now = clock()
-        val sane = snapshot.blockedUntilMs <= now + BACKOFF_STEPS_MS.last()
+        val sane = isRateLimitReason(snapshot.reason) ||
+            snapshot.blockedUntilMs <= now + BACKOFF_STEPS_MS.last()
 
         blockedUntilMs = if (sane) snapshot.blockedUntilMs else 0L
         lastTripAtMs = min(snapshot.lastTripAtMs, now)
@@ -255,9 +258,12 @@ object CapsuleVideoRequestGuard {
         val kind = classify(throwable)
 
         when (kind) {
-            FailureKind.RATE_LIMITED,
-            FailureKind.BOT_CHECK,
-            -> noteBlockedAfterAllAttempts(kind.name.lowercase().replace('_', ' '), epoch)
+            FailureKind.RATE_LIMITED -> {
+                val response = generateSequence(throwable) { it.cause }.take(8)
+                    .filterIsInstance<ResponseException>().firstOrNull()?.response
+                recordRateLimit(response?.headers?.get("Retry-After"), epoch)
+            }
+            FailureKind.BOT_CHECK -> noteBlockedAfterAllAttempts("bot check", epoch)
 
             else -> Unit
         }
@@ -266,13 +272,13 @@ object CapsuleVideoRequestGuard {
     }
 
     @Synchronized
-    fun noteStreamStatus(code: Int, epoch: Long = resetGeneration): FailureKind {
+    fun noteStreamStatus(code: Int, epoch: Long = resetGeneration, retryAfter: String? = null): FailureKind {
         if (code in 200..399 || code == 416) {
             return FailureKind.NONE
         }
 
         if (code == 429) {
-            noteBlockedAfterAllAttempts("http 429 (stream)", epoch)
+            recordRateLimit(retryAfter, epoch)
             return FailureKind.RATE_LIMITED
         }
 
@@ -289,7 +295,7 @@ object CapsuleVideoRequestGuard {
     fun noteHttpStatus(code: Int): Boolean {
         if (code != 429) return false
 
-        trip("http $code")
+        recordRateLimit()
         return true
     }
 
@@ -331,6 +337,43 @@ object CapsuleVideoRequestGuard {
         (blockedUntilMs - clock()).coerceAtLeast(0L)
 
     fun blockReason(): String? = blockReason
+
+    private fun isRateLimitReason(reason: String?): Boolean =
+        reason?.lowercase(java.util.Locale.ROOT)?.let {
+            "429" in it || "rate limit" in it || "rate_limited" in it
+        } == true
+
+    /** Shared explicit HTTP rate-limit admission for AUDIO, VIDEO and catalog. */
+    @Synchronized
+    fun serverRateLimitRemainingMs(): Long =
+        if (isRateLimitReason(blockReason)) remainingBackoffMs() else 0L
+
+    @Synchronized
+    fun recordRateLimit(retryAfter: String? = null, epoch: Long = resetGeneration) {
+        if (epoch != resetGeneration) return
+        val now = clock()
+        val previousUntil = blockedUntilMs
+        val wasLimited = isRateLimitReason(blockReason) && previousUntil > now
+        val serverDelay = retryAfter?.trim()?.let { header ->
+            header.toLongOrNull()?.coerceIn(0L, Long.MAX_VALUE / 1000L)?.times(1000L)
+                ?: runCatching {
+                    java.time.ZonedDateTime.parse(header, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                        .toInstant().toEpochMilli().let { (it - now).coerceAtLeast(0L) }
+                }.getOrNull()
+        } ?: 0L
+        trip("http 429 (stream)")
+        val minimum = if (wasLimited) 0L else BACKOFF_STEPS_MS.first()
+        val duration = maxOf(minimum, serverDelay)
+        val deadline = if (now > Long.MAX_VALUE - duration) Long.MAX_VALUE else now + duration
+        val next = maxOf(blockedUntilMs, deadline)
+        // Parallel refusals are one incident. A longer explicit server wait
+        // may extend it, but an unadorned duplicate may not.
+        if (next != blockedUntilMs || !isRateLimitReason(blockReason)) {
+            blockedUntilMs = next
+            blockReason = "http 429 (stream)"
+            publish()
+        }
+    }
 
     @Synchronized
     private fun trip(reason: String) {

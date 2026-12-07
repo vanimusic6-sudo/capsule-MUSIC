@@ -235,8 +235,16 @@ class InnerTube(injectedClient: HttpClient? = null) {
         var attempt = 0
         while (true) {
             currentCoroutineContext().ensureActive()
+            if (CapsuleVideoRequestGuard.serverRateLimitRemainingMs() > 0L) {
+                throw CapsuleVideoRequestGuard.RequestBlockedException("YouTube server rate limit active")
+            }
             try {
                 return block()
+            } catch (e: ResponseException) {
+                if (e.response.status.value == 429) {
+                    CapsuleVideoRequestGuard.recordRateLimit(e.response.headers["Retry-After"])
+                }
+                throw e
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
                 // TLS and protocol failures are not transient transport errors.
@@ -361,6 +369,7 @@ class InnerTube(injectedClient: HttpClient? = null) {
                     val causes = generateSequence(failure as Throwable?) { it.cause }.take(12).toList()
                     if (causes.any {
                             it is SSLException || it is ProtocolException ||
+                                it is CapsuleVideoRequestGuard.RequestBlockedException ||
                                 (it is ResponseException && it.response.status.value in setOf(401, 403, 429))
                         }) throw failure
                     PlayerBootstrapConfig.EMPTY

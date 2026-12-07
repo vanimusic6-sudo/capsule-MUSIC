@@ -136,6 +136,16 @@ class AudioAccessDisciplineTest {
         assertEquals(885_000L, policy.globalRemainingMs())
     }
 
+    @Test fun sharedServerRateLimitStopsAudioAcrossRouteChanges() {
+        var remaining = 900_000L
+        val policy = AudioAccessDiscipline({ 0L }, sharedRateLimitRemainingMs = { remaining })
+        assertEquals(AudioCooldownOrigin.SERVER_RATE_LIMIT, policy.stopFor("song")?.cooldownOrigin)
+        policy.onNetworkChanged()
+        assertEquals(900_000L, policy.globalRemainingMs())
+        remaining = 0L
+        assertNull(policy.stopFor("song"))
+    }
+
     @Test fun unrelatedNumbersDoNotTriggerRateLimit() {
         assertEquals(com.nikhil.yt.innertube.YouTubeFailureKind.NONE,
             CapsulePlaybackSafety.classifyFailure(java.io.IOException("range 429 bytes")))

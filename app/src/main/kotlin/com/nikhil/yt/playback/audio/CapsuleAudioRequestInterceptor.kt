@@ -56,6 +56,9 @@ internal class CapsuleAudioRequestInterceptor(
         when (signal) {
             YouTubeFailureKind.RATE_LIMITED -> {
                 access.recordRateLimit(response.header("Retry-After"))
+                if (access === AudioAccessGate.discipline) {
+                    com.nikhil.yt.innertube.CapsuleVideoRequestGuard.recordRateLimit(response.header("Retry-After"))
+                }
                 CapsulePlaybackSafety.markHttpStatusFailure(429)
             }
             // Preserve the challenge even if InnerTubeX later summarizes it as NO_PLAYABLE_STREAM.
