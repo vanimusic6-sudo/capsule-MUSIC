@@ -308,7 +308,8 @@ class CapsuleImmersiveImageBackdropTest {
         }
         val blurred = artwork.capsuleImmersivePhotoBlur(1f, false).asAndroidBitmap()
         assertEquals(192, blurred.width)
-        assertEquals((192 * (1f - IMMERSIVE_BLUR_STRIP_START)).toInt(), blurred.height)
+        assertEquals((192 * (1f - IMMERSIVE_BLUR_STRIP_START)).toInt() +
+            (192 * (IMMERSIVE_BLUR_STRIP_END - 1f)).toInt(), blurred.height)
         assertEquals(0, blurred.getPixel(96, 0) ushr 24)
         assertEquals(0, blurred.getPixel(96, blurred.height - 1) ushr 24)
         fun variation(y: Int): Int {
@@ -321,13 +322,15 @@ class CapsuleImmersiveImageBackdropTest {
         assertTrue(immersiveBlurredPhotoAlpha(0.80f) > 0.60f)
         assertEquals(1f, immersivePhotoFeatherAlpha(0.65f), 0f)
         assertEquals(1f, immersivePhotoCombinedAlpha(0.75f), 0f)
-        assertEquals(0f, immersiveBlurredPhotoAlpha(1f), 0f)
+        assertTrue("A subtle photographic continuation crosses the artwork edge",
+            immersiveBlurredPhotoAlpha(1f) in 0.10f..0.25f)
+        assertEquals(0f, immersiveBlurredPhotoAlpha(IMMERSIVE_BLUR_STRIP_END), 0f)
         assertEquals(0f, immersiveBlurredPhotoAlpha(Float.NaN), 0f)
     }
 
     @Test fun sharpAndBlurredLayersShareOneMonotonicOpticalEnvelope() {
         var previous = 1f
-        for (i in 0..1000) {
+        for (i in 0..1160) {
             val y = i / 1000f
             val sharp = immersivePhotoFeatherAlpha(y)
             val blur = immersiveBlurredPhotoAlpha(y)
@@ -338,6 +341,30 @@ class CapsuleImmersiveImageBackdropTest {
             previous = combined
         }
         assertEquals(0f, previous, 0.00001f)
+    }
+
+    @Test fun extendedFrostKeepsRealLowerArtworkColoursWithoutAnOpaqueReflection() {
+        val image = photo().apply {
+            val canvas = Canvas(this)
+            canvas.drawRect(0f, 0f, 160f, 320f, Paint().apply { color = 0xFF65A83C.toInt() })
+            canvas.drawRect(160f, 0f, 320f, 320f, Paint().apply { color = 0xFF174E64.toInt() })
+        }
+        val strip = image.capsuleImmersivePhotoBlur(1f, false).asAndroidBitmap()
+        val seam = ((1f - IMMERSIVE_BLUR_STRIP_START) /
+            (IMMERSIVE_BLUR_STRIP_END - IMMERSIVE_BLUR_STRIP_START) * (strip.height - 1)).toInt()
+        val left = strip.getPixel(24, seam + 2)
+        val right = strip.getPixel(168, seam + 2)
+        assertTrue("Real colours survive beyond the photo", (left ushr 8 and 255) > (right ushr 8 and 255) + 35)
+        assertTrue("Only a translucent trace of the original photo remains", (left ushr 24) in 10..64)
+        assertEquals(left ushr 24, right ushr 24)
+        assertEquals(0, strip.getPixel(24, strip.height - 1) ushr 24)
+        // The alpha channel must fade without another boundary at 100% artwork height.
+        for (y in seam - 4 until strip.height - 1) {
+            val before = strip.getPixel(24, y) ushr 24
+            val after = strip.getPixel(24, y + 1) ushr 24
+            assertTrue(after <= before && before - after <= 8)
+        }
+        preview(strip, "real-photo-extended-frost")
     }
 
     @Test fun solidSurroundHasNoSecondaryColourBandBelowArtwork() {

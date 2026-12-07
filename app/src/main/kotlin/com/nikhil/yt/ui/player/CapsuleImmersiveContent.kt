@@ -225,15 +225,16 @@ internal fun ImmersiveAudioScene(
             bitmap = background, contentDescription = null,
             contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize(),
         )
-        // A small pre-masked strip occupies only the lower edge of the photo.
-        // Its alpha is already baked off-thread; no second offscreen layer.
+        // A small pre-masked strip follows the lower photo and continues a
+        // short distance below it. The blur is extended before convolution,
+        // not stretched here. No new offscreen layer or frame-time blur.
         if (photoBlur != null) {
             Image(
                 bitmap = photoBlur,
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxWidth()
-                    .height((artworkHeight + 1.dp) * (1f - IMMERSIVE_BLUR_STRIP_START))
+                    .height((artworkHeight + 1.dp) * (IMMERSIVE_BLUR_STRIP_END - IMMERSIVE_BLUR_STRIP_START))
                     .align(Alignment.TopCenter)
                     .offset(y = (artworkHeight + 1.dp) * IMMERSIVE_BLUR_STRIP_START),
             )

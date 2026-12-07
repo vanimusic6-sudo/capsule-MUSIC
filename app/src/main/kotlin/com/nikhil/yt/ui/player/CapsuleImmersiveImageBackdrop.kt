@@ -244,6 +244,8 @@ internal fun capsuleImmersiveVisibleMean(field: CapsuleColorField): Color {
  * independent CPU implementation with no reflection or new dependencies.
  */
 internal const val IMMERSIVE_BLUR_STRIP_START = 0.64f
+// Short optical continuation beyond the artwork, not a second background.
+internal const val IMMERSIVE_BLUR_STRIP_END = 1.16f
 
 internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean): ImageBitmap {
     val target = if (aspect.isFinite()) aspect.coerceIn(0.55f, 2.2f) else 1f
@@ -255,24 +257,36 @@ internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean)
     val fullH = (w / target).toInt().coerceIn(88, 350)
     // Only decode the lower half into the working texture, with padding above
     // the visible strip so the convolution never clamps at the fade boundary.
-    val stripH = (fullH * (1f - IMMERSIVE_BLUR_STRIP_START)).toInt().coerceAtLeast(2)
-    val h = (fullH * 0.72f).toInt().coerceAtLeast(stripH + 1)
+    val photoStripH = (fullH * (1f - IMMERSIVE_BLUR_STRIP_START)).toInt().coerceAtLeast(2)
+    val extensionH = (fullH * (IMMERSIVE_BLUR_STRIP_END - 1f)).toInt().coerceAtLeast(1)
+    val stripH = photoStripH + extensionH
+    val photoH = (fullH * 0.72f).toInt().coerceAtLeast(photoStripH + 1)
+    val h = photoH + extensionH
     val left = ((width - cropWidth) * 0.5f).toInt().coerceIn(0, width - 1)
     val cropTop = (height - cropHeight) * 0.5f
-    val top = (cropTop + cropHeight * (1f - h.toFloat() / fullH)).toInt().coerceIn(0, height - 1)
+    val top = (cropTop + cropHeight * (1f - photoH.toFloat() / fullH)).toInt().coerceIn(0, height - 1)
     val right = (left + cropWidth.toInt()).coerceIn(left + 1, width)
     val bottom = (cropTop + cropHeight).toInt().coerceIn(top + 1, height)
-    val scaled = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val scaled = Bitmap.createBitmap(w, photoH, Bitmap.Config.ARGB_8888)
     val source = IntArray(w * h)
     try {
         scaled.eraseColor(android.graphics.Color.BLACK)
         android.graphics.Canvas(scaled).drawBitmap(
             this, android.graphics.Rect(left, top, right, bottom),
-            android.graphics.Rect(0, 0, w, h),
+            android.graphics.Rect(0, 0, w, photoH),
             android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
         )
-        scaled.getPixels(source, 0, w, 0, 0, w, h)
+        scaled.getPixels(source, 0, w, 0, 0, w, photoH)
     } finally { scaled.recycle() }
+
+    // Extend the actual edge before convolution. A short reflected sampling
+    // boundary is only input to the deep blur: it is never drawn as a sharp
+    // or independently mirrored cover. Keeping the source X aligned retains
+    // the position of broad shapes without a stretched vertical scanline.
+    for (row in 0 until extensionH) {
+        val sampleRow = (photoH - 1 - row).coerceAtLeast(0)
+        source.copyInto(source, (photoH + row) * w, sampleRow * w, (sampleRow + 1) * w)
+    }
 
     // Two reusable buffers. No full-artwork blur or per-pass allocation.
     val scratch = IntArray(source.size)
@@ -318,7 +332,7 @@ internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean)
     val result = IntArray(w * stripH)
     for (y in 0 until stripH) {
         val fraction = IMMERSIVE_BLUR_STRIP_START +
-            (1f - IMMERSIVE_BLUR_STRIP_START) * y / (stripH - 1)
+            (IMMERSIVE_BLUR_STRIP_END - IMMERSIVE_BLUR_STRIP_START) * y / (stripH - 1)
         // Build the optical softness before the cover reaches its edge.
         // The fully diffused image, not a partially readable duplicate,
         // meets our existing spatial colour field.
@@ -371,7 +385,12 @@ internal fun immersivePhotoFeatherAlpha(fraction: Float): Float {
 /** Total contribution of the sharp and blurred artwork over the colour field. */
 internal fun immersivePhotoCombinedAlpha(fraction: Float): Float {
     if (!fraction.isFinite()) return 0f
-    return 1f - immersiveSmootherStep(0.76f, 1f, fraction)
+    // Keep most of the established matte transition. Only a fraction of
+    // the photographic light persists beyond the cover, where it smoothly
+    // fades into the unchanged original colour backdrop.
+    val original = 1f - immersiveSmootherStep(0.76f, 1f, fraction)
+    val extended = 1f - immersiveSmootherStep(0.76f, IMMERSIVE_BLUR_STRIP_END, fraction)
+    return original * 0.45f + extended * 0.55f
 }
 
 /**
@@ -381,7 +400,7 @@ internal fun immersivePhotoCombinedAlpha(fraction: Float): Float {
  * when the sharp image disappears and the blurred image starts fading.
  */
 internal fun immersiveBlurredPhotoAlpha(fraction: Float): Float {
-    if (!fraction.isFinite() || fraction <= 0.66f || fraction >= 1f) return 0f
+    if (!fraction.isFinite() || fraction <= 0.66f || fraction >= IMMERSIVE_BLUR_STRIP_END) return 0f
     val sharp = immersivePhotoFeatherAlpha(fraction)
     val total = immersivePhotoCombinedAlpha(fraction)
     val remainder = 1f - sharp
