@@ -20,8 +20,9 @@ internal data class KaraokeVersionState(
         val cover = version ?: return metadata
         if (!active || metadata == null || metadata.id != original?.id) return metadata
         return metadata.copy(title = metadata.title + " (Karaoke)",
-            artists = cover.artists.filter { it.name.isNotBlank() }.map { MediaMetadata.Artist(it.id, it.name) }
-                .ifEmpty { metadata.artists })
+            artists = listOfNotNull(KaraokeVersionMatcher.creator(cover, original)?.let {
+                MediaMetadata.Artist(it.id, it.name)
+            }))
     }
 }
 
@@ -36,25 +37,57 @@ internal object KaraokeVersionMatcher {
     private fun containsPhrase(haystack: List<String>, needle: List<String>): Boolean =
         needle.isNotEmpty() && haystack.windowed(needle.size).any { it == needle }
 
-    fun creator(version: SongItem) = version.artists.firstOrNull { it.name.isNotBlank() && it.id?.matches(channelId) == true }
-    fun creatorUrl(version: SongItem): String? = creator(version)?.id?.let { "https://music.youtube.com/channel/$it" }
+    // Official channel identities, not easily spoofed display names.
+    private val preferredChannels = setOf(
+        "UCwTRjvjVge51X-ILJ4i22ew", // Sing King
+        "UCbqcG1rdt9LMwOJN4PyGTKg", // KaraFun
+        "UCWLqO9ztz16a_Ko4YB9PnFQ", // Party Tyme
+    )
+    private val synthetic = Regex("(?iu)\\b(ai generated|ai karaoke|ai instrumental|ai vocal remov(?:al|er)|vocal remov(?:al|er)|vocals? removed|ai separated|stem separation|demucs|spleeter|uvr|нейросеть|нейросети|удален вокал|удаление вокала)\\b")
+    private val alternateArrangement = Regex("(?iu)\\b(piano only|acoustic|orchestral|guitar only|different key|lower key|higher key|male key|female key|remake|remix|8d|mashup)\\b")
+    private val cleanMarker = Regex("(?iu)\\b(karaoke version|backing track|instrumental version|original instrumental|official instrumental|без вокала|минусовка)\\b")
+    fun creator(version: SongItem, original: MediaMetadata? = null): com.nikhil.yt.innertube.models.Artist? {
+        val credits = version.artists.filter { candidate ->
+            candidate.name.isNotBlank() && candidate.id?.matches(channelId) == true &&
+                original?.artists.orEmpty().none { prior ->
+                    (prior.id != null && prior.id == candidate.id) || words(prior.name) == words(candidate.name)
+                }
+        }
+        return credits.firstOrNull { it.id in preferredChannels } ?: credits.firstOrNull()
+    }
+    fun creatorUrl(version: SongItem, original: MediaMetadata? = null): String? =
+        creator(version, original)?.id?.let { "https://music.youtube.com/channel/$it" }
 
-    fun select(original: MediaMetadata, candidates: List<SongItem>, hideExplicit: Boolean): SongItem? {
+    fun select(original: MediaMetadata, candidates: List<SongItem>, hideExplicit: Boolean,
+        topResultIds: Set<String> = emptySet()): SongItem? {
         if (!original.id.matches(videoId) || original.duration <= 0) return null
         val title = words(original.title)
         val artists = original.artists.map { words(it.name) }.filter { it.isNotEmpty() }
         if (title.isEmpty() || artists.isEmpty()) return null
         val tolerance = (original.duration * 0.06).toInt().coerceIn(5, 15)
-        return candidates.asSequence().distinctBy { it.id }
-            .filter { item ->
+        return candidates.asSequence().distinctBy { it.id }.withIndex()
+            .filter { (_, item) ->
                 item.id.matches(videoId) && item.id != original.id && !item.unavailable &&
                     (!hideExplicit || !item.explicit) && marker.containsMatchIn(item.title) &&
-                    !reject.containsMatchIn(item.title) && creator(item) != null &&
+                    !reject.containsMatchIn(item.title) && !synthetic.containsMatchIn(item.title) &&
+                    creator(item, original) != null &&
                     item.duration?.let { abs(it.toLong() - original.duration) <= tolerance } == true &&
                     containsPhrase(words(item.title), title) &&
                     artists.any { artist -> containsPhrase(words(item.title), artist) ||
                         item.artists.any { containsPhrase(words(it.name), artist) } }
             }
-            .minByOrNull { abs(requireNotNull(it.duration).toLong() - original.duration) }
+            .maxByOrNull { (rank, item) ->
+                val producer = creator(item, original)
+                val durationError = abs(requireNotNull(item.duration).toLong() - original.duration)
+                val preferred = if (producer?.id in preferredChannels) 100 else 0
+                val top = if (item.id in topResultIds) 50 else 0
+                val searchRank = (24 - rank * 3).coerceAtLeast(0)
+                val label = if (cleanMarker.containsMatchIn(item.title)) 8 else 0
+                val arrangement = if (alternateArrangement.containsMatchIn(item.title)) 28 else 0
+                preferred + top + searchRank + label - arrangement - durationError.toInt()
+            }?.value?.let { item ->
+                // Downstream UI and attribution receive only the selected creator.
+                item.copy(artists = listOfNotNull(creator(item, original)))
+            }
     }
 }

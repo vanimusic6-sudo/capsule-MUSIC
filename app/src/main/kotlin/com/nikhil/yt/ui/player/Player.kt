@@ -272,15 +272,18 @@ fun BottomSheetPlayer(
      * local artist/album information as soon as it becomes available, but keep
      * the same MediaMetadata object shape used by the rest of the player.
      */
+    val karaokeState by playerConnection.service.karaokeVersionState.collectAsState()
     val enrichedMetadata =
-        remember(mediaMetadata, currentSong) {
+        remember(mediaMetadata, currentSong, karaokeState) {
             val metadata = mediaMetadata ?: return@remember null
             // Room's currentSong flow can lag one media item behind Media3.
             // Never hydrate a new track with the old track's artwork or credits.
             val currentSongForTrack = currentSong?.takeIf { it.id == metadata.id }
             val localArtistCredits = currentSongForTrack?.toMediaMetadata()?.artists.orEmpty()
             val enrichedArtists =
-                mergeArtistCredits(
+                if (karaokeState.active && karaokeState.original?.id == metadata.id) {
+                    karaokeState.display(karaokeState.original)?.artists.orEmpty()
+                } else mergeArtistCredits(
                     primary = metadata.artists,
                     secondary = localArtistCredits,
                 )

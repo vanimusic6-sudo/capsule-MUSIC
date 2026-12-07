@@ -172,6 +172,16 @@ object YouTube {
     suspend fun searchSummary(
         query: String,
         onPrimary: (suspend (SearchSummaryPage) -> Unit)? = null,
+    ): Result<SearchSummaryPage> = searchSummaryInternal(query, true, onPrimary)
+
+    // Karaoke needs the real Top result, but not the automatic album/song supplements.
+    suspend fun searchKaraokeSummary(query: String): Result<SearchSummaryPage> =
+        searchSummaryInternal(query, false, null)
+
+    private suspend fun searchSummaryInternal(
+        query: String,
+        supplementSparse: Boolean,
+        onPrimary: (suspend (SearchSummaryPage) -> Unit)?,
     ): Result<SearchSummaryPage> = runCatchingCancellable {
         val response = innerTube.search(WEB_REMIX, query).body<SearchResponse>()
 
@@ -244,7 +254,7 @@ object YouTube {
                 }
             }.filter { it.items.isNotEmpty() }
 
-        if (parsedSummaries.size <= 1) {
+        if (supplementSparse && parsedSummaries.size <= 1) {
             // First meaningful content is available after ONE network call.
             // This is not the completed search: the supplements must still run.
             if (parsedSummaries.isNotEmpty()) {

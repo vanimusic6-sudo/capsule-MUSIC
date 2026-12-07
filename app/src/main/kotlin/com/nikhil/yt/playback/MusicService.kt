@@ -4261,9 +4261,14 @@ class MusicService :
                                 com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor() != null) null
                             else kotlinx.coroutines.withTimeoutOrNull(9000L) {
                                 val query = (metadata.artists.joinToString(" ") { it.name } + " " + metadata.title + " Karaoke version").take(256)
-                                val songs = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                                val summary = YouTube.searchKaraokeSummary(query).getOrNull()
                                     ?: return@withTimeoutOrNull null
-                                KaraokeVersionMatcher.select(metadata, songs.items.filterIsInstance<com.nikhil.yt.innertube.models.SongItem>(), hideExplicit)
+                                val topIds = summary.summaries.filter { it.isTopResult }
+                                    .mapNotNull { it.items.firstOrNull() as? com.nikhil.yt.innertube.models.SongItem }
+                                    .map { it.id }.toSet()
+                                val candidates = summary.summaries.flatMap { it.items }
+                                    .filterIsInstance<com.nikhil.yt.innertube.models.SongItem>()
+                                KaraokeVersionMatcher.select(metadata, candidates, hideExplicit, topIds)
                                     ?: KaraokeVersionMatcher.select(metadata,
                                         YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
                                             ?.items.orEmpty().filterIsInstance<com.nikhil.yt.innertube.models.SongItem>(), hideExplicit)

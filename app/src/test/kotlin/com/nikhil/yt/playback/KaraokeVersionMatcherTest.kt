@@ -22,6 +22,27 @@ class KaraokeVersionMatcherTest {
         assertEquals("Karaoke Studio", display.artists.single().name)
         assertEquals(metadata, state.copy(enabled = false).display(metadata))
     }
+    @Test fun prefersVerifiedProducerThenTopResultAndRejectsKnownVocalRemoval() {
+        val unknown = candidate("12345678901", duration = 200)
+        val trusted = candidate("12345678902", duration = 206).copy(
+            artists = listOf(Artist("Sing King", "UCwTRjvjVge51X-ILJ4i22ew")))
+        val top = candidate("12345678903", duration = 204)
+        val ai = candidate("12345678904", title = "Example Artist - Example Song Karaoke (AI generated)", duration = 200)
+        assertEquals(trusted, KaraokeVersionMatcher.select(original, listOf(ai, unknown, top, trusted), false, setOf(top.id)))
+        assertEquals(top, KaraokeVersionMatcher.select(original, listOf(unknown, top), false, setOf(top.id)))
+        assertNull(KaraokeVersionMatcher.select(original, listOf(ai), false, setOf(ai.id)))
+        val spoof = unknown.copy(artists = listOf(Artist("Sing King", author.id)))
+        assertEquals(trusted, KaraokeVersionMatcher.select(original, listOf(spoof, trusted), false))
+    }
+
+    @Test fun mixedCreditsNeverDisplayOriginalArtists() {
+        val mixed = candidate().copy(artists = listOf(Artist("Example Artist", "UC1234567890123456789012"), author))
+        val chosen = requireNotNull(KaraokeVersionMatcher.select(original, listOf(mixed), false))
+        assertEquals(listOf(author), chosen.artists)
+        val display = KaraokeVersionState(enabled = true, original = original, version = mixed).display(original)
+        assertEquals(listOf("Karaoke Studio"), display?.artists?.map { it.name })
+    }
+
     @Test fun requiresTitleArtistDurationAndVerifiableCredit() {
         val good = candidate()
         assertEquals(good, KaraokeVersionMatcher.select(original, listOf(
