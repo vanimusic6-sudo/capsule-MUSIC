@@ -35,6 +35,20 @@ class KaraokeVersionMatcherTest {
         assertEquals(trusted, KaraokeVersionMatcher.select(original, listOf(spoof, trusted), false))
     }
 
+    @Test fun ordinaryInstrumentalsAreExcludedEvenWhenTrustedOrTopResult() {
+        val generic = candidate("12345678901", title = "Example Artist - Example Song (Instrumental Version)")
+        val trusted = generic.copy(id = "12345678902", artists = listOf(Artist("Sing King", "UCwTRjvjVge51X-ILJ4i22ew")))
+        val official = trusted.copy(id = "12345678903", title = "Example Artist - Example Song (Official Instrumental)")
+        val unverifiedOfficial = generic.copy(title = official.title)
+        val karaoke = candidate("12345678904", title = "Example Artist - Example Song (Karaoke Instrumental)")
+        val removed = karaoke.copy(title = karaoke.title + " (Vocals Removed)")
+        assertNull(KaraokeVersionMatcher.select(original, listOf(generic, trusted), false, setOf(generic.id, trusted.id)))
+        assertNull(KaraokeVersionMatcher.select(original, listOf(unverifiedOfficial), false))
+        assertEquals(official, KaraokeVersionMatcher.select(original, listOf(official), false))
+        assertEquals(karaoke, KaraokeVersionMatcher.select(original, listOf(generic, karaoke), false, setOf(generic.id)))
+        assertNull(KaraokeVersionMatcher.select(original, listOf(removed), false))
+    }
+
     @Test fun mixedCreditsNeverDisplayOriginalArtists() {
         val mixed = candidate().copy(artists = listOf(Artist("Example Artist", "UC1234567890123456789012"), author))
         val chosen = requireNotNull(KaraokeVersionMatcher.select(original, listOf(mixed), false))

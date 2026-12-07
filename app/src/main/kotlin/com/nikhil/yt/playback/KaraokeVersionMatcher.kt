@@ -46,6 +46,19 @@ internal object KaraokeVersionMatcher {
     private val synthetic = Regex("(?iu)\\b(ai generated|ai karaoke|ai instrumental|ai vocal remov(?:al|er)|vocal remov(?:al|er)|vocals? removed|ai separated|stem separation|demucs|spleeter|uvr|нейросеть|нейросети|удален вокал|удаление вокала)\\b")
     private val alternateArrangement = Regex("(?iu)\\b(piano only|acoustic|orchestral|guitar only|different key|lower key|higher key|male key|female key|remake|remix|8d|mashup)\\b")
     private val cleanMarker = Regex("(?iu)\\b(karaoke version|backing track|instrumental version|original instrumental|official instrumental|без вокала|минусовка)\\b")
+    private val instrumentalMarker = Regex("(?iu)\\b(instrumentals?|инструментал(?:ьная|ьный|ьное)?)\\b")
+    private val karaokeMarker = Regex("(?iu)\\b(karaoke|караоке|backing track)\\b")
+    private val officialInstrumental = Regex("(?iu)\\b(official instrumental|instrumental official|официальная инструментальная версия)\\b")
+
+    // A bare instrumental label is too often a low-quality vocal-removal
+    // upload. Top-result placement cannot override this eligibility rule.
+    private fun acceptableInstrumental(item: SongItem, original: MediaMetadata): Boolean {
+        if (!instrumentalMarker.containsMatchIn(item.title)) return true
+        if (karaokeMarker.containsMatchIn(item.title)) return true
+        return officialInstrumental.containsMatchIn(item.title) &&
+            creator(item, original)?.id in preferredChannels
+    }
+
     fun creator(version: SongItem, original: MediaMetadata? = null): com.nikhil.yt.innertube.models.Artist? {
         val credits = version.artists.filter { candidate ->
             candidate.name.isNotBlank() && candidate.id?.matches(channelId) == true &&
@@ -70,7 +83,7 @@ internal object KaraokeVersionMatcher {
                 item.id.matches(videoId) && item.id != original.id && !item.unavailable &&
                     (!hideExplicit || !item.explicit) && marker.containsMatchIn(item.title) &&
                     !reject.containsMatchIn(item.title) && !synthetic.containsMatchIn(item.title) &&
-                    creator(item, original) != null &&
+                    creator(item, original) != null && acceptableInstrumental(item, original) &&
                     item.duration?.let { abs(it.toLong() - original.duration) <= tolerance } == true &&
                     containsPhrase(words(item.title), title) &&
                     artists.any { artist -> containsPhrase(words(item.title), artist) ||
