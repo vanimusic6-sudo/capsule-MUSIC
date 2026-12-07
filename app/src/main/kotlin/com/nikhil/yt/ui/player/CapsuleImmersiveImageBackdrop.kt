@@ -406,6 +406,18 @@ private fun gaussianWeights(size: Int, sigma: Float) = FloatArray(size * size).a
 private val backdropHorizontalWeights = gaussianWeights(PAGE_COLUMNS, PAGE_COLUMNS * 0.18f)
 private val backdropVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.14f)
 private val legacyBackdropVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.12f)
+// A second, softer optical scale retains broad silhouettes rather than
+// reducing every lower-crop feature to a single colour. Both kernels are static.
+private val frostDetailHorizontalWeights = gaussianWeights(PAGE_COLUMNS, PAGE_COLUMNS * 0.095f)
+private val frostDetailVerticalWeights = gaussianWeights(PAGE_ROWS, PAGE_ROWS * 0.065f)
+
+internal fun immersiveFrostDetailWeight(pageY: Float, stageFraction: Float): Float {
+    if (!pageY.isFinite() || !stageFraction.isFinite()) return 0f
+    val stage = stageFraction.coerceIn(0.35f, 0.75f)
+    val rise = immersiveSmootherStep(stage * 0.70f, stage, pageY)
+    val fall = immersiveSmootherStep(stage, stage + (1f - stage) * 0.86f, pageY)
+    return 0.62f * rise * (1f - fall)
+}
 
 private class SplineAxis(output: Int, source: Int) {
     val indices = IntArray(output * 4)
@@ -603,6 +615,9 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
     val stage = stageFraction.coerceIn(0.35f, 0.75f)
     val raw = FloatArray(PAGE_COLUMNS * PAGE_ROWS * 3)
     val ground = capsuleImmersiveDominantGround(field)
+    // Preserve the established solid-sleeve path exactly: neither white
+    // paper nor black studio backgrounds should acquire a ghost of a subject.
+    val frost = if (ground == null) FloatArray(raw.size) else null
     fun sample(x: Float, y: Float): Color {
         val px = (x * field.width - 0.5f).coerceIn(0f, field.width - 1f)
         val py = (y * field.height - 0.5f).coerceIn(0f, field.height - 1f)
@@ -642,6 +657,24 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
         )
         val i = (y * PAGE_COLUMNS + x) * 3
         raw[i] = color.red; raw[i + 1] = color.green; raw[i + 2] = color.blue
+        if (frost != null) {
+            // Extend only the cleaned lower crop. The bounded, curved
+            // projection changes in both axes, so there are no repeated
+            // scanlines or recognisable upside-down duplicate photographs.
+            // Near the contact it shares the exact colour of the photo map.
+            val depth = ((pageY - stage) / (1f - stage)).coerceIn(0f, 1f)
+            val drift = sin(PI.toFloat() * depth)
+            val xSource = center + 0.075f * drift *
+                sin(2f * PI.toFloat() * (pageX * 0.65f + depth * 0.52f))
+            val ySource = 0.96f - 0.23f * depth + 0.035f * drift * cross
+            val local = sample(xSource, ySource.coerceIn(0.68f, 0.98f))
+            val contact = androidx.compose.ui.graphics.lerp(
+                photo, local, immersiveSmootherStep(stage * 0.76f, stage, pageY),
+            )
+            frost[i] = contact.red
+            frost[i + 1] = contact.green
+            frost[i + 2] = contact.blue
+        }
     }
     val horizontal = FloatArray(raw.size)
     val blurred = FloatArray(raw.size)
@@ -653,6 +686,29 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
     for (y in 0 until PAGE_ROWS) for (x in 0 until PAGE_COLUMNS) for (sy in 0 until PAGE_ROWS) {
         val weight = verticalWeights[y * PAGE_ROWS + sy]
         for (c in 0..2) blurred[(y * PAGE_COLUMNS + x) * 3 + c] += horizontal[(sy * PAGE_COLUMNS + x) * 3 + c] * weight
+    }
+    if (frost != null) {
+        // Reuse the two existing scratch buffers. Blend the intermediate
+        // optical scale into the broad diffusion BEFORE spline reconstruction,
+        // tone response and dithering. Only one immutable texture is rendered.
+        horizontal.fill(0f)
+        raw.fill(0f)
+        for (y in 0 until PAGE_ROWS) for (x in 0 until PAGE_COLUMNS) for (sx in 0 until PAGE_COLUMNS) {
+            val weight = frostDetailHorizontalWeights[x * PAGE_COLUMNS + sx]
+            for (c in 0..2) horizontal[(y * PAGE_COLUMNS + x) * 3 + c] +=
+                frost[(y * PAGE_COLUMNS + sx) * 3 + c] * weight
+        }
+        for (y in 0 until PAGE_ROWS) for (x in 0 until PAGE_COLUMNS) for (sy in 0 until PAGE_ROWS) {
+            val weight = frostDetailVerticalWeights[y * PAGE_ROWS + sy]
+            for (c in 0..2) raw[(y * PAGE_COLUMNS + x) * 3 + c] +=
+                horizontal[(sy * PAGE_COLUMNS + x) * 3 + c] * weight
+        }
+        for (y in 0 until PAGE_ROWS) {
+            val weight = immersiveFrostDetailWeight((y + 0.5f) / PAGE_ROWS, stage)
+            for (i in y * PAGE_COLUMNS * 3 until (y + 1) * PAGE_COLUMNS * 3) {
+                blurred[i] += (raw[i] - blurred[i]) * weight
+            }
+        }
     }
     // Resolve a confidently detected solid surround AFTER spatial diffusion.
     // Otherwise the vertical convolution pulls the foreground's blue/brown

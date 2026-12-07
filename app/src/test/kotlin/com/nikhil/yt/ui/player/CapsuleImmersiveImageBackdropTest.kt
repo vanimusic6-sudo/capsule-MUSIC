@@ -445,6 +445,51 @@ class CapsuleImmersiveImageBackdropTest {
         }
     }
 
+    @Test fun frostedContinuationRetainsSilhouettesNearArtworkAndDissolvesAtFloor() {
+        for (stage in listOf(0.35f, 0.60f, 0.75f)) {
+            assertEquals(0f, immersiveFrostDetailWeight(stage * 0.70f, stage), 0f)
+            assertEquals(0.62f, immersiveFrostDetailWeight(stage, stage), 0.00001f)
+            assertEquals(0f, immersiveFrostDetailWeight(1f, stage), 0f)
+            var previous = immersiveFrostDetailWeight(stage, stage)
+            for (i in 1..1000) {
+                val y = stage + (1f - stage) * i / 1000f
+                val weight = immersiveFrostDetailWeight(y, stage)
+                assertTrue(weight in 0f..0.62f)
+                assertTrue(weight <= previous + 0.00001f)
+                assertTrue("No new opacity shelf", previous - weight < 0.003f)
+                previous = weight
+            }
+        }
+        assertEquals(0f, immersiveFrostDetailWeight(Float.NaN, 0.6f), 0f)
+        assertEquals(0f, immersiveFrostDetailWeight(0.6f, Float.NaN), 0f)
+        // A leafy sleeve with multiple actual colours, not a solid surround.
+        val field = CapsuleColorField(32, 24, List(32 * 24) { i ->
+            val x = i % 32
+            val y = i / 32
+            when {
+                y >= 15 && x in (y - 13)..(y - 7) -> androidx.compose.ui.graphics.Color(0xFF102E26)
+                x < 16 -> androidx.compose.ui.graphics.Color(0xFF64AF38)
+                else -> androidx.compose.ui.graphics.Color(0xFF186F70)
+            }
+        })
+        assertEquals(null, capsuleImmersiveDominantGround(field))
+        val page = capsuleImmersiveImageBackdropBitmap(field, 0.60f).asAndroidBitmap()
+        val repeated = capsuleImmersiveImageBackdropBitmap(field, 0.60f).asAndroidBitmap()
+        assertTrue("Frost is deterministic and has no animation dependency", page.sameAs(repeated))
+        for (y in 160..290) {
+            for (x in listOf(24, 64, 96, 144, 168)) {
+                val p = page.getPixel(x, y)
+                val q = page.getPixel(x, y + 1)
+                assertEquals(255, p ushr 24)
+                for (shift in listOf(0, 8, 16)) {
+                    assertTrue("No horizontal stripe in the lower frost",
+                        abs((p ushr shift and 255) - (q ushr shift and 255)) <= 5)
+                }
+            }
+        }
+        preview(page, "frosted-leaf-continuation")
+    }
+
     private fun preview(bitmap: Bitmap, name: String) {
         val path = File("build/video-morph-preview/$name.png")
         path.parentFile.mkdirs()
