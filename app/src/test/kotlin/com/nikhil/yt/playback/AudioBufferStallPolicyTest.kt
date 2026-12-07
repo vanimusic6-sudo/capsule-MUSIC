@@ -52,6 +52,16 @@ class AudioBufferStallPolicyTest {
             30L * 1024 * 1024, false, false, 2, hasEverBeenReady = false))
     }
 
+    @Test fun initialResolveAndCdnOpenHaveSeparateBoundedGrace() {
+        val p = AudioBufferStallPolicy
+        assertTrue(p.deferInitialRecovery(false, true, 14_000L, 0L))
+        assertTrue(p.deferInitialRecovery(false, false, 24_000L, 7_000L))
+        assertFalse(p.deferInitialRecovery(false, true, 30_000L, 0L))
+        assertFalse(p.deferInitialRecovery(false, false, 45_000L, 1L))
+        assertFalse(p.deferInitialRecovery(false, false, 14_000L, null))
+        assertFalse(p.deferInitialRecovery(true, true, 14_000L, 0L))
+    }
+
     @Test fun stalledAudioWithoutNewBufferCanRefresh() {
         assertTrue(needsRefresh(ahead = 0L, growth = 0L))
         assertTrue(needsRefresh(ahead = 900L, growth = 100L))

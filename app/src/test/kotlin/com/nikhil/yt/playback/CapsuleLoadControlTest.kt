@@ -21,7 +21,7 @@ class CapsuleLoadControlTest {
     fun theRunwayOutlastsASongBySeveralMinutes() {
         assertTrue(
             "${CAPSULE_MIN_BUFFER_MS}ms is not enough runway for long content",
-            CAPSULE_MIN_BUFFER_MS >= 120_000,
+            CAPSULE_MIN_BUFFER_MS >= 300_000,
         )
         assertEquals(
             "the loader must not be allowed to drain below what it fills to",

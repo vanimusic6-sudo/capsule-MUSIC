@@ -13,6 +13,18 @@ class CapsuleVideoFastStartPolicyTest {
         assertEquals(4_600L, CapsuleVideoFastStartPolicy.primaryBudgetMs(1080))
         assertTrue(CapsuleVideoFastStartPolicy.primaryBudgetMs(720) < 4_000L)
     }
+    @Test fun coldSessionGetsOneRealisticBudgetAndWarmSessionReturnsToFastPath() {
+        val health = CapsuleVideoPrimaryRouteHealth({ 1_000L })
+        assertEquals(9_500L, health.primaryBudgetMs("a", 720))
+        health.onWebCompleted()
+        assertEquals(9_500L, health.primaryBudgetMs("a", 720))
+        health.onWebResolved()
+        assertEquals(3_800L, health.primaryBudgetMs("a", 720))
+        health.onWebDeadline("clip")
+        assertEquals(9_500L, health.primaryBudgetMs("a", 720))
+        assertEquals(9_500L, health.primaryBudgetMs("b", 720))
+    }
+
     @Test fun twoDistinctWebDeadlinesTemporarilyPreferTheFallback() {
         var now = 1_000L
         val health = CapsuleVideoPrimaryRouteHealth({ now }, cooldownMs = 30_000L)

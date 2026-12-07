@@ -7,14 +7,14 @@ import org.junit.Test
 class CapsuleVideoBufferPolicyTest {
     @Test fun startupRemainsFastWhileVideoBuildsResilienceAfterFirstFrame() {
         assertTrue(CAPSULE_VIDEO_START_BUFFER_MS in 1_500..2_000)
-        assertTrue(CAPSULE_VIDEO_MIN_BUFFER_MS >= 12_000)
-        assertTrue(CAPSULE_VIDEO_MAX_BUFFER_MS >= CAPSULE_VIDEO_MIN_BUFFER_MS * 2)
+        assertTrue(CAPSULE_VIDEO_MIN_BUFFER_MS >= 90_000)
+        assertTrue(CAPSULE_VIDEO_MAX_BUFFER_MS == CAPSULE_VIDEO_MIN_BUFFER_MS)
     }
 
     @Test fun rebufferWaitsForUsefulRunwayWithoutAllocatingAnUnboundedQueue() {
         assertTrue(CAPSULE_VIDEO_REBUFFER_MS >= 5_000)
         assertTrue(CAPSULE_VIDEO_REBUFFER_MS < CAPSULE_VIDEO_MIN_BUFFER_MS)
         assertTrue(CAPSULE_VIDEO_TARGET_BUFFER_BYTES in
-            8 * 1024 * 1024..32 * 1024 * 1024)
+            8 * 1024 * 1024..48 * 1024 * 1024)
     }
 }

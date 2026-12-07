@@ -22,7 +22,7 @@ import androidx.media3.exoplayer.LoadControl
  */
 
 /**
- * Three minutes of runway, not fifty seconds.
+ * Five minutes of runway, not fifty seconds.
  *
  * Fifty seconds is ample for a song, and a song is what this was tuned on. An hour-long episode on
  * a link that is only just fast enough is a different problem: a capture of one showed the CDN
@@ -30,12 +30,12 @@ import androidx.media3.exoplayer.LoadControl
  * had been buffered ahead. With fifty seconds of runway that lasts under a minute, and from then on
  * it stalls every few seconds for the rest of the episode.
  *
- * Three minutes does not create bandwidth and does not rescue a link that is slow for an hour. What
+ * Five minutes does not create bandwidth and does not rescue a link that is slow for an hour. What
  * it does is let a link that is *intermittently* fast bank the good stretches and spend them on the
  * bad ones, which is the actual shape of a mobile connection. It costs a few megabytes of memory.
  */
-internal const val CAPSULE_MIN_BUFFER_MS = 180_000
-internal const val CAPSULE_MAX_BUFFER_MS = 180_000
+internal const val CAPSULE_MIN_BUFFER_MS = 300_000
+internal const val CAPSULE_MAX_BUFFER_MS = 300_000
 internal const val CAPSULE_BUFFER_FOR_PLAYBACK_MS = 2_500
 
 /**
@@ -50,13 +50,13 @@ internal const val CAPSULE_BUFFER_FOR_PLAYBACK_MS = 2_500
 internal const val CAPSULE_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000
 
 /**
- * Enough bytes for the three minutes above at any bitrate Capsule plays.
+ * Enough bytes for the five minutes above at any bitrate Capsule plays.
  *
  * Media3 stops loading at whichever of the two limits it reaches first, and its own default for an
  * audio-only track is 832 kB — about fifty seconds of 160 kbit/s Opus, which is why raising only
  * the duration would have changed nothing at all.
  */
-internal const val CAPSULE_TARGET_BUFFER_BYTES = 6 * 1024 * 1024
+internal const val CAPSULE_TARGET_BUFFER_BYTES = 10 * 1024 * 1024
 
 internal fun createCapsuleLoadControl(): LoadControl =
     DefaultLoadControl

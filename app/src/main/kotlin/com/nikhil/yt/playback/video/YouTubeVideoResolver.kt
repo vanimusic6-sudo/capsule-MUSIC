@@ -382,10 +382,14 @@ object YouTubeVideoResolver {
             // Access denial and rate-limit exceptions must propagate, not rotate clients.
             suspend fun webCandidate(): CapsuleResolvedVideo? {
                 var finished = false
-                val candidate = withTimeoutOrNull(CapsuleVideoFastStartPolicy.primaryBudgetMs(quality.maxHeight)) {
+                val budgetMs = primaryRouteHealth.primaryBudgetMs(
+                    CapsuleInnerTubeXPlayer.sessionIdentity(), quality.maxHeight,
+                )
+                val candidate = withTimeoutOrNull(budgetMs) {
                     CapsuleWebVideoResolver.resolve(videoId, quality).also { finished = true }
                 }
-                if (finished) primaryRouteHealth.onWebCompleted()
+                if (candidate != null && candidate.delivery != CapsuleVideoDelivery.SABR) primaryRouteHealth.onWebResolved()
+                else if (finished) primaryRouteHealth.onWebCompleted()
                 else primaryRouteHealth.onWebDeadline(videoId)
                 return candidate?.takeUnless { it.delivery == CapsuleVideoDelivery.SABR }
             }

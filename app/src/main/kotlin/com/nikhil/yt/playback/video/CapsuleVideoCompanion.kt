@@ -68,12 +68,13 @@ internal const val CAPSULE_SOUND_RAMP_STEPS = 5
  * The VIDEO player has its own independent network/CDN and must hold enough
  * ahead to survive a brief VPN hand-off without repeatedly starving its
  * soundtrack. The old 6–20s window and 3s rebuffer target were tuned for
- * ideal networks; keep first-frame startup at 1s while banking up to 45s once
- * playback begins. A modest initial 1.8s runway avoids rapid first-second
+ * ideal networks; keep first-frame startup at 1.8s while banking up to 90s
+ * within the bounded byte target. Equal low/high time targets keep loading
+ * whenever the buffer falls below target. A modest initial runway avoids rapid first-second
  * underruns during CDN window handover. This does not affect AUDIO's buffer.
  */
-internal const val CAPSULE_VIDEO_MIN_BUFFER_MS = 30_000
-internal const val CAPSULE_VIDEO_MAX_BUFFER_MS = 75_000
+internal const val CAPSULE_VIDEO_MIN_BUFFER_MS = 90_000
+internal const val CAPSULE_VIDEO_MAX_BUFFER_MS = 90_000
 internal const val CAPSULE_VIDEO_START_BUFFER_MS = 1_800
 // Must allow a full 12s HTTP read timeout before the watchdog retires startup.
 internal const val CAPSULE_VIDEO_STARTUP_IDLE_MS = 25_000L
@@ -83,7 +84,7 @@ internal const val CAPSULE_VIDEO_REBUFFER_MS = 5_000
 // Allow the 12s transport read deadline and one loader reconnect to complete.
 internal const val CAPSULE_VIDEO_REBUFFER_IDLE_MS = 20_000L
 internal const val CAPSULE_VIDEO_REBUFFER_HARD_MS = 30_000L
-internal const val CAPSULE_VIDEO_TARGET_BUFFER_BYTES = 32 * 1024 * 1024
+internal const val CAPSULE_VIDEO_TARGET_BUFFER_BYTES = 48 * 1024 * 1024
 
 /**
  * Learn only the measured READY latency of successfully prepared VIDEO.

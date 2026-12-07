@@ -12,7 +12,9 @@ import android.os.SystemClock
  * AUDIO, bot checks, signed URL validation and per-route cancellation stay intact.
  */
 internal object CapsuleVideoFastStartPolicy {
-    fun primaryBudgetMs(maxHeight: Int?): Long = when {
+    const val COLD_PRIMARY_BUDGET_MS = 9_500L
+
+    fun primaryBudgetMs(maxHeight: Int?, cold: Boolean = false): Long = if (cold) COLD_PRIMARY_BUDGET_MS else when {
         maxHeight == null || maxHeight <= 480 -> 3_200L
         maxHeight <= 720 -> 3_800L
         maxHeight <= 1080 -> 4_600L
@@ -38,15 +40,28 @@ internal class CapsuleVideoPrimaryRouteHealth(
     private var lastTimedOutVideo: String? = null
     private var consecutiveDistinctDeadlines = 0
     private var bypassUntilMs = 0L
+    private var resolvedOnSession = false
 
     @Synchronized fun shouldTryWeb(sessionIdentity: Any): Boolean {
         if (session != sessionIdentity) {
             session = sessionIdentity
+            resolvedOnSession = false
             lastTimedOutVideo = null
             consecutiveDistinctDeadlines = 0
             bypassUntilMs = 0L
         }
         return nowMs() >= bypassUntilMs
+    }
+
+    @Synchronized fun primaryBudgetMs(sessionIdentity: Any, maxHeight: Int?): Long {
+        shouldTryWeb(sessionIdentity)
+        return CapsuleVideoFastStartPolicy.primaryBudgetMs(maxHeight,
+            cold = !resolvedOnSession || lastTimedOutVideo != null)
+    }
+
+    @Synchronized fun onWebResolved() {
+        resolvedOnSession = true
+        onWebCompleted()
     }
 
     /** A prompt result (including no formats) is not a transport timeout. */

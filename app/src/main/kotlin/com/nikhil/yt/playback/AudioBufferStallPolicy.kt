@@ -20,6 +20,23 @@ internal object AudioBufferStallPolicy {
     // Require meaningful progress, but tolerate a temporarily slow mobile CDN.
     const val MIN_BUFFER_GROWTH_MS = 1_200L
     const val MAX_AUTOMATIC_REFRESHES_PER_TRACK = 2
+    // The foreground extractor has an 18s deadline, plus scheduling and a
+    // subsequent bounded CDN open. Initial starvation is not yet rebuffering.
+    const val INITIAL_RESOLVE_GRACE_MS = 30_000L
+    const val POST_RESOLVE_OPEN_GRACE_MS = 12_000L
+    const val INITIAL_HARD_GRACE_MS = 45_000L
+
+    fun deferInitialRecovery(
+        hasEverBeenReady: Boolean,
+        resolving: Boolean,
+        elapsedMs: Long,
+        sinceResolveObservedMs: Long?,
+    ): Boolean {
+        if (hasEverBeenReady || elapsedMs !in 0 until INITIAL_HARD_GRACE_MS) return false
+        return (resolving && elapsedMs < INITIAL_RESOLVE_GRACE_MS) ||
+            (!resolving && sinceResolveObservedMs != null &&
+                sinceResolveObservedMs in 0 until POST_RESOLVE_OPEN_GRACE_MS)
+    }
 
     // A real rebuffer with almost no growth on an hour-long track may be a
     // paced CDN body rather than a rejected /player response. Promote Direct

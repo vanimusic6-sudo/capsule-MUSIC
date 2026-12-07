@@ -1690,6 +1690,7 @@ class MusicService :
         }
         audioBufferStallWatchJob = scope.launch {
             val bufferingStartedAtMs = android.os.SystemClock.elapsedRealtime()
+            var lastResolveObservedAtMs: Long? = null
             delay(firstWaitMs)
             while (true) {
                 // Measure whether the source actually gained a playable cushion, not whether a
@@ -1711,6 +1712,21 @@ class MusicService :
                     audioResolveCoordinator.cancelMedia(id) { playbackUrlCache.remove(id) }
                     pausePlaybackFor("audio-stall-access-stop")
                     return@launch
+                }
+                val now = android.os.SystemClock.elapsedRealtime()
+                val resolving = audioResolveCoordinator.hasInFlight(id)
+                if (resolving) lastResolveObservedAtMs = now
+                if (AudioBufferStallPolicy.deferInitialRecovery(
+                        hasEverBeenReady = audioBufferLastReadyMediaId == id,
+                        resolving = resolving,
+                        elapsedMs = now - bufferingStartedAtMs,
+                        sinceResolveObservedMs = lastResolveObservedAtMs?.let { now - it },
+                    )
+                ) {
+                    // The real resolve owns its own deadline; don't cancel it
+                    // just before its first URL or immediately on the next CDN open.
+                    delay(AudioBufferStallPolicy.SAMPLE_WINDOW_MS)
+                    continue
                 }
                 val bufferedAheadMs = AudioBufferStallPolicy.currentItemHeadroomMs(player.bufferedPosition, player.currentPosition)
                 val growthMs = (player.bufferedPosition - beforeBufferedPositionMs).coerceAtLeast(0L)
