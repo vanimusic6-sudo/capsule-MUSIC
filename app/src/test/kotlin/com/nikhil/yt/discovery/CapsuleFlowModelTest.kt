@@ -31,6 +31,28 @@ class CapsuleFlowModelTest {
         assertEquals(0.5, model.seedAffinity("x", listOf("Bad"), 21), 0.0)
     }
 
+    @Test fun rareLikesCarryMoreEvidenceAndAbsenceIsNeutral() {
+        assertTrue(CapsuleFlowModel.rareLikeWeight(3, 300) > CapsuleFlowModel.rareLikeWeight(200, 300))
+        val like = CapsuleFlowModel.Like("fav", listOf("A"))
+        val once = CapsuleFlowModel.train(emptyList(), now, listOf(like))
+        val duplicate = CapsuleFlowModel.train(emptyList(), now, listOf(like, like))
+        assertTrue(once.seedAffinity("fav", listOf("A"), 21) > 0.5)
+        assertEquals(once.seedAffinity("fav", listOf("A"), 21), duplicate.seedAffinity("fav", listOf("A"), 21), 0.0)
+        assertEquals(0.5, once.seedAffinity("x", listOf("Unknown"), 21), 0.0)
+    }
+
+    @Test fun activeSessionAndDurationUseObservedCompletion() {
+        val history = List(6) { obs("short$it", "A", duration = 100, ms = 100000, time = now.minusMinutes(2L * it + 1)) } +
+            List(6) { obs("long$it", "B", duration = 500, ms = 35000, time = now.minusDays(1).minusMinutes(it.toLong())) }
+        val model = CapsuleFlowModel.train(history, now)
+        assertTrue(model.sessionMinutes >= 10)
+        assertTrue(model.durationAffinity(100) > model.durationAffinity(500))
+        assertEquals(0.5, model.durationAffinity(null), 0.0)
+        val expired = CapsuleFlowModel.train(history, now.plusHours(1))
+        assertEquals(0L, expired.sessionMinutes)
+        assertTrue(model.seedAffinity("x", listOf("A"), 21) > expired.seedAffinity("x", listOf("A"), 21))
+    }
+
     @Test fun contextIsLearnedButNeverOverridesLongTermTasteEntirely() {
         val morning = now.minusDays(1).withHour(8)
         val night = now.minusHours(1)

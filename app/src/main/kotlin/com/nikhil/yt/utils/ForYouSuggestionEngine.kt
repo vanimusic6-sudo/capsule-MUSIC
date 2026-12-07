@@ -86,6 +86,7 @@ class ForYouSuggestionEngine @Inject constructor(
         playCount: Int,
         skipMap: Map<String, SongSkipEntity>,
         likedIds: Set<String>,
+        likeWeight: Double,
         recentIds: Set<String>,
         timeOfDay: String,
     ): Float {
@@ -93,15 +94,17 @@ class ForYouSuggestionEngine @Inject constructor(
             RecommendationScore.calculate(
                 totalPlayTimeMs = windowPlayTimeMs,
                 durationSeconds = song.song.duration,
-                skipCount = skipMap[song.id]?.skipCount ?: 0,
-                liked = song.id in likedIds,
+                skipCount = skipMap[song.id]?.takeIf { System.currentTimeMillis() - it.lastSkippedAt in 0L..(90L * 86_400_000L) }?.skipCount ?: 0,
+                liked = false,
                 recent = song.id in recentIds,
                 timeOfDay = timeOfDay,
             )
         // Repeat count is a separate signal from raw play time: deliberately replaying a track
         // should matter more than leaving one very long track running once.
         val repeatBonus = (ln(1.0 + playCount.coerceAtLeast(0)) * 0.9).toFloat()
-        return base + repeatBonus
+        // Rare likes are explicit evidence. The absence of a like costs nothing.
+        val explicitBonus = if (song.id in likedIds) likeWeight.toFloat() * 1.5f else 0f
+        return base + repeatBonus + explicitBonus
     }
 
     /**
@@ -119,7 +122,8 @@ class ForYouSuggestionEngine @Inject constructor(
             database.mostPlayedSongsStats(fromTimeStamp, limit = 100)
                 .first()
                 .associateBy { it.id }
-        val likedIds = database.likedSongsByPlayTimeAsc().first().map { it.id }.toSet()
+        val likedSongs = database.likedSongsByPlayTimeAsc().first()
+        val likedIds = likedSongs.map { it.id }.toSet()
         val skipMap = database.getAllSkips().first().associateBy { it.songId }
         val events = database.flowTrainingEvents(CapsuleFlowModel.MAX_OBSERVATIONS)
         val recentIds = events.take(24).map { it.song.id }.toSet()
@@ -135,23 +139,28 @@ class ForYouSuggestionEngine @Inject constructor(
             CapsuleFlowModel.train(events.map { event ->
                 CapsuleFlowModel.Observation(event.song.id, event.song.artists.map { it.name },
                     event.song.song.duration, event.event.playTime, event.event.timestamp)
-            }, now)
+            }, now, likedSongs.sortedByDescending { it.song.likedDate }.map {
+                CapsuleFlowModel.Like(it.id, it.artists.map { artist -> artist.name })
+            })
         }
-        val heardIds = allSongs.mapTo(hashSetOf()) { it.id }
+        val heardIds = (allSongs.map { it.id } + events.map { it.song.id } + likedIds).toHashSet()
         val seedSongs =
-            allSongs
+            (allSongs + likedSongs.takeLast(100)).distinctBy { it.id }
+                .filter { !it.song.isLocal && (!hideExplicit || !it.song.explicit) }
                 .mapNotNull { song ->
-                    val stats = statsById[song.id] ?: return@mapNotNull null
-                    val windowPlayTime = stats.timeListened ?: 0L
-                    if (!hasEnoughListeningEvidence(song, stats.songCountListened, windowPlayTime)) {
+                    val stats = statsById[song.id]
+                    val windowPlayTime = stats?.timeListened ?: 0L
+                    val playCount = stats?.songCountListened ?: 0
+                    if (song.id !in likedIds && !hasEnoughListeningEvidence(song, playCount, windowPlayTime)) {
                         return@mapNotNull null
                     }
                     song to scoreSong(
                         song = song,
                         windowPlayTimeMs = windowPlayTime,
-                        playCount = stats.songCountListened,
+                        playCount = playCount,
                         skipMap = skipMap,
                         likedIds = likedIds,
+                        likeWeight = model.likeWeight,
                         recentIds = recentIds,
                         timeOfDay = timeOfDay,
                     ) * (0.7f + 0.6f * model.seedAffinity(song.id, song.artists.map { it.name }, now.hour).toFloat())
@@ -202,7 +211,7 @@ class ForYouSuggestionEngine @Inject constructor(
                         .take(14)
                 val seedAffinity = model.seedAffinity(seed.id, seed.artists.map { it.name }, now.hour)
                 val ranked = bucket.withIndex().sortedByDescending { (rank, song) ->
-                    model.candidateScore(song.artists.map { it.name }, seedAffinity, rank, now.hour)
+                    model.candidateScore(song.artists.map { it.name }, seedAffinity, rank, now.hour, song.duration)
                 }.map { it.value }
                 if (ranked.isNotEmpty()) relatedBuckets += ranked
             } catch (cancelled: CancellationException) {
