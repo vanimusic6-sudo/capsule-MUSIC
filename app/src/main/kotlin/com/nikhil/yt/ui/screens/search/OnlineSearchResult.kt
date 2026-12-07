@@ -496,7 +496,7 @@ fun OnlineSearchResult(
                 if (viewModel.hasSearchMix && viewModel.podcastIntent == null) {
                     item(key = "dynamic-mix") {
                         SearchCollectionCard(viewModel.query, stringResource(R.string.start_mix),
-                            viewModel.mixSeeds.mapNotNull { it.thumbnail } + playlists.map { it.thumbnail }, R.drawable.radio) {
+                            viewModel.mixSeeds.mapNotNull { it.thumbnail } + playlists.mapNotNull { it.thumbnail }, R.drawable.radio) {
                             viewModel.openSearchMix()
                             mixOpen = true
                             coroutineScope.launch { listState.scrollToItem(0) }
