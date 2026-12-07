@@ -159,10 +159,12 @@ internal class ResolvingAudioDownloader(
                     }
                     val limit = if (status == 410) expiredUrlRecoveries >= 1 else recoveries >= MAX_RECOVERIES
                     if (limit || !recover(playback, failure)) {
-                        if (status == 410) {
-                            if (limit) recover(playback, failure)
-                            terminalRefusal = failure
-                        }
+                        if (status == 410 && limit) recover(playback, failure)
+                        // Once the lifetime retry budget is exhausted, a Media3
+                        // retry must not open a fresh resolver/transfer cycle.
+                        // A transient failure declined by recover() before that
+                        // limit can still be retried by DownloadManager.
+                        if (limit || status == 410) terminalRefusal = failure
                         throw failure
                     }
                     if (status == 410) expiredUrlRecoveries++ else recoveries++

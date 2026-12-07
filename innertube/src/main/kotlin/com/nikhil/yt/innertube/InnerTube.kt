@@ -32,6 +32,10 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import java.net.Proxy
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import javax.net.ssl.SSLException
+import java.net.ProtocolException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.*
@@ -230,9 +234,15 @@ class InnerTube(injectedClient: HttpClient? = null) {
         var currentDelay = initialDelay
         var attempt = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             try {
                 return block()
             } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                // TLS and protocol failures are not transient transport errors.
+                // Do not multiply requests on a failed security handshake.
+                if (generateSequence(e as Throwable?) { it.cause }.take(12)
+                        .any { it is SSLException || it is ProtocolException }) throw e
                 attempt++
                 if (attempt >= maxAttempts) throw e
                 delay(currentDelay)
@@ -344,7 +354,15 @@ class InnerTube(injectedClient: HttpClient? = null) {
                                 .bodyAsText()
                         }
                     parsePlayerBootstrapConfig(html, client)
-                }.getOrElse {
+                }.getOrElse { failure ->
+                    // A bootstrap refusal is not missing optional metadata.
+                    // Preserve the server's denial for the caller instead of
+                    // immediately issuing another player request.
+                    val causes = generateSequence(failure as Throwable?) { it.cause }.take(12).toList()
+                    if (causes.any {
+                            it is SSLException || it is ProtocolException ||
+                                (it is ResponseException && it.response.status.value in setOf(401, 403, 429))
+                        }) throw failure
                     PlayerBootstrapConfig.EMPTY
                 }
 

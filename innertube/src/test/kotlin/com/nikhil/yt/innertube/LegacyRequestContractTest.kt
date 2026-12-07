@@ -47,6 +47,24 @@ class LegacyRequestContractTest {
         } finally { client.close() }
     }
 
+    @Test fun securityHandshakeAndProtocolErrorsDoNotRetry() = runBlocking {
+        for (failure in listOf(
+            javax.net.ssl.SSLHandshakeException("certificate rejected"),
+            java.net.ProtocolException("invalid HTTP response"),
+            IOException("wrapped TLS error", javax.net.ssl.SSLException("TLS failure")),
+        )) {
+            var requests = 0
+            val client = HttpClient(MockEngine { requests++; throw failure }) {
+                install(ContentNegotiation) { json() }
+                defaultRequest { url("https://music.youtube.com/youtubei/v1/") }
+            }
+            try {
+                assertTrue(runCatching { InnerTube(client).browse(YouTubeClient.WEB_REMIX, "browse") }.isFailure)
+                assertEquals(1, requests)
+            } finally { client.close() }
+        }
+    }
+
     @Test fun cancellationEscapesResultWrappers() {
         val cancellation = CancellationException("obsolete request")
         val thrown = assertThrows(CancellationException::class.java) {
