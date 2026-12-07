@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">全部</string>
+    <string name="capsule_search_songs">歌曲</string>
+    <string name="capsule_search_videos">视频</string>
+    <string name="capsule_search_albums">专辑</string>
+    <string name="capsule_search_artists">艺人</string>
+    <string name="capsule_search_playlists">播放列表</string>
+    <string name="capsule_search_community">社区播放列表</string>
+    <string name="capsule_search_featured">精选播放列表</string>
+    <string name="capsule_search_top">热门结果</string>
+    <string name="capsule_search_podcasts">播客</string>
+    <string name="capsule_search_episodes">单集</string>
+    <string name="capsule_search_more">更多结果</string>
+    <string name="capsule_search_back">返回</string>
+</resources>

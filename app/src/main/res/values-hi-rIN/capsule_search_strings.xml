@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">सभी</string>
+    <string name="capsule_search_songs">गाने</string>
+    <string name="capsule_search_videos">वीडियो</string>
+    <string name="capsule_search_albums">एल्बम</string>
+    <string name="capsule_search_artists">कलाकार</string>
+    <string name="capsule_search_playlists">प्लेलिस्ट</string>
+    <string name="capsule_search_community">समुदाय की प्लेलिस्ट</string>
+    <string name="capsule_search_featured">चुनिंदा प्लेलिस्ट</string>
+    <string name="capsule_search_top">शीर्ष परिणाम</string>
+    <string name="capsule_search_podcasts">पॉडकास्ट</string>
+    <string name="capsule_search_episodes">एपिसोड</string>
+    <string name="capsule_search_more">और परिणाम</string>
+    <string name="capsule_search_back">वापस</string>
+</resources>

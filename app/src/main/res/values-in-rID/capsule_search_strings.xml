@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">Semua</string>
+    <string name="capsule_search_songs">Lagu</string>
+    <string name="capsule_search_videos">Video</string>
+    <string name="capsule_search_albums">Album</string>
+    <string name="capsule_search_artists">Artis</string>
+    <string name="capsule_search_playlists">Playlist</string>
+    <string name="capsule_search_community">Playlist komunitas</string>
+    <string name="capsule_search_featured">Playlist pilihan</string>
+    <string name="capsule_search_top">Hasil teratas</string>
+    <string name="capsule_search_podcasts">Podcast</string>
+    <string name="capsule_search_episodes">Episode</string>
+    <string name="capsule_search_more">Hasil lainnya</string>
+    <string name="capsule_search_back">Kembali</string>
+</resources>

@@ -101,6 +101,7 @@ internal fun enrichSearchSummaryArtists(summaries: List<SearchSummary>): List<Se
 data class SearchSummary(
     val title: String,
     val items: List<YTItem>,
+    val isTopResult: Boolean = false,
 )
 
 /**
@@ -155,8 +156,7 @@ data class SearchSummaryPage(
         if (enabled) {
             SearchSummaryPage(
                 summaries.mapNotNull { s ->
-                    SearchSummary(
-                        title = s.title,
+                    s.copy(
                         items =
                             s.items.filterExplicit().ifEmpty {
                                 return@mapNotNull null
@@ -172,8 +172,7 @@ data class SearchSummaryPage(
         if (enabled) {
             SearchSummaryPage(
                 summaries.mapNotNull { s ->
-                    SearchSummary(
-                        title = s.title,
+                    s.copy(
                         items = s.items.filterVideo().ifEmpty { return@mapNotNull null },
                     )
                 },

@@ -193,7 +193,8 @@ object YouTube {
 
                             SearchSummary(
                                 title = renderer.header?.musicCardShelfHeaderBasicRenderer?.title?.runs?.firstOrNull()?.text ?: "Top result",
-                                items = mergeSearchSameVideoCredits(listOfNotNull(topItem) + subItems)
+                                items = mergeSearchSameVideoCredits(listOfNotNull(topItem) + subItems),
+                                isTopResult = true,
                             )
                         }
 
@@ -284,7 +285,7 @@ object YouTube {
                 shelf.contents.orEmpty().getItems().mapNotNull {
                     SearchPage.toYTItem(it, selectedFromVideoResults = filter == SearchFilter.FILTER_VIDEO)
                 }
-            }),
+            }).let { if (filter == SearchFilter.FILTER_EPISODE) it.filterIsInstance<SongItem>() else it },
             continuation = shelves.lastOrNull { it.continuations?.getContinuation() != null }
                 ?.continuations?.getContinuation(),
         )
@@ -1343,6 +1344,8 @@ object YouTube {
         companion object {
             val FILTER_SONG = SearchFilter("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
             val FILTER_VIDEO = SearchFilter("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D")
+            // YouTube's Episodes filter, also used by GPL-3.0 Metrolist (Models.kt).
+            val FILTER_EPISODE = SearchFilter("EgWKAQJIAWoKEAkQChAFEAMQBA%3D%3D")
             val FILTER_ALBUM = SearchFilter("EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D")
             val FILTER_ARTIST = SearchFilter("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D")
             val FILTER_FEATURED_PLAYLIST = SearchFilter("EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ%3D")

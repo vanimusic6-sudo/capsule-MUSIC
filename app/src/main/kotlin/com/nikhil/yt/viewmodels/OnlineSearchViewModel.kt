@@ -35,6 +35,8 @@ import com.nikhil.yt.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +52,7 @@ constructor(
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     val query = savedStateHandle.get<String>("query")!!
+    internal val podcastIntent = podcastSearchIntent(query)
     val filter = MutableStateFlow<YouTube.SearchFilter?>(null)
     // The default Results tab is published atomically. A one-shelf response
     // must never appear as a finished search and then push everything down.
@@ -81,6 +84,10 @@ constructor(
                 if (selectedFilter == null || viewStateMap[selectedFilter.value] != null) {
                     return@collectLatest
                 }
+                if (selectedFilter == YouTube.SearchFilter.FILTER_EPISODE && podcastIntent != null) {
+                    summaryJob?.join()
+                    if (viewStateMap[selectedFilter.value] != null) return@collectLatest
+                }
                 YouTube.search(query, selectedFilter)
                     .onSuccess { result ->
                         val hideExplicit = withContext(Dispatchers.IO) {
@@ -110,14 +117,24 @@ constructor(
                     context.dataStore.get(HideExplicitKey, false)
                 }
                 // This callback is diagnostic only; it does NOT change UI state.
-                val response = withContext(Dispatchers.Default) {
+                val (response, episodePage) = supervisorScope {
+                    val episodes = podcastIntent?.let {
+                        async(Dispatchers.IO) { YouTube.search(query, YouTube.SearchFilter.FILTER_EPISODE).getOrNull() }
+                    }
+                    val summary = withContext(Dispatchers.Default) {
                     YouTube.searchSummary(query, onPrimary = { primary ->
                         if (GlobalLog.isEnabled) {
                             GlobalLog.append(Log.DEBUG, "SearchLatency",
                                 "primaryMs=${SystemClock.elapsedRealtime() - startedAt} shelves=${primary.summaries.size}")
                         }
                     })
-                }.getOrThrow()
+                    }.getOrThrow()
+                    summary to episodes?.await()
+                }
+                episodePage?.let {
+                    viewStateMap[YouTube.SearchFilter.FILTER_EPISODE.value] =
+                        ItemsPage(it.items.distinctBy { item -> item.id }.filterExplicit(hideExplicit), it.continuation)
+                }
                 val completed = withContext(Dispatchers.Default) {
                     val filtered = response.filterExplicit(hideExplicit)
                     filtered.withFilteredSongCredits(
@@ -175,10 +192,10 @@ constructor(
         experimentalResults.clear()
     }
 
-    fun loadMore() {
+    fun loadMore(filterOverride: YouTube.SearchFilter? = null) {
         if (loadMoreJob?.isActive == true) return
 
-        val filterValue = filter.value?.value ?: return
+        val filterValue = (filterOverride ?: filter.value)?.value ?: return
         val viewState = viewStateMap[filterValue] ?: return
         val continuation = viewState.continuation ?: return
 
@@ -189,10 +206,13 @@ constructor(
                         continuation,
                         selectedFromVideoResults = filterValue == YouTube.SearchFilter.FILTER_VIDEO.value,
                     ).getOrNull() ?: return@launch
+                val hideExplicit = withContext(Dispatchers.IO) { context.dataStore.get(HideExplicitKey, false) }
+                val newItems = if (filterValue == YouTube.SearchFilter.FILTER_EPISODE.value)
+                    searchResult.items.filterIsInstance<SongItem>() else searchResult.items
                 viewStateMap[filterValue] =
                     ItemsPage(
-                        (viewState.items + searchResult.items).distinctBy { it.id },
-                        searchResult.continuation,
+                        (viewState.items + newItems).distinctBy { it.id }.filterExplicit(hideExplicit),
+                        searchResult.continuation?.takeUnless { it == continuation },
                     )
             }
     }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">All</string>
+    <string name="capsule_search_songs">Songs</string>
+    <string name="capsule_search_videos">Videos</string>
+    <string name="capsule_search_albums">Albums</string>
+    <string name="capsule_search_artists">Artists</string>
+    <string name="capsule_search_playlists">Playlists</string>
+    <string name="capsule_search_community">Community playlists</string>
+    <string name="capsule_search_featured">Featured playlists</string>
+    <string name="capsule_search_top">Top results</string>
+    <string name="capsule_search_podcasts">Podcasts</string>
+    <string name="capsule_search_episodes">Episodes</string>
+    <string name="capsule_search_more">More results</string>
+    <string name="capsule_search_back">Back</string>
+</resources>

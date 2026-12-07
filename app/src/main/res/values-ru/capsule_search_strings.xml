@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">Все</string>
+    <string name="capsule_search_songs">Песни</string>
+    <string name="capsule_search_videos">Видео</string>
+    <string name="capsule_search_albums">Альбомы</string>
+    <string name="capsule_search_artists">Исполнители</string>
+    <string name="capsule_search_playlists">Плейлисты</string>
+    <string name="capsule_search_community">Плейлисты сообщества</string>
+    <string name="capsule_search_featured">Рекомендуемые плейлисты</string>
+    <string name="capsule_search_top">Топ результатов</string>
+    <string name="capsule_search_podcasts">Подкасты</string>
+    <string name="capsule_search_episodes">Эпизоды</string>
+    <string name="capsule_search_more">Ещё результаты</string>
+    <string name="capsule_search_back">Назад</string>
+</resources>

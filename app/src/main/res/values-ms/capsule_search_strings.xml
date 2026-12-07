@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">Semua</string>
+    <string name="capsule_search_songs">Lagu</string>
+    <string name="capsule_search_videos">Video</string>
+    <string name="capsule_search_albums">Album</string>
+    <string name="capsule_search_artists">Artis</string>
+    <string name="capsule_search_playlists">Senarai main</string>
+    <string name="capsule_search_community">Senarai main komuniti</string>
+    <string name="capsule_search_featured">Senarai main pilihan</string>
+    <string name="capsule_search_top">Hasil teratas</string>
+    <string name="capsule_search_podcasts">Podcast</string>
+    <string name="capsule_search_episodes">Episod</string>
+    <string name="capsule_search_more">Hasil lain</string>
+    <string name="capsule_search_back">Kembali</string>
+</resources>

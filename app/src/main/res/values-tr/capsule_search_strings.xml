@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">Tümü</string>
+    <string name="capsule_search_songs">Şarkılar</string>
+    <string name="capsule_search_videos">Videolar</string>
+    <string name="capsule_search_albums">Albümler</string>
+    <string name="capsule_search_artists">Sanatçılar</string>
+    <string name="capsule_search_playlists">Oynatma listeleri</string>
+    <string name="capsule_search_community">Topluluk oynatma listeleri</string>
+    <string name="capsule_search_featured">Öne çıkan oynatma listeleri</string>
+    <string name="capsule_search_top">En iyi sonuçlar</string>
+    <string name="capsule_search_podcasts">Podcast\'ler</string>
+    <string name="capsule_search_episodes">Bölümler</string>
+    <string name="capsule_search_more">Daha fazla sonuç</string>
+    <string name="capsule_search_back">Geri</string>
+</resources>

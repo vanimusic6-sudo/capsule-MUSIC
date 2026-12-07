@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">Kõik</string>
+    <string name="capsule_search_songs">Lood</string>
+    <string name="capsule_search_videos">Videod</string>
+    <string name="capsule_search_albums">Albumid</string>
+    <string name="capsule_search_artists">Esitajad</string>
+    <string name="capsule_search_playlists">Esitusloendid</string>
+    <string name="capsule_search_community">Kogukonna esitusloendid</string>
+    <string name="capsule_search_featured">Soovitatud esitusloendid</string>
+    <string name="capsule_search_top">Parimad tulemused</string>
+    <string name="capsule_search_podcasts">Taskuhäälingud</string>
+    <string name="capsule_search_episodes">Episoodid</string>
+    <string name="capsule_search_more">Rohkem tulemusi</string>
+    <string name="capsule_search_back">Tagasi</string>
+</resources>

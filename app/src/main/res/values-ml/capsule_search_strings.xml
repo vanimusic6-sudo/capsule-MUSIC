@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">എല്ലാം</string>
+    <string name="capsule_search_songs">പാട്ടുകൾ</string>
+    <string name="capsule_search_videos">വീഡിയോകൾ</string>
+    <string name="capsule_search_albums">ആൽബങ്ങൾ</string>
+    <string name="capsule_search_artists">കലാകാരന്മാർ</string>
+    <string name="capsule_search_playlists">പ്ലേലിസ്റ്റുകൾ</string>
+    <string name="capsule_search_community">കമ്മ്യൂണിറ്റി പ്ലേലിസ്റ്റുകൾ</string>
+    <string name="capsule_search_featured">തിരഞ്ഞെടുത്ത പ്ലേലിസ്റ്റുകൾ</string>
+    <string name="capsule_search_top">മികച്ച ഫലങ്ങൾ</string>
+    <string name="capsule_search_podcasts">പോഡ്‌കാസ്റ്റുകൾ</string>
+    <string name="capsule_search_episodes">എപ്പിസോഡുകൾ</string>
+    <string name="capsule_search_more">കൂടുതൽ ഫലങ്ങൾ</string>
+    <string name="capsule_search_back">പിന്നോട്ട്</string>
+</resources>

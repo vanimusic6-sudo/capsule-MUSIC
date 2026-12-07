@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">すべて</string>
+    <string name="capsule_search_songs">曲</string>
+    <string name="capsule_search_videos">動画</string>
+    <string name="capsule_search_albums">アルバム</string>
+    <string name="capsule_search_artists">アーティスト</string>
+    <string name="capsule_search_playlists">プレイリスト</string>
+    <string name="capsule_search_community">コミュニティのプレイリスト</string>
+    <string name="capsule_search_featured">おすすめプレイリスト</string>
+    <string name="capsule_search_top">上位の結果</string>
+    <string name="capsule_search_podcasts">ポッドキャスト</string>
+    <string name="capsule_search_episodes">エピソード</string>
+    <string name="capsule_search_more">その他の結果</string>
+    <string name="capsule_search_back">戻る</string>
+</resources>

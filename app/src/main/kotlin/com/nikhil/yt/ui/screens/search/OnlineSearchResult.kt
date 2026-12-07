@@ -5,6 +5,7 @@ import com.nikhil.yt.ui.component.capsulePressClickable
 import com.nikhil.yt.ui.component.capsulePressCombinedClickable
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
@@ -51,6 +52,10 @@ import com.nikhil.yt.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_P
 import com.nikhil.yt.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PLAYLIST
 import com.nikhil.yt.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.nikhil.yt.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
+import com.nikhil.yt.innertube.YouTube.SearchFilter.Companion.FILTER_EPISODE
+import com.nikhil.yt.viewmodels.SearchSectionKind
+import com.nikhil.yt.viewmodels.searchSectionKind
+import com.nikhil.yt.viewmodels.buildSearchCollection
 import com.nikhil.yt.innertube.models.*
 import com.nikhil.yt.models.toMediaMetadata
 import com.nikhil.yt.playback.queues.YouTubeQueue
@@ -63,7 +68,7 @@ import com.nikhil.yt.viewmodels.OnlineSearchViewModel
 import kotlinx.coroutines.launch
 
 private enum class SearchChip {
-    ALL, SONGS, VIDEOS, ALBUMS, ARTISTS, COMMUNITY_PLAYLISTS, FEATURED_PLAYLISTS,
+    ALL, SONGS, VIDEOS, ALBUMS, ARTISTS, COMMUNITY_PLAYLISTS, FEATURED_PLAYLISTS, EPISODES,
     OPENVERSE, ARCHIVE, CCMIXTER, RADIO,
 }
 
@@ -167,6 +172,17 @@ fun OnlineSearchResult(
         derivedStateOf { filter?.value?.let { viewModel.viewStateMap[it] } }
     }
     val searchSummary = viewModel.summaryPage
+    val episodePage = viewModel.viewStateMap[FILTER_EPISODE.value]
+    val collection = remember(searchSummary, episodePage, viewModel.podcastIntent) {
+        searchSummary?.let { buildSearchCollection(it, viewModel.podcastIntent, episodePage?.items.orEmpty()) }
+    }
+    var collectionOpen by remember(viewModel.query) { mutableStateOf(false) }
+    BackHandler(enabled = collectionOpen) {
+        collectionOpen = false
+        coroutineScope.launch { listState.scrollToItem(0) }
+    }
+    val collectionTitle = if (viewModel.podcastIntent != null)
+        stringResource(R.string.capsule_search_podcasts) else stringResource(R.string.capsule_search_top)
     val rareStatus = rareSource?.let { viewModel.experimentalResults[it] }
     val rareTracks = (rareStatus as? OnlineSearchViewModel.ExperimentalSearchState.Ready)
         ?.tracks.orEmpty()
@@ -244,7 +260,29 @@ fun OnlineSearchResult(
             .add(WindowInsets(top = AppBarHeight + SearchFilterHeight + 8.dp))
             .asPaddingValues(),
     ) {
-        if (rareSource != null) {
+        if (collectionOpen && filter == null && rareSource == null) {
+            item(key = "collection-heading") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { collectionOpen = false; coroutineScope.launch { listState.scrollToItem(0) } }) {
+                        Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(collectionTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            items(collection.orEmpty(), key = { "collection_${it.id}" }, itemContent = youtubeItemContent)
+            if (viewModel.podcastIntent != null && episodePage?.continuation != null) {
+                item(key = "collection-more") {
+                    TextButton(onClick = { viewModel.loadMore(FILTER_EPISODE) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.capsule_search_more))
+                    }
+                }
+            }
+        } else if (rareSource != null) {
             item(key = "experimental-heading") {
                 Text(
                     text = rareSource!!.title + " · " + stringResource(R.string.capsule_discovery_experimental),
@@ -262,7 +300,7 @@ fun OnlineSearchResult(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
-                        RareFilter.ALL to stringResource(R.string.filter_all),
+                        RareFilter.ALL to stringResource(R.string.capsule_search_all),
                         RareFilter.SHORT to stringResource(R.string.capsule_discovery_short),
                         RareFilter.LONG to stringResource(R.string.capsule_discovery_long),
                         RareFilter.ELECTRONIC to stringResource(R.string.capsule_discovery_electronic),
@@ -394,6 +432,38 @@ fun OnlineSearchResult(
                     }
                 }
             } else {
+                if (!collection.isNullOrEmpty()) {
+                    item(key = "smart-collection") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                .fillMaxWidth().capsulePressClickable {
+                                    collectionOpen = true
+                                    coroutineScope.launch { listState.scrollToItem(0) }
+                                },
+                        ) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val covers = collection.filter { !it.thumbnail.isNullOrBlank() }.take(3)
+                                Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
+                                    covers.forEach { entry ->
+                                        AsyncImage(model = entry.thumbnail, contentDescription = null,
+                                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(collectionTitle, style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold)
+                                    Text(viewModel.podcastIntent?.subject?.ifBlank { viewModel.query } ?: viewModel.query,
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Icon(painterResource(R.drawable.arrow_forward), contentDescription = null)
+                            }
+                        }
+                    }
+                }
                 searchSummary.summaries.forEachIndexed { index, summary ->
                     if (index > 0) item(key = "divider_$index") {
                         HorizontalDivider(
@@ -403,7 +473,7 @@ fun OnlineSearchResult(
                     }
                     item(key = "heading_$index") {
                         Text(
-                            summary.title,
+                            localizedSearchTitle(searchSectionKind(summary), summary.title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -444,6 +514,7 @@ fun OnlineSearchResult(
         rareSource == ExperimentalCatalog.Source.CCMIXTER -> SearchChip.CCMIXTER
         filter == FILTER_SONG -> SearchChip.SONGS
         filter == FILTER_VIDEO -> SearchChip.VIDEOS
+        filter == FILTER_EPISODE -> SearchChip.EPISODES
         filter == FILTER_ALBUM -> SearchChip.ALBUMS
         filter == FILTER_ARTIST -> SearchChip.ARTISTS
         filter == FILTER_COMMUNITY_PLAYLIST -> SearchChip.COMMUNITY_PLAYLISTS
@@ -461,16 +532,18 @@ fun OnlineSearchResult(
     ) {
         ChipsRow(
             chips = buildList {
-                add(SearchChip.ALL to stringResource(R.string.filter_all))
-                add(SearchChip.SONGS to stringResource(R.string.filter_songs))
-                add(SearchChip.VIDEOS to stringResource(R.string.filter_videos))
-                add(SearchChip.ALBUMS to stringResource(R.string.filter_albums))
-                add(SearchChip.ARTISTS to stringResource(R.string.filter_artists))
-                add(SearchChip.COMMUNITY_PLAYLISTS to stringResource(R.string.filter_community_playlists))
-                add(SearchChip.FEATURED_PLAYLISTS to stringResource(R.string.filter_featured_playlists))
+                add(SearchChip.ALL to stringResource(R.string.capsule_search_all))
+                add(SearchChip.SONGS to stringResource(R.string.capsule_search_songs))
+                add(SearchChip.VIDEOS to stringResource(R.string.capsule_search_videos))
+                add(SearchChip.EPISODES to stringResource(R.string.capsule_search_episodes))
+                add(SearchChip.ALBUMS to stringResource(R.string.capsule_search_albums))
+                add(SearchChip.ARTISTS to stringResource(R.string.capsule_search_artists))
+                add(SearchChip.COMMUNITY_PLAYLISTS to stringResource(R.string.capsule_search_community))
+                add(SearchChip.FEATURED_PLAYLISTS to stringResource(R.string.capsule_search_featured))
             },
             currentValue = selectedChip,
             onValueUpdate = { chip ->
+                collectionOpen = false
                 rareFilter = RareFilter.ALL
                 rareSource = when(chip) {
                     SearchChip.OPENVERSE -> ExperimentalCatalog.Source.OPENVERSE
@@ -481,6 +554,7 @@ fun OnlineSearchResult(
                 viewModel.filter.value = when(chip) {
                     SearchChip.SONGS -> FILTER_SONG
                     SearchChip.VIDEOS -> FILTER_VIDEO
+                    SearchChip.EPISODES -> FILTER_EPISODE
                     SearchChip.ALBUMS -> FILTER_ALBUM
                     SearchChip.ARTISTS -> FILTER_ARTIST
                     SearchChip.COMMUNITY_PLAYLISTS -> FILTER_COMMUNITY_PLAYLIST
@@ -493,6 +567,7 @@ fun OnlineSearchResult(
                 SearchChip.ALL to R.drawable.search,
                 SearchChip.SONGS to R.drawable.music_note,
                 SearchChip.VIDEOS to R.drawable.slow_motion_video,
+                SearchChip.EPISODES to R.drawable.queue_music,
                 SearchChip.ALBUMS to R.drawable.album,
                 SearchChip.ARTISTS to R.drawable.person,
                 SearchChip.COMMUNITY_PLAYLISTS to R.drawable.queue_music,
@@ -512,4 +587,19 @@ fun OnlineSearchResult(
             ),
         )
     }
+}
+
+@Composable
+private fun localizedSearchTitle(kind: SearchSectionKind, fallback: String): String = when (kind) {
+    SearchSectionKind.TOP -> stringResource(R.string.capsule_search_top)
+    SearchSectionKind.SONGS -> stringResource(R.string.capsule_search_songs)
+    SearchSectionKind.VIDEOS -> stringResource(R.string.capsule_search_videos)
+    SearchSectionKind.ALBUMS -> stringResource(R.string.capsule_search_albums)
+    SearchSectionKind.ARTISTS -> stringResource(R.string.capsule_search_artists)
+    SearchSectionKind.PLAYLISTS -> stringResource(R.string.capsule_search_playlists)
+    SearchSectionKind.COMMUNITY -> stringResource(R.string.capsule_search_community)
+    SearchSectionKind.FEATURED -> stringResource(R.string.capsule_search_featured)
+    SearchSectionKind.PODCASTS -> stringResource(R.string.capsule_search_podcasts)
+    SearchSectionKind.EPISODES -> stringResource(R.string.capsule_search_episodes)
+    SearchSectionKind.OTHER -> fallback.takeUnless { it in setOf("Other", "More", "") } ?: stringResource(R.string.capsule_search_more)
 }

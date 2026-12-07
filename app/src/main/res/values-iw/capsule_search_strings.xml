@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">הכול</string>
+    <string name="capsule_search_songs">שירים</string>
+    <string name="capsule_search_videos">סרטונים</string>
+    <string name="capsule_search_albums">אלבומים</string>
+    <string name="capsule_search_artists">אמנים</string>
+    <string name="capsule_search_playlists">פלייליסטים</string>
+    <string name="capsule_search_community">פלייליסטים של הקהילה</string>
+    <string name="capsule_search_featured">פלייליסטים מומלצים</string>
+    <string name="capsule_search_top">תוצאות מובילות</string>
+    <string name="capsule_search_podcasts">פודקאסטים</string>
+    <string name="capsule_search_episodes">פרקים</string>
+    <string name="capsule_search_more">תוצאות נוספות</string>
+    <string name="capsule_search_back">חזרה</string>
+</resources>

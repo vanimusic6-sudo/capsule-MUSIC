@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">الكل</string>
+    <string name="capsule_search_songs">الأغاني</string>
+    <string name="capsule_search_videos">الفيديوهات</string>
+    <string name="capsule_search_albums">الألبومات</string>
+    <string name="capsule_search_artists">الفنانون</string>
+    <string name="capsule_search_playlists">قوائم التشغيل</string>
+    <string name="capsule_search_community">قوائم تشغيل المجتمع</string>
+    <string name="capsule_search_featured">قوائم التشغيل المميزة</string>
+    <string name="capsule_search_top">أفضل النتائج</string>
+    <string name="capsule_search_podcasts">البودكاست</string>
+    <string name="capsule_search_episodes">الحلقات</string>
+    <string name="capsule_search_more">المزيد من النتائج</string>
+    <string name="capsule_search_back">رجوع</string>
+</resources>

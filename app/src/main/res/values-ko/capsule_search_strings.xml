@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">전체</string>
+    <string name="capsule_search_songs">노래</string>
+    <string name="capsule_search_videos">동영상</string>
+    <string name="capsule_search_albums">앨범</string>
+    <string name="capsule_search_artists">아티스트</string>
+    <string name="capsule_search_playlists">재생목록</string>
+    <string name="capsule_search_community">커뮤니티 재생목록</string>
+    <string name="capsule_search_featured">추천 재생목록</string>
+    <string name="capsule_search_top">인기 검색결과</string>
+    <string name="capsule_search_podcasts">팟캐스트</string>
+    <string name="capsule_search_episodes">에피소드</string>
+    <string name="capsule_search_more">검색결과 더보기</string>
+    <string name="capsule_search_back">뒤로</string>
+</resources>

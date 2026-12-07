@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capsule_search_all">Tất cả</string>
+    <string name="capsule_search_songs">Bài hát</string>
+    <string name="capsule_search_videos">Video</string>
+    <string name="capsule_search_albums">Album</string>
+    <string name="capsule_search_artists">Nghệ sĩ</string>
+    <string name="capsule_search_playlists">Danh sách phát</string>
+    <string name="capsule_search_community">Danh sách phát cộng đồng</string>
+    <string name="capsule_search_featured">Danh sách phát nổi bật</string>
+    <string name="capsule_search_top">Kết quả hàng đầu</string>
+    <string name="capsule_search_podcasts">Podcast</string>
+    <string name="capsule_search_episodes">Tập</string>
+    <string name="capsule_search_more">Thêm kết quả</string>
+    <string name="capsule_search_back">Quay lại</string>
+</resources>
