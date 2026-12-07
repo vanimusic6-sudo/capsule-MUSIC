@@ -67,17 +67,13 @@ internal fun correctedPodcastQuery(query: String): String =
 private fun matchesSubject(song: SongItem, subject: String): Boolean =
     searchSubjectMatches(subject, song.title + " " + song.artists.joinToString(" ") { it.name })
 
-// Only a provider playlist with a matching title is a real catalog collection.
+// Provider-ranked playlists are already relevance-filtered by the search service.
 internal fun findSearchPlaylists(query: String, candidates: List<YTItem>): List<PlaylistItem> {
     val required = searchWords(query)
     if (required.isEmpty()) return emptyList()
-    val genre = knownSearchGenre(query)
     return candidates.filterIsInstance<PlaylistItem>()
-        .filter { it.id.isNotBlank() && if (genre != null) titleMatchesGenre(it.title, genre)
-            else searchSubjectMatches(query, it.title) }
+        .filter { it.id.isNotBlank() }
         .distinctBy { it.id }
-        .sortedBy { searchWords(it.title).size }
-        .take(8)
 }
 
 internal fun findSearchPlaylist(query: String, candidates: List<YTItem>): PlaylistItem? =
@@ -99,3 +95,15 @@ internal fun buildSearchCollection(page: SearchSummaryPage, podcast: PodcastSear
     return (verified + interviews).filter { !it.unavailable && matchesSubject(it, podcast.subject) }
         .distinctBy { it.id }
 }
+
+internal fun searchMixSeeds(items: List<YTItem>): List<SongItem> =
+    items.filterIsInstance<SongItem>()
+        .filter { !it.unavailable && !isPodcastEpisode(it) && !it.isOriginalVideo && it.id.isNotBlank() }
+        .distinctBy { it.id }.take(16)
+
+internal fun chooseSearchMixSeed(seeds: List<SongItem>, previousId: String?): SongItem? =
+    seeds.filterNot { it.id == previousId }.randomOrNull() ?: seeds.firstOrNull()
+
+internal fun appendSearchMix(existing: List<SongItem>, incoming: List<SongItem>, hideExplicit: Boolean): List<SongItem> =
+    (existing + incoming).filter { !it.unavailable && !isPodcastEpisode(it) && (!hideExplicit || !it.explicit) }
+        .distinctBy { it.id }

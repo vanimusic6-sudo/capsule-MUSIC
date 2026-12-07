@@ -40,6 +40,11 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import com.nikhil.yt.innertube.models.YTItem
 import com.nikhil.yt.innertube.models.PlaylistItem
+import com.nikhil.yt.innertube.models.WatchEndpoint
+import com.nikhil.yt.playback.queues.YouTubeQueue
+import com.nikhil.yt.playback.queues.Queue
+import com.nikhil.yt.models.toMediaMetadata
+import com.nikhil.yt.extensions.toMediaItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,8 +61,22 @@ constructor(
 ) : ViewModel() {
     val query = savedStateHandle.get<String>("query")!!
     internal val podcastIntent = podcastSearchIntent(query)
-    private val queryVariants = searchQueryVariants(query).ifEmpty { listOf(query) }
-    private var effectiveQuery = queryVariants.first()
+    private var effectiveQuery = query.trim()
+    internal var mixSeeds by mutableStateOf<List<SongItem>>(emptyList())
+        private set
+    internal var mixSongs by mutableStateOf<List<SongItem>>(emptyList())
+        private set
+    internal var mixLoading by mutableStateOf(false)
+        private set
+    internal var mixFailed by mutableStateOf(false)
+        private set
+    internal var mixCursor by mutableStateOf<String?>(null)
+        private set
+    private var mixEndpoint: WatchEndpoint? = null
+    private var mixJob: Job? = null
+    private var mixGeneration = 0L
+    private var lastMixSeed: String? = null
+    private val mixCursors = mutableSetOf<String>()
     internal var collectionPlaylists by mutableStateOf<List<PlaylistItem>>(emptyList())
         private set
     internal var podcastVideos by mutableStateOf<List<YTItem>>(emptyList())
@@ -120,7 +139,10 @@ constructor(
         val primary = YouTube.search(effectiveQuery, selectedFilter)
         if (primary.getOrNull()?.items?.isNotEmpty() == true) return primary
         if (primary.isFailure) return primary
-        val alternative = queryVariants.firstOrNull { it != effectiveQuery } ?: return primary
+        val original = effectiveQuery
+        val alternative = withTimeoutOrNull(1800L) {
+            providerSearchAlternative(original, YouTube.searchSuggestions(original).getOrNull()?.queries.orEmpty())
+        } ?: return primary
         val fallback = withTimeoutOrNull(3500L) { YouTube.search(alternative, selectedFilter) }
         return fallback?.takeIf { it.getOrNull()?.items?.isNotEmpty() == true } ?: primary
     }
@@ -169,14 +191,10 @@ constructor(
                     var summary = primary
                     if (primary.summaries.all { it.items.isEmpty() }) {
                         // One bounded fallback, preserving arbitrary names when the first query works.
-                        val alternative = queryVariants.firstOrNull { it != primaryQuery }
+                        val alternative = primary.correctedQuery ?: primary.suggestedQuery
                             ?: withTimeoutOrNull(1800L) {
-                                YouTube.searchSuggestions(primaryQuery).getOrNull()?.queries
-                                    ?.firstOrNull { suggestion ->
-                                        val a = searchLatin(primaryQuery).replace(" ", "")
-                                        val b = searchLatin(suggestion).replace(" ", "")
-                                        a.length >= 5 && oneSearchEdit(a, b)
-                                    }
+                                providerSearchAlternative(primaryQuery,
+                                    YouTube.searchSuggestions(primaryQuery).getOrNull()?.queries.orEmpty())
                             }
                         if (alternative != null) {
                             val fallback = withTimeoutOrNull(4000L) { YouTube.searchSummary(alternative).getOrNull() }
@@ -186,8 +204,14 @@ constructor(
                             }
                         }
                     }
+                    val providerQuery = summary.correctedQuery
+                    if (!providerQuery.isNullOrBlank()) effectiveQuery = providerQuery
                     if (podcastIntent != null) podcastVideos = candidates
-                    else collectionPlaylists = findSearchPlaylists(query, candidates + summary.summaries.flatMap { it.items })
+                    else {
+                        val serverItems = summary.summaries.flatMap { it.items }.filterExplicit(hideExplicit)
+                        collectionPlaylists = findSearchPlaylists(query, candidates + serverItems).take(8)
+                        mixSeeds = searchMixSeeds(serverItems)
+                    }
                     summary to episodeResult
                 }
                 episodePage?.let {
@@ -213,6 +237,73 @@ constructor(
                 reportException(error)
             }
         }
+    }
+
+    fun openSearchMix() {
+        if (podcastIntent != null) return
+        val seed = chooseSearchMixSeed(mixSeeds, lastMixSeed) ?: return
+        lastMixSeed = seed.id
+        mixJob?.cancel()
+        mixGeneration++
+        mixCursors.clear()
+        mixSongs = emptyList()
+        mixCursor = null
+        mixEndpoint = WatchEndpoint(videoId = seed.id)
+        requestMixPage(null)
+    }
+
+    fun closeSearchMix() {
+        mixGeneration++
+        mixJob?.cancel()
+        mixJob = null
+        mixLoading = false
+    }
+
+    fun loadMoreMix() {
+        if (mixLoading) return
+        val cursor = mixCursor ?: return
+        if (cursor !in mixCursors) requestMixPage(cursor)
+    }
+
+    fun retryMix() {
+        if (mixLoading) return
+        requestMixPage(mixCursor)
+    }
+
+    private fun requestMixPage(cursor: String?) {
+        val endpoint = mixEndpoint ?: return
+        val owner = mixGeneration
+        mixLoading = true
+        mixFailed = false
+        mixJob = viewModelScope.launch {
+            try {
+                val hideExplicit = withContext(Dispatchers.IO) { context.dataStore.get(HideExplicitKey, false) }
+                val result = withContext(Dispatchers.IO) { YouTube.next(endpoint, cursor).getOrThrow() }
+                if (owner != mixGeneration) return@launch
+                if (cursor != null) mixCursors += cursor
+                mixEndpoint = result.endpoint
+                mixSongs = appendSearchMix(mixSongs, result.items, hideExplicit)
+                mixCursor = result.continuation?.takeUnless { it in mixCursors }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (owner == mixGeneration) {
+                    mixFailed = true
+                    reportException(error)
+                }
+            } finally {
+                if (owner == mixGeneration) mixLoading = false
+            }
+        }
+    }
+
+    internal fun queueForMixSong(song: SongItem): YouTubeQueue? {
+        val endpoint = mixEndpoint ?: return null
+        val index = mixSongs.indexOfFirst { it.id == song.id }
+        if (index < 0) return null
+        val items = mixSongs.map { it.toMediaMetadata().toMediaItem() }
+        return YouTubeQueue(endpoint, song.toMediaMetadata(), mixCursor,
+            Queue.Status(query, items, index))
     }
 
     fun ensureExperimentalSearch(source: ExperimentalCatalog.Source) {

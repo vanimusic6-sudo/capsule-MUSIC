@@ -127,6 +127,8 @@ internal fun markExplicitVideoShelves(summaries: List<SearchSummary>): List<Sear
 
 data class SearchSummaryPage(
     val summaries: List<SearchSummary>,
+    val correctedQuery: String? = null,
+    val suggestedQuery: String? = null,
 ) {
 
     /**
@@ -154,8 +156,8 @@ data class SearchSummaryPage(
 
     fun filterExplicit(enabled: Boolean) =
         if (enabled) {
-            SearchSummaryPage(
-                summaries.mapNotNull { s ->
+            copy(
+                summaries = summaries.mapNotNull { s ->
                     s.copy(
                         items =
                             s.items.filterExplicit().ifEmpty {
@@ -170,8 +172,8 @@ data class SearchSummaryPage(
 
     fun filterVideo(enabled: Boolean) =
         if (enabled) {
-            SearchSummaryPage(
-                summaries.mapNotNull { s ->
+            copy(
+                summaries = summaries.mapNotNull { s ->
                     s.copy(
                         items = s.items.filterVideo().ifEmpty { return@mapNotNull null },
                     )

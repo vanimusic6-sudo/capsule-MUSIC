@@ -179,7 +179,10 @@ fun OnlineSearchResult(
         searchSummary?.let { buildSearchCollection(it, viewModel.podcastIntent, episodePage?.items.orEmpty(), podcastVideos) }
     }
     var collectionOpen by remember(viewModel.query) { mutableStateOf(false) }
-    BackHandler(enabled = collectionOpen) {
+    var mixOpen by remember(viewModel.query) { mutableStateOf(false) }
+    BackHandler(enabled = collectionOpen || mixOpen) {
+        if (mixOpen) viewModel.closeSearchMix()
+        mixOpen = false
         collectionOpen = false
         coroutineScope.launch { listState.scrollToItem(0) }
     }
@@ -192,11 +195,18 @@ fun OnlineSearchResult(
     val pagingFilter = if (collectionOpen) FILTER_EPISODE else filter
     val pagingCursor = if (collectionOpen) episodePage?.continuation else filteredPage?.continuation
     val pagingFailed = pagingFilter?.value != null && viewModel.paginationFailedFor == pagingFilter.value
-    LaunchedEffect(listState, rareSource, pagingFilter, pagingCursor, collectionOpen, viewModel.paginationBusy, pagingFailed) {
-        if (rareSource == null && pagingFilter != null && pagingCursor != null && !viewModel.paginationBusy && !pagingFailed) {
+    LaunchedEffect(listState, rareSource, pagingFilter, pagingCursor, collectionOpen, mixOpen, viewModel.paginationBusy, pagingFailed) {
+        if (!mixOpen && rareSource == null && pagingFilter != null && pagingCursor != null && !viewModel.paginationBusy && !pagingFailed) {
             snapshotFlow {
                 listState.layoutInfo.visibleItemsInfo.any { it.key == "collection-loading" || it.key == "loading" }
             }.collect { visible -> if (visible) viewModel.loadMore(pagingFilter) }
+        }
+    }
+
+    LaunchedEffect(listState, mixOpen, viewModel.mixCursor, viewModel.mixLoading, viewModel.mixFailed) {
+        if (mixOpen && viewModel.mixCursor != null && !viewModel.mixLoading && !viewModel.mixFailed) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == "mix-loading" } }
+                .collect { if (it) viewModel.loadMoreMix() }
         }
     }
 
@@ -246,8 +256,10 @@ fun OnlineSearchResult(
                         is SongItem -> if (mediaMetadata?.id == item.id) {
                             playerConnection.player.togglePlayPause()
                         } else {
-                            playerConnection.playQueue(YouTubeQueue(
-                                WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
+                            playerConnection.playQueue(
+                                (if (mixOpen) viewModel.queueForMixSong(item) else null)
+                                    ?: YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata())
+                            )
                         }
                         is AlbumItem -> navController.navigate("album/${item.id}")
                         is ArtistItem -> navController.navigate("artist/${item.id}")
@@ -264,10 +276,49 @@ fun OnlineSearchResult(
             overscrollEffect = null,
         state = listState,
         contentPadding = LocalPlayerAwareWindowInsets.current
-            .add(WindowInsets(top = AppBarHeight + (if (collectionOpen) 0.dp else SearchFilterHeight) + 8.dp))
+            .add(WindowInsets(top = AppBarHeight + (if (collectionOpen || mixOpen) 0.dp else SearchFilterHeight) + 8.dp))
             .asPaddingValues(),
     ) {
-        if (collectionOpen && filter == null && rareSource == null) {
+        if (mixOpen && filter == null && rareSource == null) {
+            item(key = "mix-heading") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            mixOpen = false
+                            viewModel.closeSearchMix()
+                            coroutineScope.launch { listState.scrollToItem(0) }
+                        }) {
+                            Icon(painterResource(R.drawable.arrow_back), contentDescription = stringResource(R.string.capsule_search_back))
+                        }
+                        Text(stringResource(R.string.radio), style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CollectionArtwork(viewModel.mixSongs.firstOrNull()?.thumbnail ?: viewModel.mixSeeds.firstOrNull()?.thumbnail,
+                            Modifier.size(104.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(viewModel.query, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            val first = viewModel.mixSongs.firstOrNull()
+                            if (first != null) FilledTonalButton(onClick = {
+                                viewModel.queueForMixSong(first)?.let { playerConnection.playQueue(it) }
+                            }) { Text(stringResource(R.string.start_mix)) }
+                        }
+                    }
+                }
+            }
+            items(viewModel.mixSongs, key = { "mix_${it.id}" }, itemContent = youtubeItemContent)
+            if (viewModel.mixLoading || viewModel.mixCursor != null || viewModel.mixFailed) {
+                item(key = "mix-loading") {
+                    SearchPageFooter(viewModel.mixFailed, onRetry = viewModel::retryMix)
+                }
+            } else if (viewModel.mixSongs.isEmpty()) {
+                item(key = "mix-empty") {
+                    EmptyPlaceholder(icon = R.drawable.search, text = stringResource(R.string.no_results_found))
+                }
+            }
+        } else if (collectionOpen && filter == null && rareSource == null) {
             item(key = "collection-heading") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -449,6 +500,38 @@ fun OnlineSearchResult(
                     }
                 }
             } else {
+                if (viewModel.mixSeeds.isNotEmpty() && viewModel.podcastIntent == null) {
+                    item(key = "dynamic-mix") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                .fillMaxWidth().capsulePressClickable {
+                                    viewModel.openSearchMix()
+                                    mixOpen = true
+                                    coroutineScope.launch { listState.scrollToItem(0) }
+                                },
+                        ) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Box(Modifier.size(78.dp).clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.radio), contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(34.dp))
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(viewModel.query, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.start_mix), style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(painterResource(R.drawable.arrow_forward), contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
                 if (playlists.isNotEmpty()) {
                     item(key = "smart-playlists") {
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -561,7 +644,7 @@ fun OnlineSearchResult(
         filter == FILTER_FEATURED_PLAYLIST -> SearchChip.FEATURED_PLAYLISTS
         else -> SearchChip.ALL
     }
-    if (!collectionOpen) Surface(
+    if (!collectionOpen && !mixOpen) Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 4.dp,
@@ -584,6 +667,8 @@ fun OnlineSearchResult(
             currentValue = selectedChip,
             onValueUpdate = { chip ->
                 collectionOpen = false
+                if (mixOpen) viewModel.closeSearchMix()
+                mixOpen = false
                 rareFilter = RareFilter.ALL
                 rareSource = when(chip) {
                     SearchChip.OPENVERSE -> ExperimentalCatalog.Source.OPENVERSE

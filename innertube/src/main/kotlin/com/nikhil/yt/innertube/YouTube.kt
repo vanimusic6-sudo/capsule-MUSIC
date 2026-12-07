@@ -175,8 +175,17 @@ object YouTube {
     ): Result<SearchSummaryPage> = runCatchingCancellable {
         val response = innerTube.search(WEB_REMIX, query).body<SearchResponse>()
 
-        var parsedSummaries = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
-            ?.tabRenderer?.content?.sectionListRenderer?.contents?.mapNotNull { section ->
+        val searchSections = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
+            ?.tabRenderer?.content?.sectionListRenderer?.contents.orEmpty()
+        val correctedQuery = searchSections.firstNotNullOfOrNull { section ->
+            section.showingResultsForRenderer?.query ?: section.itemSectionRenderer?.contents
+                ?.firstNotNullOfOrNull { it.showingResultsForRenderer?.query }
+        }?.trim()?.takeIf { it.isNotBlank() && it.length <= 256 }
+        val suggestedQuery = searchSections.firstNotNullOfOrNull { section ->
+            section.didYouMeanRenderer?.query ?: section.itemSectionRenderer?.contents
+                ?.firstNotNullOfOrNull { it.didYouMeanRenderer?.query }
+        }?.trim()?.takeIf { it.isNotBlank() && it.length <= 256 }
+        var parsedSummaries = searchSections.mapNotNull { section ->
                 try {
                     when {
                         section.musicCardShelfRenderer != null -> {
@@ -233,7 +242,7 @@ object YouTube {
                 } catch (e: Exception) {
                     null
                 }
-            }?.filter { it.items.isNotEmpty() }.orEmpty()
+            }.filter { it.items.isNotEmpty() }
 
         if (parsedSummaries.size <= 1) {
             // First meaningful content is available after ONE network call.
@@ -248,10 +257,10 @@ object YouTube {
             // Keep BOTH categories but wait for only their longest request.
             val (songsFallback, albumsFallback) = coroutineScope {
                 val songs = async {
-                    search(query, SearchFilter.FILTER_SONG).getOrNull()?.items.orEmpty()
+                    search(correctedQuery ?: query, SearchFilter.FILTER_SONG).getOrNull()?.items.orEmpty()
                 }
                 val albums = async {
-                    search(query, SearchFilter.FILTER_ALBUM).getOrNull()?.items.orEmpty()
+                    search(correctedQuery ?: query, SearchFilter.FILTER_ALBUM).getOrNull()?.items.orEmpty()
                 }
                 songs.await() to albums.await()
             }
@@ -267,7 +276,7 @@ object YouTube {
             }
         }
 
-        SearchSummaryPage(summaries = enrichSearchSummaryArtists(markExplicitVideoShelves(parsedSummaries)))
+        SearchSummaryPage(summaries = enrichSearchSummaryArtists(markExplicitVideoShelves(parsedSummaries)), correctedQuery = correctedQuery, suggestedQuery = suggestedQuery)
     }
 
 

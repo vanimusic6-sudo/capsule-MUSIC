@@ -56,7 +56,20 @@ data class SectionListRenderer(
         val musicEditablePlaylistDetailHeaderRenderer: MusicEditablePlaylistDetailHeaderRenderer?,
         val gridRenderer: GridRenderer?,
         val itemSectionRenderer: ItemSectionRenderer?,
+        val showingResultsForRenderer: SearchCorrection? = null,
+        val didYouMeanRenderer: SearchCorrection? = null,
     )
+
+    @Serializable
+    data class SearchCorrection(
+        val correctedQuery: Runs? = null,
+        val correctedQueryEndpoint: NavigationEndpoint? = null,
+    ) {
+        val query: String?
+            get() = correctedQueryEndpoint?.searchEndpoint?.query
+                ?: correctedQuery?.runs?.firstNotNullOfOrNull { it.navigationEndpoint?.searchEndpoint?.query }
+                ?: correctedQuery?.runs?.joinToString("") { it.text }
+    }
 
     @Serializable
     data class ItemSectionRenderer(
@@ -66,6 +79,8 @@ data class SectionListRenderer(
         data class ItemSectionContent(
             val gridRenderer: GridRenderer?,
             val musicShelfRenderer: MusicShelfRenderer?,
+            val showingResultsForRenderer: SearchCorrection? = null,
+            val didYouMeanRenderer: SearchCorrection? = null,
         )
     }
 }

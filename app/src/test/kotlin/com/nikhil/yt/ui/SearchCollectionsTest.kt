@@ -30,25 +30,28 @@ class SearchCollectionsTest {
         assertNull(findSearchPlaylist("jazz", listOf(a,b)))
         val unrelated = PlaylistItem("PL1", "Rock", null, null, null, null, null, null)
         val matching = PlaylistItem("PL2", "Jazz classics", null, null, null, null, null, null)
-        assertEquals("PL2", findSearchPlaylist("jazz", listOf(unrelated,matching))?.id)
+        assertEquals(listOf("PL1", "PL2"), findSearchPlaylists("jazz", listOf(unrelated,matching)).map { it.id })
     }
     @Test fun russianPodcastTypoIsCorrectedWithoutLosingSubject() {
         assertEquals("монеточка", podcastSearchIntent("монеточка подкачты")?.subject)
         assertEquals("монеточка подкасты", correctedPodcastQuery("монеточка подкачты"))
         assertEquals("C++", correctedPodcastQuery("C++"))
     }
-    @Test fun genreAliasesAndTyposSelectRealPlaylistsAcrossScripts() {
-        listOf("дипхаус", "дип хауз", "deep-house", "deep house", "дипхаусс", "dip haus").forEach {
-            assertEquals(it, "deep house", searchQueryVariants(it).first())
-        }
-        val a = PlaylistItem("PL3", "Deep House 2026", null, null, null, null, null, null)
-        val b = PlaylistItem("PL4", "Дип-хаус микс", null, null, null, null, null, null)
-        val c = PlaylistItem("PL5", "Tech House", null, null, null, null, null, null)
-        assertEquals(setOf("PL3","PL4"), findSearchPlaylists("дипхаус", listOf(c,a,b,a)).map { it.id }.toSet())
-        assertEquals("Монеточка", searchQueryVariants("Монеточка").first())
+    @Test fun providerSuggestionsAreNotRestrictedToLocalGenreSpellings() {
+        assertEquals("deep house", providerSearchAlternative("дипхаус", listOf("дипхаус", "deep house")))
+        assertEquals("новый жанр", providerSearchAlternative("новй жанр", listOf("новый жанр")))
+        assertNull(providerSearchAlternative("C++", listOf("C++", "")))
         assertTrue(searchSubjectMatches("Монеточка", "Monetochka interview"))
-        assertEquals("C++", searchQueryVariants("C++").first())
-        assertEquals("drum and bass", searchQueryVariants("драм энд бейс").first())
+    }
+    @Test fun mixStartsFromDifferentSeedAndOnlyAppendsUniqueAvailableSongs() {
+        val a = song("a", "First")
+        val b = song("b", "Second")
+        val blocked = song("c", "Unavailable").copy(unavailable = true)
+        val explicit = song("d", "Explicit").copy(explicit = true)
+        assertEquals("b", chooseSearchMixSeed(listOf(a,b), "a")?.id)
+        assertEquals("a", chooseSearchMixSeed(listOf(a), "a")?.id)
+        assertEquals(listOf("a","b"), appendSearchMix(listOf(a), listOf(a,b,blocked,explicit), true).map { it.id })
+        assertEquals(listOf("a","b"), searchMixSeeds(listOf(a,b,blocked,a)).map { it.id })
     }
     @Test fun translatedSectionLabelsAndStructuralTopAreRecognized() {
         assertEquals(SearchSectionKind.TOP, searchSectionKind(SearchSummary("anything", emptyList(), true)))
