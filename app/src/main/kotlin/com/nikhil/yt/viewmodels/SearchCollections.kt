@@ -122,7 +122,16 @@ internal fun appendSearchMix(existing: List<SongItem>, incoming: List<SongItem>,
         .distinctBy { it.id }
 
 /** A song/artist/album search must never be promoted into a genre radio. */
-private fun collectionKey(value: String) = searchWords(searchLatin(value)).joinToString("")
+private fun collectionKey(value: String): String {
+    val key = searchWords(searchLatin(value)).joinToString("")
+    return when (key) {
+        "dipkhaus", "diphaus", "dipkhauss", "deepkhaus", "deephause" -> "deephouse"
+        else -> key
+    }
+}
+
+// Deep House is a style even when the provider's mood catalogue omits it.
+internal fun isKnownSearchStyle(query: String): Boolean = collectionKey(query) == "deephouse"
 internal fun isNamedMusicQuery(query: String, items: List<YTItem>): Boolean {
     val key = collectionKey(query)
     if (key.isBlank()) return true
@@ -140,10 +149,10 @@ internal fun stylePlaylistMatches(query: String, title: String): Boolean {
     val required = searchWords(searchLatin(query))
     val actual = searchWords(searchLatin(title))
     if (required.isEmpty() || actual.isEmpty()) return false
-    val key = required.joinToString("")
+    val key = collectionKey(query)
     return actual.indices.any { start ->
         (1..minOf(6, actual.size - start)).any { count ->
-            actual.subList(start, start + count).joinToString("") == key
+            collectionKey(actual.subList(start, start + count).joinToString(" ")) == key
         }
     }
 }
@@ -157,12 +166,12 @@ internal fun isStyleCollectionQuery(
     if (podcastSearchIntent(query) != null || isNamedMusicQuery(query, items)) return false
     val key = collectionKey(query)
     if (key.isBlank()) return false
-    if (genreTitles.any { collectionKey(it) == key }) return true
+    if (isKnownSearchStyle(query) || genreTitles.any { collectionKey(it) == key }) return true
     // A narrow subgenre may not have its own browse tile. Require corroboration
     // by independent provider playlists and multiple distinct credited artists.
     val related = playlists.filter { stylePlaylistMatches(query, it.title) }.distinctBy { it.id }
     val artists = searchMixSeeds(items).flatMap { it.artists }.map { collectionKey(it.name) }
         .filter { it.isNotBlank() }.distinct()
-    return related.size >= 2 && related.any { it.radioEndpoint != null } && artists.size >= 3 &&
+    return related.size >= 2 && artists.size >= 3 &&
         searchWords(query).size <= 4
 }
