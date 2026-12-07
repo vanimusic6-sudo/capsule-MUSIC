@@ -15,11 +15,19 @@ class SearchCollectionsTest {
     @Test fun episodesAreRelevantAndNotOrdinarySongs() {
         val intent = podcastSearchIntent("Монеточка подкасты")
         assertEquals("монеточка", intent?.subject)
-        val matching = song("1", "Монеточка в гостях")
+        val matching = song("1", "Монеточка в гостях").copy(duration = 1800)
         val unrelated = song("2", "Чужой подкаст")
         val normalSong = song("3", "Монеточка", "Монеточка")
         val page = SearchSummaryPage(listOf(SearchSummary("Songs", listOf(normalSong))))
         assertEquals(listOf("1"), buildSearchCollection(page, intent, listOf(matching, matching, unrelated)).map { it.id })
+    }
+    @Test fun podcastRejectsMusicAndChannelOnlyMatchesButAcceptsDeclinedNames() {
+        val intent = podcastSearchIntent("Монеточка подкасты")
+        val interview = song("i", "Интервью с Монеточкой").copy(duration = 3600, selectedFromVideoResults = true)
+        val unrelated = song("u", "Интервью другого артиста", "Монеточка").copy(duration = 3600, selectedFromVideoResults = true)
+        val music = song("m", "Монеточка official music video").copy(duration = 600, selectedFromVideoResults = true)
+        val short = song("s", "Монеточка").copy(duration = 150)
+        assertEquals(listOf("i"), buildSearchCollection(SearchSummaryPage(emptyList()), intent, listOf(short), listOf(interview, unrelated, music)).map { it.id })
     }
     @Test fun genreCollectionNeverInventsAPlaylistFromSearchRows() {
         val a = song("a", "Jazz a")

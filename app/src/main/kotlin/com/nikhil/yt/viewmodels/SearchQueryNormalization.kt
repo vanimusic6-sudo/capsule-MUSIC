@@ -39,8 +39,14 @@ internal fun searchLatin(value: String): String =
     searchFold(value).map { transliteration[it] ?: it.toString() }.joinToString("")
 
 internal fun searchSubjectMatches(subject: String, text: String): Boolean {
-    val words = searchWords(searchLatin(text)).toSet()
-    return searchWords(searchLatin(subject)).all { it in words }
+    val original = searchWords(text).toSet()
+    val latin = searchWords(searchLatin(text)).toSet()
+    fun stem(word: String) = word.trimEnd('а','я','ы','и','е','у','ю','о','й')
+    return searchWords(subject).all { word ->
+        word in original || searchLatin(word) in latin ||
+            (word.length >= 6 && word.all { it in 'а'..'я' } && stem(word).length >= 5 &&
+                original.any { candidate -> candidate.all { it in 'а'..'я' } && stem(word) == stem(candidate) })
+    }
 }
 
 /** Suggestions are provider-ranked. Never fabricate a genre or require title equality. */

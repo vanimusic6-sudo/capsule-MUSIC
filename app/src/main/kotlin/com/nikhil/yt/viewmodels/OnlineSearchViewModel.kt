@@ -81,6 +81,20 @@ constructor(
         private set
     internal var podcastVideos by mutableStateOf<List<YTItem>>(emptyList())
         private set
+    internal var podcastVideoCursor by mutableStateOf<String?>(null)
+        private set
+    internal var podcastExtraPending by mutableStateOf(false)
+        private set
+    internal var podcastExtraBusy by mutableStateOf(false)
+        private set
+    internal var podcastExtraFailed by mutableStateOf(false)
+        private set
+    private var podcastExtraJob: Job? = null
+    private var podcastExtraStarted = false
+    private var podcastInterviewCursor: String? = null
+    private val podcastVideoCursors = mutableSetOf<String>()
+    private var podcastEmptyPages = 0
+    private var podcastGeneration = 0L
     val filter = MutableStateFlow<YouTube.SearchFilter?>(null)
     // The default Results tab is published atomically. A one-shelf response
     // must never appear as a finished search and then push everything down.
@@ -166,16 +180,10 @@ constructor(
                     val episodes = podcastIntent?.let {
                         async(Dispatchers.IO) { withTimeoutOrNull(5500L) { searchFiltered(YouTube.SearchFilter.FILTER_EPISODE).getOrNull() } }
                     }
-                    val extra = async(Dispatchers.IO) {
-                        withTimeoutOrNull(5500L) {
-                            if (podcastIntent != null) {
-                                searchFiltered(YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items.orEmpty()
-                            } else {
-                                val featured = async { searchFiltered(YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()?.items.orEmpty() }
-                                val community = async { searchFiltered(YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()?.items.orEmpty() }
-                                featured.await() + community.await()
-                            }
-                        }.orEmpty()
+                    val extra = podcastIntent?.let {
+                        async(Dispatchers.IO) {
+                            withTimeoutOrNull(5500L) { searchFiltered(YouTube.SearchFilter.FILTER_VIDEO).getOrNull() }
+                        }
                     }
                     val primaryQuery = effectiveQuery
                     val primary = withContext(Dispatchers.Default) {
@@ -186,7 +194,8 @@ constructor(
                         }
                     })
                     }.getOrThrow()
-                    val candidates = extra.await().filterExplicit(hideExplicit)
+                    val videoResult = extra?.await()
+                    val candidates = videoResult?.items.orEmpty().filterExplicit(hideExplicit)
                     val episodeResult = episodes?.await()
                     var summary = primary
                     if (primary.summaries.all { it.items.isEmpty() }) {
@@ -206,10 +215,17 @@ constructor(
                     }
                     val providerQuery = summary.correctedQuery
                     if (!providerQuery.isNullOrBlank()) effectiveQuery = providerQuery
-                    if (podcastIntent != null) podcastVideos = candidates
-                    else {
+                    if (podcastIntent != null) {
+                        podcastVideos = candidates
+                        podcastVideoCursor = videoResult?.continuation
+                        podcastExtraPending = true
+                    } else {
                         val serverItems = summary.summaries.flatMap { it.items }.filterExplicit(hideExplicit)
-                        collectionPlaylists = findSearchPlaylists(query, candidates + serverItems).take(8)
+                        val catalog = findSearchPlaylists(query, serverItems)
+                        collectionPlaylists = if (catalog.isNotEmpty()) catalog.take(8) else withTimeoutOrNull(2500L) {
+                            findSearchPlaylists(query, YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST)
+                                .getOrNull()?.items.orEmpty()).take(8)
+                        }.orEmpty()
                         mixSeeds = searchMixSeeds(serverItems)
                     }
                     summary to episodeResult
@@ -239,6 +255,66 @@ constructor(
         }
     }
 
+    fun openPodcastCollection() {
+        podcastEmptyPages = 0
+        podcastExtraPending = !podcastExtraStarted || podcastVideoCursor != null || podcastInterviewCursor != null
+        if (!podcastExtraStarted) loadMorePodcastVideos()
+    }
+
+    fun closePodcastCollection() {
+        podcastGeneration++
+        podcastExtraJob?.cancel()
+        podcastExtraJob = null
+        podcastExtraBusy = false
+    }
+
+    fun loadMorePodcastVideos() {
+        val intent = podcastIntent ?: return
+        if (podcastExtraBusy || podcastEmptyPages >= 3) return
+        val first = !podcastExtraStarted
+        val cursor = podcastVideoCursor ?: podcastInterviewCursor
+        if (!first && cursor == null) return
+        val owner = podcastGeneration
+        podcastExtraBusy = true
+        podcastExtraFailed = false
+        podcastExtraJob = viewModelScope.launch {
+            try {
+                val hideExplicit = withContext(Dispatchers.IO) { context.dataStore.get(HideExplicitKey, false) }
+                val response = withContext(Dispatchers.IO) {
+                    if (first) {
+                        val subject = intent.subject
+                        val term = if (subject.any { it in 'а'..'я' }) "интервью" else "interview"
+                        YouTube.search(if (subject.isBlank()) effectiveQuery else "$subject $term", YouTube.SearchFilter.FILTER_VIDEO).getOrThrow()
+                    } else YouTube.searchContinuation(requireNotNull(cursor), selectedFromVideoResults = true).getOrThrow()
+                }
+                if (owner != podcastGeneration) return@launch
+                val oldSize = podcastVideos.size
+                val accepted = response.items.filterIsInstance<SongItem>()
+                    .filter { relevantPodcast(it, intent.subject, false) }.filterExplicit(hideExplicit)
+                podcastVideos = (podcastVideos + accepted).distinctBy { it.id }
+                if (!first && cursor != null) podcastVideoCursors += cursor
+                val next = response.continuation?.takeUnless { it in podcastVideoCursors }
+                if (first) {
+                    podcastExtraStarted = true
+                    podcastInterviewCursor = next
+                } else if (cursor == podcastVideoCursor) podcastVideoCursor = next
+                else podcastInterviewCursor = next
+                podcastEmptyPages = if (podcastVideos.size > oldSize) 0 else podcastEmptyPages + 1
+                podcastExtraPending = podcastEmptyPages < 3 &&
+                    (!podcastExtraStarted || podcastVideoCursor != null || podcastInterviewCursor != null)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (owner == podcastGeneration) {
+                    podcastExtraFailed = true
+                    reportException(error)
+                }
+            } finally {
+                if (owner == podcastGeneration) podcastExtraBusy = false
+            }
+        }
+    }
+
     fun openSearchMix() {
         if (podcastIntent != null) return
         val seed = chooseSearchMixSeed(mixSeeds, lastMixSeed) ?: return
@@ -257,6 +333,10 @@ constructor(
         mixJob?.cancel()
         mixJob = null
         mixLoading = false
+        mixSongs = emptyList()
+        mixCursor = null
+        mixEndpoint = null
+        mixCursors.clear()
     }
 
     fun loadMoreMix() {
@@ -282,8 +362,9 @@ constructor(
                 if (owner != mixGeneration) return@launch
                 if (cursor != null) mixCursors += cursor
                 mixEndpoint = result.endpoint
+                val oldSize = mixSongs.size
                 mixSongs = appendSearchMix(mixSongs, result.items, hideExplicit)
-                mixCursor = result.continuation?.takeUnless { it in mixCursors }
+                mixCursor = result.continuation?.takeUnless { it in mixCursors || mixSongs.size == oldSize }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {

@@ -373,10 +373,16 @@ private fun CapsuleVideoTextureOutput(
             // already reads false while the cancelled effect runs its finally.
             val listeningForFrames = videoActuallyPlaying
             var unchangedAmbientSamples = 0
-            val metadata = VideoFrameMetadataListener { _, releaseTimeNs, _, _ ->
-                frames.trySend(releaseTimeNs)
+            val lastSignalNs = java.util.concurrent.atomic.AtomicLong(0L)
+            fun signalAmbientFrame() {
+                val now = System.nanoTime()
+                val previous = lastSignalNs.get()
+                if (now - previous >= 100_000_000L && lastSignalNs.compareAndSet(previous, now)) {
+                    frames.trySend(now)
+                }
             }
-            val draws = ViewTreeObserver.OnDrawListener { frames.trySend(System.nanoTime()) }
+            val metadata = VideoFrameMetadataListener { _, _, _, _ -> signalAmbientFrame() }
+            val draws = ViewTreeObserver.OnDrawListener { signalAmbientFrame() }
             if (listeningForFrames) {
                 if (decoder != null) decoder.setVideoFrameMetadataListener(metadata)
                 else view.viewTreeObserver.addOnDrawListener(draws)

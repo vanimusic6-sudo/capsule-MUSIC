@@ -79,21 +79,33 @@ internal fun findSearchPlaylists(query: String, candidates: List<YTItem>): List<
 internal fun findSearchPlaylist(query: String, candidates: List<YTItem>): PlaylistItem? =
     findSearchPlaylists(query, candidates).firstOrNull()
 
+private val spokenTitle = Regex("(?iu)(?<![\\p{L}\\p{N}])(подкаст[а-яё]*|интервью|бесед[а-яё]*|разговор[а-яё]*|в гостях|гость|podcasts?|interviews?|in conversation)(?![\\p{L}\\p{N}])")
+private val musicTitle = Regex("(?iu)(official music video|official audio|lyric video|караоке|клип|remix|ремикс)")
+
+internal fun relevantPodcast(song: SongItem, subject: String, episodeShelf: Boolean): Boolean {
+    if (song.unavailable || !matchesSubject(song, subject)) return false
+    val type = song.endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType
+    if (type == "MUSIC_VIDEO_TYPE_ATV" || type == "MUSIC_VIDEO_TYPE_OMV") return false
+    if (isPodcastEpisode(song)) return true
+    if (musicTitle.containsMatchIn(song.title)) return false
+    val titleMatch = searchSubjectMatches(subject, song.title)
+    val spoken = spokenTitle.containsMatchIn(song.title)
+    return if (episodeShelf) titleMatch && (spoken || (song.duration ?: 0) >= 300)
+        else titleMatch && spoken && (song.duration ?: 0) >= 180
+}
+
 internal fun buildSearchCollection(page: SearchSummaryPage, podcast: PodcastSearchIntent?, episodes: List<YTItem>, videos: List<YTItem> = emptyList()): List<YTItem> {
     if (podcast == null) return emptyList()
-    val verified = episodes.filterIsInstance<SongItem>().filter {
-        it.endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType != "MUSIC_VIDEO_TYPE_ATV"
-    } + page.summaries.flatMap { section ->
-        section.items.filterIsInstance<SongItem>().filter { item ->
-            isPodcastEpisode(item) || searchSectionKind(section) == SearchSectionKind.EPISODES
+    val verified = episodes.filterIsInstance<SongItem>().filter { relevantPodcast(it, podcast.subject, true) }
+    val fromSummary = page.summaries.flatMap { section ->
+        val episodeShelf = searchSectionKind(section) == SearchSectionKind.EPISODES
+        section.items.filterIsInstance<SongItem>().filter {
+            (episodeShelf || isPodcastEpisode(it) || it.isOriginalVideo) && relevantPodcast(it, podcast.subject, episodeShelf)
         }
     }
-    val interviews = videos.filterIsInstance<SongItem>().filter { item ->
-        isPodcastEpisode(item) || (item.isOriginalVideo && (item.duration ?: 0) >= 480 &&
-            words(item.title).any { it in podcastTerms })
-    }
-    return (verified + interviews).filter { !it.unavailable && matchesSubject(it, podcast.subject) }
-        .distinctBy { it.id }
+    return (verified + fromSummary + videos.filterIsInstance<SongItem>().filter {
+        relevantPodcast(it, podcast.subject, false)
+    }).distinctBy { it.id }
 }
 
 internal fun searchMixSeeds(items: List<YTItem>): List<SongItem> =
