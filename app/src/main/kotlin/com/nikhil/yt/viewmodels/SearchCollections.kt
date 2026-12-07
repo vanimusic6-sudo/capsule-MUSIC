@@ -163,10 +163,13 @@ internal fun isStyleCollectionQuery(
     genreTitles: List<String>,
     playlists: List<PlaylistItem>,
 ): Boolean {
-    if (podcastSearchIntent(query) != null || isNamedMusicQuery(query, items)) return false
+    if (podcastSearchIntent(query) != null) return false
+    // An explicitly known genre may also be the title of a song or album.
+    if (isKnownSearchStyle(query)) return true
+    if (isNamedMusicQuery(query, items)) return false
     val key = collectionKey(query)
     if (key.isBlank()) return false
-    if (isKnownSearchStyle(query) || genreTitles.any { collectionKey(it) == key }) return true
+    if (genreTitles.any { collectionKey(it) == key }) return true
     // A narrow subgenre may not have its own browse tile. Require corroboration
     // by independent provider playlists and multiple distinct credited artists.
     val related = playlists.filter { stylePlaylistMatches(query, it.title) }.distinctBy { it.id }
