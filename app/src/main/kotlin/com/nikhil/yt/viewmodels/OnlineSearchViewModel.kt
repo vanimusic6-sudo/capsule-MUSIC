@@ -37,6 +37,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
+import com.nikhil.yt.innertube.models.YTItem
+import com.nikhil.yt.innertube.models.PlaylistItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +56,11 @@ constructor(
 ) : ViewModel() {
     val query = savedStateHandle.get<String>("query")!!
     internal val podcastIntent = podcastSearchIntent(query)
+    private val effectiveQuery = correctedPodcastQuery(query)
+    internal var collectionPlaylist by mutableStateOf<PlaylistItem?>(null)
+        private set
+    internal var podcastVideos by mutableStateOf<List<YTItem>>(emptyList())
+        private set
     val filter = MutableStateFlow<YouTube.SearchFilter?>(null)
     // The default Results tab is published atomically. A one-shelf response
     // must never appear as a finished search and then push everything down.
@@ -88,7 +96,7 @@ constructor(
                     summaryJob?.join()
                     if (viewStateMap[selectedFilter.value] != null) return@collectLatest
                 }
-                YouTube.search(query, selectedFilter)
+                YouTube.search(effectiveQuery, selectedFilter)
                     .onSuccess { result ->
                         val hideExplicit = withContext(Dispatchers.IO) {
                             context.dataStore.get(HideExplicitKey, false)
@@ -119,16 +127,30 @@ constructor(
                 // This callback is diagnostic only; it does NOT change UI state.
                 val (response, episodePage) = supervisorScope {
                     val episodes = podcastIntent?.let {
-                        async(Dispatchers.IO) { YouTube.search(query, YouTube.SearchFilter.FILTER_EPISODE).getOrNull() }
+                        async(Dispatchers.IO) { withTimeoutOrNull(4500L) { YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_EPISODE).getOrNull() } }
+                    }
+                    val extra = async(Dispatchers.IO) {
+                        withTimeoutOrNull(4500L) {
+                            if (podcastIntent != null) {
+                                YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items.orEmpty()
+                            } else {
+                                val featured = async { YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()?.items.orEmpty() }
+                                val community = async { YouTube.search(effectiveQuery, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()?.items.orEmpty() }
+                                featured.await() + community.await()
+                            }
+                        }.orEmpty()
                     }
                     val summary = withContext(Dispatchers.Default) {
-                    YouTube.searchSummary(query, onPrimary = { primary ->
+                    YouTube.searchSummary(effectiveQuery, onPrimary = { primary ->
                         if (GlobalLog.isEnabled) {
                             GlobalLog.append(Log.DEBUG, "SearchLatency",
                                 "primaryMs=${SystemClock.elapsedRealtime() - startedAt} shelves=${primary.summaries.size}")
                         }
                     })
                     }.getOrThrow()
+                    val candidates = extra.await().filterExplicit(hideExplicit)
+                    if (podcastIntent != null) podcastVideos = candidates
+                    else collectionPlaylist = findSearchPlaylist(effectiveQuery, candidates + summary.summaries.flatMap { it.items })
                     summary to episodes?.await()
                 }
                 episodePage?.let {

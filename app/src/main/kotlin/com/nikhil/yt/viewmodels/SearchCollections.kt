@@ -37,7 +37,7 @@ internal fun searchSectionKind(section: SearchSummary): SearchSectionKind {
 }
 
 private val podcastTerms = setOf("podcast","podcasts","episode","episodes","interview","interviews",
-    "подкаст","подкасты","подкастов","подкаста","интервью","эпизоды","выпуски",
+    "подкаст","подкасты","подкачты","подкастс","подкастыы","подкастов","подкаста","интервью","эпизоды","выпуски",
     "pódcast","pódcasts","podkasty","podkasts","podkast","podcasty","intervista",
     "ポッドキャスト","팟캐스트","播客","البودكاست","पॉडकास्ट","פודקאסטים","taskuhäälingud","podcast'ler")
 private val tokens = Regex("[\\p{L}\\p{N}]+")
@@ -53,25 +53,39 @@ internal fun podcastSearchIntent(query: String): PodcastSearchIntent? {
 private fun isPodcastEpisode(song: SongItem): Boolean =
     song.endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
 
+internal fun correctedPodcastQuery(query: String): String =
+    tokens.replace(query) { match ->
+        if (normalized(match.value) in setOf("подкачты", "подкастс", "подкастыы")) "подкасты" else match.value
+    }
+
 private fun matchesSubject(song: SongItem, subject: String): Boolean {
     val searchable = words(song.title + " " + song.artists.joinToString(" ") { it.name }).toSet()
     return words(subject).all { it in searchable }
 }
 
-internal fun buildSearchCollection(page: SearchSummaryPage, podcast: PodcastSearchIntent?, episodes: List<YTItem>): List<YTItem> {
-    if (podcast != null) {
-        val verified = episodes.filterIsInstance<SongItem>() + page.summaries.flatMap { section ->
-            section.items.filterIsInstance<SongItem>().filter { item ->
-                isPodcastEpisode(item) || searchSectionKind(section) in setOf(SearchSectionKind.EPISODES, SearchSectionKind.PODCASTS) ||
-                    (item.isOriginalVideo && words(item.title).any { it in podcastTerms })
-            }
+// Only a provider playlist with a matching title is a real catalog collection.
+internal fun findSearchPlaylist(query: String, candidates: List<YTItem>): PlaylistItem? {
+    val required = words(query).toSet()
+    if (required.isEmpty()) return null
+    return candidates.filterIsInstance<PlaylistItem>()
+        .filter { it.id.isNotBlank() && required.all { word -> word in words(it.title) } }
+        .distinctBy { it.id }
+        .minByOrNull { words(it.title).size - required.size }
+}
+
+internal fun buildSearchCollection(page: SearchSummaryPage, podcast: PodcastSearchIntent?, episodes: List<YTItem>, videos: List<YTItem> = emptyList()): List<YTItem> {
+    if (podcast == null) return emptyList()
+    val verified = episodes.filterIsInstance<SongItem>().filter {
+        it.endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType != "MUSIC_VIDEO_TYPE_ATV"
+    } + page.summaries.flatMap { section ->
+        section.items.filterIsInstance<SongItem>().filter { item ->
+            isPodcastEpisode(item) || searchSectionKind(section) == SearchSectionKind.EPISODES
         }
-        return verified.filter { !it.unavailable && matchesSubject(it, podcast.subject) }.distinctBy { it.id }
     }
-    // Respect provider relevance; do not invent a playlist or score genre
-    // membership from a title alone. Include the provider's top card first,
-    // then its ordered song/playlist/video/album candidates.
-    val ordered = page.summaries.sortedBy { if (searchSectionKind(it) == SearchSectionKind.TOP) 0 else 1 }
-    return ordered.flatMap { it.items.take(8) }
-        .filterNot { it is SongItem && it.unavailable }.distinctBy { it.id }.take(32)
+    val interviews = videos.filterIsInstance<SongItem>().filter { item ->
+        isPodcastEpisode(item) || (item.isOriginalVideo && (item.duration ?: 0) >= 480 &&
+            words(item.title).any { it in podcastTerms })
+    }
+    return (verified + interviews).filter { !it.unavailable && matchesSubject(it, podcast.subject) }
+        .distinctBy { it.id }
 }

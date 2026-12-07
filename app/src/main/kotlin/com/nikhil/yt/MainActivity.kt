@@ -266,8 +266,6 @@ import com.nikhil.yt.utils.reportException
 import com.nikhil.yt.utils.reportRecoverableException
 import com.nikhil.yt.utils.setAppLocale
 import com.nikhil.yt.viewmodels.HomeViewModel
-import java.net.URLDecoder
-import java.net.URLEncoder
 import java.util.Locale
 import javax.inject.Inject
 
@@ -793,7 +791,7 @@ class MainActivity : ComponentActivity() {
                         if (trimmed.isNotEmpty()) {
                             onActiveChange(false)
                             if (!openIncomingTrackLink(trimmed, navController)) {
-                                navController.navigate("search/${URLEncoder.encode(trimmed, "UTF-8")}")
+                                navController.navigate("search/${android.net.Uri.encode(trimmed)}")
                                 if (!pauseSearchHistory) {
                                     database.query {
                                         insert(SearchHistory(query = trimmed))
@@ -1196,14 +1194,8 @@ class MainActivity : ComponentActivity() {
                                             ?.arguments
                                             ?.getString("query")
                                             .orEmpty()
-                                    if (encodedQuery.contains("%")) {
-                                        encodedQuery
-                                    } else {
-                                        URLDecoder.decode(
-                                            encodedQuery,
-                                            "UTF-8"
-                                        )
-                                    }
+                                    // Navigation already URI-decodes its String argument.
+                                    encodedQuery
                                 }
                             onQueryChange(
                                 TextFieldValue(
@@ -1295,7 +1287,7 @@ class MainActivity : ComponentActivity() {
                         onActiveChange(false)
                         searchSource = SearchSource.ONLINE
                         if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
-                        navController.navigate("search/${URLEncoder.encode(sharedQuery, "UTF-8")}")
+                        navController.navigate("search/${android.net.Uri.encode(sharedQuery)}")
                         pendingSharedSearchQuery = null
                     }
 
