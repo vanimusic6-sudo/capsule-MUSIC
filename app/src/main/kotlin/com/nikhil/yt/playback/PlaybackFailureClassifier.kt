@@ -57,3 +57,15 @@ internal object PlaybackFailureClassifier {
         }
     }
 }
+
+
+/** Bounded, shareable diagnostics: never inspect exception messages or URI data. */
+internal fun playbackFailureFingerprint(error: Throwable): String =
+    error.failureChain().take(12).joinToString(" <- ") { cause ->
+        val frame = cause.stackTrace.firstOrNull {
+            it.className.startsWith("com.nikhil.yt.playback.") ||
+                it.className.startsWith("com.metrolist.innertubex.")
+        }
+        val name = cause.javaClass.name
+        if (frame == null) name else "$name@${frame.className}.${frame.methodName}:${frame.lineNumber}"
+    }

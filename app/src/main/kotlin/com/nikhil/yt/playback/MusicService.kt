@@ -200,7 +200,7 @@ import com.nikhil.yt.utils.NetworkConnectivityObserver
 import com.nikhil.yt.utils.StreamClientUtils
 import com.nikhil.yt.utils.SyncUtils
 import com.nikhil.yt.utils.GlobalLog
-import com.nikhil.yt.utils.isTransientClosedTlsHandshake
+import com.nikhil.yt.utils.networkFailureKind
 import com.nikhil.yt.playback.audio.AudioCacheDataSource
 import com.nikhil.yt.discovery.ExperimentalCatalog.EXPERIMENTAL_MEDIA_PREFIX
 import com.nikhil.yt.constants.ExperimentalSourcesEnabledKey
@@ -290,8 +290,6 @@ import okhttp3.Protocol
 import timber.log.Timber
 import java.io.InterruptedIOException
 import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.time.LocalDateTime
@@ -5237,6 +5235,19 @@ class MusicService :
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
+        if (GlobalLog.isEnabled) {
+            // Record the failure before any early return or queue advance.
+            // No exception messages, request URLs, response bodies or credentials.
+            Timber.tag("PlaybackFailure").w(
+                "code=%d mode=%s positionMs=%d bufferedMs=%d http=%s causes=%s",
+                error.errorCode,
+                if (isCurrentCapsuleVideoItem()) "video" else "audio",
+                player.currentPosition,
+                player.bufferedPosition,
+                error.httpFailureStatus()?.toString() ?: "none",
+                playbackFailureFingerprint(error),
+            )
+        }
         val karaokeId = player.currentMediaItem?.mediaId
         val karaokeChoice = karaokeId?.let(karaokeRouter::decision)
         if (karaokeRouter.enabled() && karaokeChoice?.version != null) {
@@ -6841,30 +6852,10 @@ class MusicService :
         // Recognize nested Ktor 403/410 too, rather than treating those as generic failures.
         httpFailureStatus()
 
-    private fun PlaybackException.isTransientNetworkFailure(): Boolean {
-        // A closed TLS handshake (often wrapped in OkHttp/Guava ExecutionException)
-        // is a route/connection fault, not proof that the signed URL, WEB_REMIX
-        // profile or whole CDN group has become invalid. Keep the existing same-
-        // stream bounded network recovery instead of re-resolving /player per song.
-        if (httpStatusCodeOrNull() == null && isTransientClosedTlsHandshake()) return true
-
-        val networkErrorCodes =
-            setOf(
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            )
-
-        return generateSequence(this as Throwable?) { it?.cause }
-            .take(8)
-            .any { throwable ->
-                (throwable is PlaybackException && throwable.errorCode in networkErrorCodes) ||
-                    throwable is UnknownHostException ||
-                    throwable is ConnectException ||
-                    throwable is NoRouteToHostException ||
-                    throwable is SocketTimeoutException ||
-                    throwable is SocketException
-            }
-    }
+    // Use the same typed cause-chain classifier as PlaybackError. Explicit
+    // HTTP refusals, certificate failures and arbitrary IO remain non-network.
+    private fun PlaybackException.isTransientNetworkFailure(): Boolean =
+        networkFailureKind() != null
 
 
     private fun createMediaSourceFactory(): MediaSource.Factory {

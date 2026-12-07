@@ -104,6 +104,21 @@ class PlaybackFailureClassifierTest {
         assertEquals(PlaybackFailureKind.NETWORK, classify(failure))
     }
 
+    @Test fun failureFingerprintKeepsTypesAndSourceWithoutExceptionMessages() {
+        val root = IOException("https://example.test/?token=private-token").apply {
+            stackTrace = arrayOf(StackTraceElement(
+                "com.nikhil.yt.playback.transport.ProgressiveRangeSource",
+                "checkedRead", "ProgressiveRangeSource.kt", 264,
+            ))
+        }
+        val fingerprint = playbackFailureFingerprint(wrapped(root))
+        assertTrue(fingerprint.contains("PlaybackException"))
+        assertTrue(fingerprint.contains("IOException"))
+        assertTrue(fingerprint.contains("ProgressiveRangeSource.checkedRead:264"))
+        assertFalse(fingerprint.contains("private-token"))
+        assertFalse(fingerprint.contains("https://"))
+    }
+
     @Test fun unknownPlaybackExceptionAndPlainIoKeepGenericFallback() {
         assertEquals(PlaybackFailureKind.GENERIC, classify(IllegalArgumentException("decoder bug")))
         assertEquals(PlaybackFailureKind.GENERIC, classify(IOException("Disk failure")))
