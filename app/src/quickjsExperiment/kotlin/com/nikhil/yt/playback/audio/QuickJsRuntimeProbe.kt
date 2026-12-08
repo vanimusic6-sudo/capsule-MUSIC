@@ -38,7 +38,8 @@ internal object QuickJsRuntimeProbe {
 
     internal suspend fun syntaxAndHostBindings(): Boolean = withRuntime { runtime ->
         runtime.evaluate<String>(SYNTAX_FIXTURE) == "sum=6" &&
-            runtime.evaluate<Boolean>(NO_HOST_BINDINGS)
+            runtime.evaluate<Boolean>(NO_HOST_BINDINGS) &&
+            runtime.evaluate<Boolean>("'e\\u0301'.normalize('NFC') === '\\u00e9'")
     }
 
     internal suspend fun deadlineStopsLoop(): Boolean = withRuntime { runtime ->
@@ -96,10 +97,15 @@ internal object QuickJsRuntimeProbe {
 
     internal suspend fun runSelfTest(): Int {
         var flags = 0
-        if (syntaxAndHostBindings()) flags = flags or QuickJsProbeProtocol.SYNTAX
-        if (deadlineStopsLoop()) flags = flags or QuickJsProbeProtocol.DEADLINE
-        if (memoryLimitRejectsAllocation()) flags = flags or QuickJsProbeProtocol.MEMORY
-        if (binaryObjectsDenied()) flags = flags or QuickJsProbeProtocol.SOURCE_ONLY
+        // Fail closed: don't perform further JNI operations after a failed gate.
+        if (!syntaxAndHostBindings()) return flags
+        flags = flags or QuickJsProbeProtocol.SYNTAX
+        if (!binaryObjectsDenied()) return flags
+        flags = flags or QuickJsProbeProtocol.SOURCE_ONLY
+        if (!deadlineStopsLoop()) return flags
+        flags = flags or QuickJsProbeProtocol.DEADLINE
+        if (!memoryLimitRejectsAllocation()) return flags
+        flags = flags or QuickJsProbeProtocol.MEMORY
         return flags
     }
 }

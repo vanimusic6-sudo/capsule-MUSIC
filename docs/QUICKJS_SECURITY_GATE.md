@@ -56,3 +56,15 @@ class provenance and complete Gradle dependency verification remain open.
 JVM tests still substitute upstream JVM 1.0.18 and do not prove the Android patch.
 On Android the expected mask is now 255: a new fixed locally compiled benign
 bytecode test must fail with the native policy error. No remote scripts enabled.
+
+## Follow-up hardening after ccb741d
+
+DEV and TEST logs recorded the same original wrapper AAR SHA-256. The digest
+is now pinned in source and a mismatch fails even if remote metadata also
+changes. This is trust on first observation, not proof of upstream authenticity.
+Packaging regression tests reject wrong digests, altered native bytes, extra ABIs
+and unsafe paths. The native smoke suite also exercises Unicode normalization
+and fixed JSON, typed array and regexp fixtures. The worker no longer benchmarks
+or runs later JNI tests after a failed runtime gate. The expected device mask
+remains 255. All of this is still diagnostic-only; the corrected Android binary
+has not yet been tested on the user's physical device. No resolver integration.

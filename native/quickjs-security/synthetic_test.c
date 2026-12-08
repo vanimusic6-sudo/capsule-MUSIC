@@ -16,6 +16,21 @@ static int check_source(JSContext *ctx) {
         JS_FreeValue(ctx, result);
         if (!ok) return 0;
     }
+    // Exercise the second allocator callback site, Unicode normalization,
+    // plus common source-only operations on fixed, harmless fixtures.
+    const char *fixtures[] = {
+        "'e\\u0301'.normalize('NFC') === '\\u00e9'",
+        "JSON.parse(JSON.stringify({a:[1,2,3]})).a[2] === 3",
+        "new Uint8Array([1,2,3]).reduce((a,b)=>a+b,0) === 6",
+        "/^abc$/.test('abc')"
+    };
+    for (size_t i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); ++i) {
+        JSValue result = JS_Eval(ctx, fixtures[i], strlen(fixtures[i]),
+                                "local-fixture.js", JS_EVAL_TYPE_GLOBAL);
+        int ok = !JS_IsException(result) && JS_IsBool(result) && JS_ToBool(ctx, result) == 1;
+        JS_FreeValue(ctx, result);
+        if (!ok) return 0;
+    }
     return 1;
 }
 

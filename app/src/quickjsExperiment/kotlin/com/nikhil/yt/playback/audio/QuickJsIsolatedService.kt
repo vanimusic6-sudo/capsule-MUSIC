@@ -41,7 +41,8 @@ internal object QuickJsProbeProtocol {
     const val DATA_DIR_DENIED = 32
     const val BENCHMARK = 64
     const val SOURCE_ONLY = 128
-    const val EXPECTED = SYNTAX or DEADLINE or MEMORY or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK or SOURCE_ONLY
+    const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY
+    const val EXPECTED = RUNTIME_REQUIRED or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
     const val CANARY_NAME = "canary_name_v1"
     const val DIRECTORY_ID = "directory_id_v1"
@@ -117,13 +118,17 @@ class QuickJsIsolatedService : Service() {
                                 val before = memorySample()
                                 val cpuStart = Process.getElapsedCpuTime()
                                 val runtimeFlags = QuickJsRuntimeProbe.runSelfTest()
-                                val benchmark = QuickJsRuntimeProbe.benchmark()
-                                val cpuMs = Process.getElapsedCpuTime() - cpuStart
-                                val after = memorySample()
-                                runtimeFlags to longArrayOf(
-                                    benchmark.initNs, benchmark.evalNs, cpuMs,
-                                    before.first, after.first, before.second, after.second,
-                                )
+                                if (runtimeFlags != QuickJsProbeProtocol.RUNTIME_REQUIRED) {
+                                    runtimeFlags to null
+                                } else {
+                                    val benchmark = QuickJsRuntimeProbe.benchmark()
+                                    val cpuMs = Process.getElapsedCpuTime() - cpuStart
+                                    val after = memorySample()
+                                    runtimeFlags to longArrayOf(
+                                        benchmark.initNs, benchmark.evalNs, cpuMs,
+                                        before.first, after.first, before.second, after.second,
+                                    )
+                                }
                             }
                             flags = flags or report.first
                             metrics = report.second

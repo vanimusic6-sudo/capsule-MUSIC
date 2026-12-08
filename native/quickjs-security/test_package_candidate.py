@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-import copy
+import io
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
 import package_candidate as p
 
 class MetadataTest(unittest.TestCase):
@@ -42,6 +46,62 @@ class MetadataTest(unittest.TestCase):
         self.metadata["variants"][0]["files"][0]["sha256"] = "invalid"
         with self.assertRaises(SystemExit):
             self.check()
+
+class PackagingTest(unittest.TestCase):
+    def archive(self, entries):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for name, data in entries:
+                z.writestr(name, data)
+        return out.getvalue()
+
+    def test_wrapper_pin_rejects_metadata_and_payload_substitution(self):
+        original = b"synthetic original"
+        digest = p.sha(original)
+        with patch.object(p, "WRAPPER_SHA256", digest):
+            p.verify_wrapper(original, digest, len(original))
+            forged = b"synthetic modified"
+            with self.assertRaises(SystemExit):
+                p.verify_wrapper(forged, p.sha(forged), len(forged))
+            with self.assertRaises(SystemExit):
+                p.verify_wrapper(forged, digest, len(original))
+            with self.assertRaises(SystemExit):
+                p.verify_wrapper(original, digest, len(original) + 1)
+
+    def test_replacement_removes_every_original_abi(self):
+        raw = self.archive([("classes.jar", b"synthetic classes"),
+                            (p.JNI, b"original arm64"),
+                            ("jni/x86_64/libquickjs.so", b"original x86")])
+        patched = p.rewrite_aar(raw, b"candidate")
+        with zipfile.ZipFile(io.BytesIO(patched)) as z:
+            self.assertEqual(z.read(p.JNI), b"candidate")
+            self.assertEqual(z.read("classes.jar"), b"synthetic classes")
+            self.assertNotIn("jni/x86_64/libquickjs.so", z.namelist())
+
+    def test_unexpected_library_and_traversal_rejected(self):
+        for name in ["jni/arm64-v8a/other.so", "../outside", "/absolute"]:
+            raw = self.archive([("classes.jar", b"x"), (p.JNI, b"x"), (name, b"x")])
+            with self.assertRaises(SystemExit):
+                p.rewrite_aar(raw, b"candidate")
+
+    def test_candidate_and_apk_exact_bytes(self):
+        binary = bytearray(64)
+        binary[:6] = b"\x7fELF\x02\x01"
+        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = bytes(binary)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "libquickjs.so").write_bytes(binary)
+            (directory / "SHA256SUMS").write_text(p.sha(binary) + "  libquickjs.so\n")
+            apk = directory / "test.apk"
+            apk.write_bytes(self.archive([(p.APK_JNI, binary)]))
+            p.verify_apk(directory, apk)
+            for entries in [[(p.APK_JNI, binary[:-1] + b"x")],
+                            [(p.APK_JNI, binary), ("lib/x86_64/libquickjs.so", binary)],
+                            [("classes.dex", b"x")]]:
+                apk.write_bytes(self.archive(entries))
+                with self.assertRaises(SystemExit):
+                    p.verify_apk(directory, apk)
 
 if __name__ == "__main__":
     unittest.main()

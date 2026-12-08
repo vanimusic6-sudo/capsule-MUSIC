@@ -15,6 +15,9 @@ from pathlib import Path, PurePosixPath
 GROUP = "io.github.dokar3"
 MODULE = "quickjs-kt-android"
 VERSION = "1.0.18"
+# Trust-on-first-observation pin: identical AAR digest independently recorded
+# by DEV and TEST CI of ccb741d. Not an upstream signature or source audit.
+WRAPPER_SHA256 = "bc0481d4a4d7d72369f78ae1bcee73845d08d3b492b3a2e419c4e3dc2645c356"
 LOCAL = VERSION + "-capsule-source-only"
 BASE = "https://repo.maven.apache.org/maven2/io/github/dokar3/" + MODULE + "/" + VERSION + "/"
 STEM = MODULE + "-" + VERSION
@@ -40,12 +43,13 @@ def download(name, base=BASE):
 def candidate(directory):
     directory = Path(directory)
     lib = (directory / "libquickjs.so").read_bytes()
-    require(0 < len(lib) <= LIMIT, "Invalid candidate size")
+    require(64 <= len(lib) <= LIMIT, "Invalid candidate size")
     records = (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines()
     expected = [x.split()[0] for x in records if x.endswith("  libquickjs.so")]
     require(expected == [sha(lib)], "Candidate library checksum mismatch")
     require(lib[:4] == b"\x7fELF" and lib[4:6] == b"\x02\x01"
-            and int.from_bytes(lib[18:20], "little") == 183, "Not ARM64 ELF")
+            and int.from_bytes(lib[16:18], "little") == 3
+            and int.from_bytes(lib[18:20], "little") == 183, "Not ARM64 shared ELF")
     return lib
 
 def checked_entries(archive):
@@ -134,13 +138,18 @@ def metadata_digest(metadata, load_root):
             and type(size) is int and 0 < size <= LIMIT, "Invalid Android artifact digest or size")
     return expected, size
 
+def verify_wrapper(raw, expected, size):
+    require(expected == WRAPPER_SHA256, "Published wrapper digest changed; manual review required")
+    require(sha(raw) == WRAPPER_SHA256 and len(raw) == size, "Wrapper artifact checksum mismatch")
+
 def prepare(directory, destination):
     lib = candidate(directory)
     metadata = json.loads(download(STEM + ".module"))
     expected, size = metadata_digest(
         metadata, lambda: json.loads(download(ROOT_STEM + ".module", ROOT_BASE)))
+    require(expected == WRAPPER_SHA256, "Published wrapper digest changed; manual review required")
     raw = download(STEM + ".aar")
-    require(sha(raw) == expected and len(raw) == size, "Wrapper artifact checksum mismatch")
+    verify_wrapper(raw, expected, size)
     pom = local_pom(download(STEM + ".pom"))
     patched = rewrite_aar(raw, lib)
     out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
