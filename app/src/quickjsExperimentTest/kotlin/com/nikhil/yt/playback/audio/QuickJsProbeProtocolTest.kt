@@ -17,6 +17,25 @@ class QuickJsProbeProtocolTest {
         assertFalse(p.validReply(p.RESPONSE, p.EXPECTED or 512, 99001, 10100))
     }
 
+    @Test fun watchdogRequiresExactReadinessAndBoundedDeathWindow() {
+        val p = QuickJsProbeProtocol
+        assertTrue(p.validRequestType(p.REQUEST))
+        assertTrue(p.validRequestType(p.WATCHDOG_REQUEST))
+        assertFalse(p.validRequestType(p.RESPONSE))
+        assertFalse(p.validRequestType(p.WATCHDOG_ARMED))
+        assertFalse(p.validRequestType(-1))
+        assertTrue(p.validWatchdogReady(p.WATCHDOG_ARMED, p.WATCHDOG_READY_FLAGS, p.HIDDEN))
+        assertTrue(p.validWatchdogReady(p.WATCHDOG_ARMED, p.WATCHDOG_READY_FLAGS, p.ACCESS_DENIED))
+        assertFalse(p.validWatchdogReady(p.RESPONSE, p.WATCHDOG_READY_FLAGS, p.HIDDEN))
+        assertFalse(p.validWatchdogReady(p.WATCHDOG_ARMED, p.WATCHDOG_READY_FLAGS xor p.ISOLATED, p.HIDDEN))
+        assertFalse(p.validWatchdogReady(p.WATCHDOG_ARMED, p.WATCHDOG_READY_FLAGS, p.UNEXPECTED_ACCESS))
+        assertFalse(p.watchdogDeathInWindow(null, 9000))
+        assertFalse(p.watchdogDeathInWindow(1000, 1001))
+        assertTrue(p.watchdogDeathInWindow(1000, 9000))
+        assertFalse(p.watchdogDeathInWindow(1000, 13000))
+        assertFalse(p.watchdogDeathInWindow(1000, 999))
+    }
+
     @Test fun canaryNamesCannotSelectArbitraryPaths() {
         val p = QuickJsProbeProtocol
         assertTrue(p.validCanaryName("capsule-quickjs-probe-123.tmp"))

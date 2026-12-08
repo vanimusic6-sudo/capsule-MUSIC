@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,8 @@ import kotlinx.coroutines.launch
 internal object QuickJsProbeProtocol {
     const val REQUEST = 1
     const val RESPONSE = 2
+    const val WATCHDOG_REQUEST = 3
+    const val WATCHDOG_ARMED = 4
     const val SYNTAX = 1
     const val DEADLINE = 2
     const val MEMORY = 4
@@ -51,6 +54,18 @@ internal object QuickJsProbeProtocol {
     const val NONCE = "nonce_v2"
     const val NONCE_BYTES = 32
     const val WATCHDOG_MS = 8_000L
+    const val WATCHDOG_READY_FLAGS = ISOLATED or NO_INTERNET or DATA_DIR_DENIED
+
+    fun validRequestType(what: Int): Boolean = what == REQUEST || what == WATCHDOG_REQUEST
+
+    fun validWatchdogReady(what: Int, flags: Int, status: Int): Boolean =
+        what == WATCHDOG_ARMED && flags == WATCHDOG_READY_FLAGS && canaryDenied(status)
+
+    // The acknowledgement is sent just after scheduling the watchdog. A small
+    // allowance covers IPC scheduling, but immediate deaths are not a pass.
+    fun watchdogDeathInWindow(armedAt: Long?, observedAt: Long): Boolean =
+        armedAt != null && armedAt >= 0 && observedAt >= armedAt &&
+            observedAt - armedAt in (WATCHDOG_MS - 2_000L)..(WATCHDOG_MS + 3_000L)
     fun validRequestKeys(keys: Set<String>): Boolean =
         keys == setOf(CANARY_NAME, DIRECTORY_ID, NONCE)
     fun validReplyKeys(keys: Set<String>): Boolean =
@@ -84,7 +99,7 @@ class QuickJsIsolatedService : Service() {
     private val receiver by lazy {
         Messenger(Handler(Looper.getMainLooper()) { message ->
             val reply = message.replyTo
-            if (message.what != QuickJsProbeProtocol.REQUEST || reply == null ||
+            if (!QuickJsProbeProtocol.validRequestType(message.what) || reply == null ||
                 message.obj != null || consumed || message.sendingUid != applicationInfo.uid ||
                 message.sendingUid == Process.myUid()
             ) return@Handler true
@@ -100,6 +115,7 @@ class QuickJsIsolatedService : Service() {
                 Triple(name, directory, nonce)
             }.getOrNull() ?: return@Handler true
             val (canaryName, directoryId, nonce) = request
+            val watchdogTest = message.what == QuickJsProbeProtocol.WATCHDOG_REQUEST
             // One valid probe per service instance; rejected messages execute no JS.
             consumed = true
             scope.launch {
@@ -116,6 +132,19 @@ class QuickJsIsolatedService : Service() {
                         if (QuickJsProbeProtocol.canaryDenied(isolationStatus)) {
                             flags = flags or QuickJsProbeProtocol.DATA_DIR_DENIED
                             val report = withHardDeadline {
+                                if (watchdogTest) {
+                                    // The actual independent watchdog is armed.
+                                    // Simulate an operation that never completes,
+                                    // without executing any native or external JS.
+                                    reply.send(Message.obtain(null, QuickJsProbeProtocol.WATCHDOG_ARMED,
+                                        flags, Process.myUid()).apply {
+                                        data = Bundle().apply {
+                                            putInt(QuickJsProbeProtocol.ISOLATION_STATUS, isolationStatus)
+                                            putByteArray(QuickJsProbeProtocol.NONCE, nonce)
+                                        }
+                                    })
+                                    awaitCancellation()
+                                }
                                 val before = memorySample()
                                 val cpuStart = Process.getElapsedCpuTime()
                                 val runtimeFlags = QuickJsRuntimeProbe.runSelfTest()

@@ -82,3 +82,18 @@ and the CI budget is 2000 runs / 90 seconds with ASan and UBSan. Fuzz results
 are included in the native candidate checksum manifest. This is limited parser
 coverage, not a comprehensive native audit, Android JNI fuzz test, or proof of
 process-death recovery. No external scripts or client playback integration.
+
+## Independent watchdog lifecycle experiment
+
+Device log db70023 confirmed the complete 511 mask. Native CI completed 2000
+compile-only fuzz inputs. The next diagnostic sends a fixed watchdog request
+from the app UID, with the existing nonce and canary checks. The isolated worker
+arms the existing 8 s watchdog, returns a scalar readiness acknowledgement,
+and suspends indefinitely without executing JS. The app requires death of the
+actual bound Binder in a bounded timing window, unbinds, and only then launches
+a normal probe with a new nonce and canary. No disconnect or timeout alone is
+accepted as success. Expected log lines: quickjs-watchdog-death passed=true,
+quickjs-watchdog-recovery passed=true, and quickjs-isolated-probe flags=511.
+This adds a deliberate worker death to each diagnostic-enabled startup. It is a
+watchdog scheduling and process lifecycle test, not proof that every possible
+native hang can be terminated. No external scripts or playback integration.
