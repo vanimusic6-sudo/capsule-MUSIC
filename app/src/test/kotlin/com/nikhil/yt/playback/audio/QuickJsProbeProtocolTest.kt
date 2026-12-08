@@ -37,6 +37,29 @@ class QuickJsProbeProtocolTest {
         }
     }
 
+    @Test fun requestAndResponseRejectUnexpectedFields() {
+        val p = QuickJsProbeProtocol
+        val request = setOf(p.CANARY_NAME, p.DIRECTORY_ID, p.NONCE)
+        assertTrue(p.validRequestKeys(request))
+        assertFalse(p.validRequestKeys(request + "script"))
+        assertFalse(p.validRequestKeys(request - p.NONCE))
+        val response = setOf(p.ISOLATION_STATUS, p.NONCE)
+        assertTrue(p.validReplyKeys(response))
+        assertTrue(p.validReplyKeys(response + p.METRICS))
+        assertFalse(p.validReplyKeys(response + "url"))
+        assertFalse(p.validReplyKeys(response - p.NONCE))
+    }
+
+    @Test fun nonceMustMatchInFull() {
+        val p = QuickJsProbeProtocol
+        val nonce = ByteArray(p.NONCE_BYTES) { it.toByte() }
+        assertTrue(p.matchesNonce(nonce, nonce.copyOf()))
+        assertFalse(p.matchesNonce(nonce, null))
+        assertFalse(p.matchesNonce(nonce, ByteArray(31)))
+        assertFalse(p.matchesNonce(nonce, nonce.copyOf().apply { this[lastIndex] = 0 }))
+        assertFalse(p.matchesNonce(ByteArray(0), ByteArray(0)))
+    }
+
     @Test fun metricsRequireExactNonNegativeScalarSchema() {
         val p = QuickJsProbeProtocol
         assertTrue(p.validMetrics(longArrayOf(1, 2, 3, 4, 5, 6, 7)))

@@ -1,0 +1,30 @@
+# QuickJS experimental security gate
+
+Scope: fixed synthetic source fixtures only, in the non-exported Android isolated
+service. No externally supplied script, bytecode, host binding, account token,
+network access, resolver integration or arbitrary filesystem path is permitted.
+
+The bundled dependency is quickjs-kt 1.0.18 (Apache-2.0); native QuickJS and c-vector
+are MIT. See app/src/main/assets/third_party/quickjs/NOTICE.txt.
+
+Native QuickJS is pinned to 04be246001599f5995fa2f2d8c91a0f198d3f34c.
+CVE-2026-88378 affects that revision's bytecode reader:
+https://osv.dev/vulnerability/CVE-2026-88378
+The upstream report https://github.com/bellard/quickjs/issues/546 also describes
+native operations that may exceed interpreter interruption budgets. No bytecode
+deserialization is permitted in this probe. These restrictions reduce exposure;
+they do not establish that the native library is safe for untrusted inputs.
+
+Release gate: do not enable external script evaluation or resolver integration
+until the dependency is reviewed against upstream fixes, artifact provenance is
+verified, independent termination is tested on-device, and repeated bounded
+fixtures are tested for memory and lifecycle regressions. Retain existing access
+controls and transport policy. A successful diagnostic is not authorization
+to execute server-supplied scripts.
+
+IPC: app UID only, exact field allowlists, no file descriptors, one valid request
+per service instance, and a 32-byte per-request challenge echoed in the reply.
+The OS supplies the sender UID. Only fixed numeric diagnostics are returned.
+The independent watchdog kills only the isolated worker if its deadline expires.
+No app data or secrets are passed to QuickJS. A successful canary check is a
+limited test, not proof against every sandbox escape.

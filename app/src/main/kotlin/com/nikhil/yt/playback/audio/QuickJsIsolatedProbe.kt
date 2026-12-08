@@ -16,6 +16,7 @@ import android.os.Process
 import android.system.Os
 import android.system.OsConstants
 import java.io.File
+import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,8 @@ internal object QuickJsIsolatedProbe {
             val fd = Os.open(canary.path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
             val before = try { Os.fstat(fd) } finally { Os.close(fd) }
             if (before.st_size != 0L || before.st_uid != Process.myUid()) return@withContext Result(false)
-            val result = bindAndProbe(context, canary.name, QuickJsProbeProtocol.directoryIdentity(root))
+            val nonce = ByteArray(QuickJsProbeProtocol.NONCE_BYTES).also { SecureRandom().nextBytes(it) }
+            val result = bindAndProbe(context, canary.name, QuickJsProbeProtocol.directoryIdentity(root), nonce)
             val after = Os.stat(canary.path)
             // ENOENT in the worker is evidence only when the same canary
             // remains present in the normal app namespace throughout the test.
@@ -54,7 +56,7 @@ internal object QuickJsIsolatedProbe {
     }
 
     private suspend fun bindAndProbe(
-        context: Context, canaryName: String, directoryId: ByteArray,
+        context: Context, canaryName: String, directoryId: ByteArray, nonce: ByteArray,
     ): Result = withContext(Dispatchers.Main.immediate) {
         val answer = CompletableDeferred<Result>()
         val callback = Messenger(Handler(Looper.getMainLooper()) { response ->
@@ -62,13 +64,18 @@ internal object QuickJsIsolatedProbe {
             // a claimed UID without comparing it with the Binder identity.
             val verifiedSender = response.what == QuickJsProbeProtocol.RESPONSE &&
                 response.sendingUid == response.arg2 && response.arg2 > 0 && response.arg2 != Process.myUid()
-            if (verifiedSender) {
-                val metrics = runCatching {
-                    response.peekData()?.getLongArray(QuickJsProbeProtocol.METRICS)
-                }.getOrNull()
-                val isolationStatus = runCatching {
-                    response.peekData()?.getInt(QuickJsProbeProtocol.ISOLATION_STATUS, QuickJsProbeProtocol.NOT_CHECKED)
-                }.getOrNull() ?: QuickJsProbeProtocol.NOT_CHECKED
+            if (verifiedSender && response.obj == null && response.replyTo == null && !answer.isCompleted) {
+                // A fresh unpredictable challenge binds this result to this request.
+                // Never deserialize arbitrary script results or host objects.
+                val payload = runCatching {
+                    val data = response.peekData() ?: return@runCatching null
+                    if (data.hasFileDescriptors() || !QuickJsProbeProtocol.validReplyKeys(data.keySet()) ||
+                        !QuickJsProbeProtocol.matchesNonce(nonce, data.getByteArray(QuickJsProbeProtocol.NONCE))
+                    ) return@runCatching null
+                    val status = data.getInt(QuickJsProbeProtocol.ISOLATION_STATUS, QuickJsProbeProtocol.NOT_CHECKED)
+                    status to data.getLongArray(QuickJsProbeProtocol.METRICS)
+                }.getOrNull() ?: return@Handler true
+                val (isolationStatus, metrics) = payload
                 val validMetrics = QuickJsProbeProtocol.validMetrics(metrics)
                 answer.complete(Result(
                     QuickJsProbeProtocol.validReply(response.what, response.arg1, response.arg2, Process.myUid()) &&
@@ -89,6 +96,7 @@ internal object QuickJsIsolatedProbe {
                         data = Bundle().apply {
                             putString(QuickJsProbeProtocol.CANARY_NAME, canaryName)
                             putByteArray(QuickJsProbeProtocol.DIRECTORY_ID, directoryId)
+                            putByteArray(QuickJsProbeProtocol.NONCE, nonce)
                         }
                     })
                 } catch (_: Exception) {

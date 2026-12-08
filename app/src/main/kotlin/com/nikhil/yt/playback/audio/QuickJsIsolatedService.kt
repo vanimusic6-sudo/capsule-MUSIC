@@ -19,6 +19,9 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +45,15 @@ internal object QuickJsProbeProtocol {
     const val CANARY_NAME = "canary_name_v1"
     const val DIRECTORY_ID = "directory_id_v1"
     const val ISOLATION_STATUS = "canary_status_v1"
+    const val NONCE = "nonce_v2"
+    const val NONCE_BYTES = 32
+    const val WATCHDOG_MS = 8_000L
+    fun validRequestKeys(keys: Set<String>): Boolean =
+        keys == setOf(CANARY_NAME, DIRECTORY_ID, NONCE)
+    fun validReplyKeys(keys: Set<String>): Boolean =
+        keys == setOf(ISOLATION_STATUS, NONCE) || keys == setOf(ISOLATION_STATUS, NONCE, METRICS)
+    fun matchesNonce(expected: ByteArray, actual: ByteArray?): Boolean =
+        expected.size == NONCE_BYTES && actual?.size == NONCE_BYTES && MessageDigest.isEqual(expected, actual)
     const val CANARY_PREFIX = "capsule-quickjs-probe-"
     const val NOT_CHECKED = 0
     const val ACCESS_DENIED = 1
@@ -65,21 +77,28 @@ internal object QuickJsProbeProtocol {
 
 class QuickJsIsolatedService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var busy = false
+    private var consumed = false
     private val receiver by lazy {
         Messenger(Handler(Looper.getMainLooper()) { message ->
             val reply = message.replyTo
             if (message.what != QuickJsProbeProtocol.REQUEST || reply == null ||
-                message.obj != null || busy || message.sendingUid != applicationInfo.uid ||
+                message.obj != null || consumed || message.sendingUid != applicationInfo.uid ||
                 message.sendingUid == Process.myUid()
             ) return@Handler true
-            val request = message.peekData() ?: return@Handler true
-            val canaryName = runCatching { request.getString(QuickJsProbeProtocol.CANARY_NAME) }.getOrNull()
-            val directoryId = runCatching { request.getByteArray(QuickJsProbeProtocol.DIRECTORY_ID) }.getOrNull()
-            if (request.size() != 2 || canaryName == null || !QuickJsProbeProtocol.validCanaryName(canaryName) ||
-                directoryId == null || directoryId.size != 32
-            ) return@Handler true
-            busy = true
+            val request = runCatching {
+                val data = message.peekData() ?: return@runCatching null
+                if (data.hasFileDescriptors() || !QuickJsProbeProtocol.validRequestKeys(data.keySet())) return@runCatching null
+                val name = data.getString(QuickJsProbeProtocol.CANARY_NAME) ?: return@runCatching null
+                val directory = data.getByteArray(QuickJsProbeProtocol.DIRECTORY_ID) ?: return@runCatching null
+                val nonce = data.getByteArray(QuickJsProbeProtocol.NONCE) ?: return@runCatching null
+                if (!QuickJsProbeProtocol.validCanaryName(name) || directory.size != 32 ||
+                    nonce.size != QuickJsProbeProtocol.NONCE_BYTES
+                ) return@runCatching null
+                Triple(name, directory, nonce)
+            }.getOrNull() ?: return@Handler true
+            val (canaryName, directoryId, nonce) = request
+            // One valid probe per service instance; rejected messages execute no JS.
+            consumed = true
             scope.launch {
                 var flags = 0
                 var metrics: LongArray? = null
@@ -93,16 +112,20 @@ class QuickJsIsolatedService : Service() {
                         isolationStatus = checkCanary(canaryName, directoryId)
                         if (QuickJsProbeProtocol.canaryDenied(isolationStatus)) {
                             flags = flags or QuickJsProbeProtocol.DATA_DIR_DENIED
-                            val before = memorySample()
-                            val cpuStart = Process.getElapsedCpuTime()
-                            flags = flags or QuickJsRuntimeProbe.runSelfTest()
-                            val benchmark = QuickJsRuntimeProbe.benchmark()
-                            val cpuMs = Process.getElapsedCpuTime() - cpuStart
-                            val after = memorySample()
-                            metrics = longArrayOf(
-                                benchmark.initNs, benchmark.evalNs, cpuMs,
-                                before.first, after.first, before.second, after.second,
-                            )
+                            val report = withHardDeadline {
+                                val before = memorySample()
+                                val cpuStart = Process.getElapsedCpuTime()
+                                val runtimeFlags = QuickJsRuntimeProbe.runSelfTest()
+                                val benchmark = QuickJsRuntimeProbe.benchmark()
+                                val cpuMs = Process.getElapsedCpuTime() - cpuStart
+                                val after = memorySample()
+                                runtimeFlags to longArrayOf(
+                                    benchmark.initNs, benchmark.evalNs, cpuMs,
+                                    before.first, after.first, before.second, after.second,
+                                )
+                            }
+                            flags = flags or report.first
+                            metrics = report.second
                             if (QuickJsProbeProtocol.validMetrics(metrics)) {
                                 flags = flags or QuickJsProbeProtocol.BENCHMARK
                             }
@@ -114,13 +137,12 @@ class QuickJsIsolatedService : Service() {
                     // Return only a failed bitmask, never native exception data.
                 } catch (_: Exception) {
                     // Same fail-closed response.
-                } finally {
-                    busy = false
                 }
                 runCatching {
                     reply.send(Message.obtain(null, QuickJsProbeProtocol.RESPONSE, flags, Process.myUid()).apply {
                         data = Bundle().apply {
                             putInt(QuickJsProbeProtocol.ISOLATION_STATUS, isolationStatus)
+                            putByteArray(QuickJsProbeProtocol.NONCE, nonce)
                             metrics?.let { putLongArray(QuickJsProbeProtocol.METRICS, it) }
                         }
                     })
@@ -128,6 +150,30 @@ class QuickJsIsolatedService : Service() {
             }
             true
         })
+    }
+
+    // Independent OS-process watchdog: the native interrupt hook and coroutine
+    // timeout cannot guarantee interruption of every native operation.
+    private suspend fun <T> withHardDeadline(block: suspend () -> T): T {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated())
+        val armed = AtomicBoolean(true)
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        try {
+            val alarm = executor.schedule({
+                if (armed.compareAndSet(true, false) && Process.isIsolated()) {
+                    Process.killProcess(Process.myPid())
+                }
+            }, QuickJsProbeProtocol.WATCHDOG_MS, TimeUnit.MILLISECONDS)
+            try {
+                return block()
+            } finally {
+                armed.set(false)
+                alarm.cancel(false)
+            }
+        } finally {
+            armed.set(false)
+            executor.shutdownNow()
+        }
     }
 
     private fun checkCanary(name: String, directoryId: ByteArray): Int {
