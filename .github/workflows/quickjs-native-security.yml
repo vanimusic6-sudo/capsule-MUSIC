@@ -1,0 +1,41 @@
+name: Capsule QuickJS native security experiment
+
+on:
+  push:
+    branches:
+      - 'experimental/dev-unstable-20261208'
+    paths:
+      - 'native/quickjs-security/**'
+      - '.github/workflows/quickjs-native-security.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickjs-native-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Verify source overlay and build ARM64 JNI candidate
+        shell: bash
+        run: |
+          bash native/quickjs-security/build.sh "$RUNNER_TEMP/quickjs-candidate"
+      - name: Upload verified candidate and evidence (not an APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Capsule-QuickJS-source-only-arm64
+          path: ${{ runner.temp }}/quickjs-candidate/
+          if-no-files-found: error
+          retention-days: 14
