@@ -115,3 +115,17 @@ Unicode and embedded NUL round-trip. Only a Boolean verification result is
 returned internally. LOCAL_FIXTURES=512 extends expected mask to 1023.
 JNI guard compilation and device tests are pending; this is a targeted review,
 not a complete JNI audit. No external script or playback client integration.
+
+## Diagnostic lifecycle cleanup
+
+Device log d065ca9 confirmed watchdog death, recovery and flags=1023. All three
+CI workflows succeeded. Routine diagnostic-enabled startup now performs only
+the normal probe; the deliberate worker termination test remains an explicit
+internal experimental entrypoint, not exposed by a UI or startup trigger.
+The service's independent hard deadline remains unchanged. A non-queuing mutex
+prevents concurrent diagnostic sessions and is released on every exit including
+cancellation. Failure reasons are fixed enums; metrics are emitted only after
+full validation. The memory-limit gate now requires the out-of-memory error and
+a subsequent correct arithmetic result in the same context. The expected mask
+remains 1023. No new dependencies, arbitrary JS input or playback integration.
+New CI and physical-device confirmation are still required.

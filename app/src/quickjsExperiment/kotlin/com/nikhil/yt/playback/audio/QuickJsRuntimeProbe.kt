@@ -58,14 +58,16 @@ internal object QuickJsRuntimeProbe {
     }
 
     internal suspend fun memoryLimitRejectsAllocation(): Boolean = withRuntime { runtime ->
-        try {
+        val rejected = try {
             runtime.evaluate<Int>("new Uint8Array(32 * 1024 * 1024).byteLength")
             false
         } catch (_: QuickJsInterruptedException) {
             false
-        } catch (_: QuickJsException) {
-            true
+        } catch (error: QuickJsException) {
+            // An arbitrary JS or JNI error is not evidence of an allocation cap.
+            error.message?.contains("out of memory", ignoreCase = true) == true
         }
+        rejected && runtime.evaluate<Int>("6 * 7") == 42
     }
 
     // Exercise repeated creation/close and recovery from ordinary JS errors.

@@ -21,6 +21,7 @@ import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -28,22 +29,37 @@ import timber.log.Timber
 internal object QuickJsIsolatedProbe {
     const val AVAILABLE = true
     private const val BIND_TIMEOUT_MS = 12_000L
+    private val diagnosticsMutex = Mutex()
+
+    internal enum class Failure {
+        NONE, UNSUPPORTED_DEVICE, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
+        SEND_FAILED, DISCONNECTED, BINDING_DIED, NULL_BINDING, TIMEOUT,
+        INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED
+    }
 
     internal data class Result(
         val passed: Boolean, val flags: Int = 0, val metrics: LongArray? = null,
         val isolationStatus: Int = QuickJsProbeProtocol.NOT_CHECKED,
+        val failure: Failure = if (passed) Failure.NONE else Failure.INCOMPLETE_GATE,
     )
 
-    internal suspend fun selfTest(context: Context, watchdogTest: Boolean = false): Result = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@withContext Result(false)
-        val root = context.applicationInfo.dataDir ?: return@withContext Result(false)
+    private suspend fun selfTest(context: Context, watchdogTest: Boolean = false): Result = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return@withContext Result(false, failure = Failure.UNSUPPORTED_DEVICE)
+        }
+        val root = context.applicationInfo.dataDir
+            ?: return@withContext Result(false, failure = Failure.CANARY_INVALID)
         val canary = File.createTempFile(QuickJsProbeProtocol.CANARY_PREFIX, ".tmp", File(root))
         try {
-            if (!QuickJsProbeProtocol.validCanaryName(canary.name)) return@withContext Result(false)
+            if (!QuickJsProbeProtocol.validCanaryName(canary.name)) {
+                return@withContext Result(false, failure = Failure.CANARY_INVALID)
+            }
             Os.chmod(canary.path, 384) // 0600: only the app UID can read the empty file.
             val fd = Os.open(canary.path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
             val before = try { Os.fstat(fd) } finally { Os.close(fd) }
-            if (before.st_size != 0L || before.st_uid != Process.myUid()) return@withContext Result(false)
+            if (before.st_size != 0L || before.st_uid != Process.myUid()) {
+                return@withContext Result(false, failure = Failure.CANARY_INVALID)
+            }
             val nonce = ByteArray(QuickJsProbeProtocol.NONCE_BYTES).also { SecureRandom().nextBytes(it) }
             val result = bindAndProbe(context, canary.name, QuickJsProbeProtocol.directoryIdentity(root), nonce, watchdogTest)
             val after = Os.stat(canary.path)
@@ -51,7 +67,7 @@ internal object QuickJsIsolatedProbe {
             // remains present in the normal app namespace throughout the test.
             if (after.st_dev != before.st_dev || after.st_ino != before.st_ino ||
                 after.st_size != 0L || after.st_uid != before.st_uid
-            ) Result(false) else result
+            ) Result(false, failure = Failure.CANARY_CHANGED) else result
         } finally {
             if (!canary.delete()) Timber.tag("AudioConfig").w("quickjs-canary-cleanup-failed")
         }
@@ -72,9 +88,12 @@ internal object QuickJsIsolatedProbe {
             val observedAt = SystemClock.elapsedRealtime()
             mainHandler.post {
                 if (!answer.isCompleted) {
+                    val confirmed = watchdogTest &&
+                        QuickJsProbeProtocol.watchdogDeathInWindow(armedAt, observedAt)
                     answer.complete(Result(
-                        watchdogTest && QuickJsProbeProtocol.watchdogDeathInWindow(armedAt, observedAt),
+                        confirmed,
                         isolationStatus = armedStatus,
+                        failure = if (confirmed) Failure.NONE else Failure.WATCHDOG_NOT_CONFIRMED,
                     ))
                 }
             }
@@ -110,11 +129,13 @@ internal object QuickJsIsolatedProbe {
                     return@Handler true
                 }
                 val validMetrics = QuickJsProbeProtocol.validMetrics(metrics)
+                val passed = QuickJsProbeProtocol.validReply(
+                    response.what, response.arg1, response.arg2, Process.myUid(),
+                ) && validMetrics && QuickJsProbeProtocol.canaryDenied(isolationStatus)
                 answer.complete(Result(
-                    QuickJsProbeProtocol.validReply(response.what, response.arg1, response.arg2, Process.myUid()) &&
-                        validMetrics && QuickJsProbeProtocol.canaryDenied(isolationStatus),
+                    passed,
                     response.arg1,
-                    metrics?.takeIf { validMetrics },
+                    metrics?.takeIf { passed },
                     isolationStatus,
                 ))
             }
@@ -136,17 +157,19 @@ internal object QuickJsIsolatedProbe {
                         }
                     })
                 } catch (_: Exception) {
-                    answer.complete(Result(false))
+                    answer.complete(Result(false, failure = Failure.SEND_FAILED))
                 }
             }
 
             override fun onServiceDisconnected(name: ComponentName) {
-                if (!watchdogTest) answer.complete(Result(false))
+                if (!watchdogTest) answer.complete(Result(false, failure = Failure.DISCONNECTED))
             }
             override fun onBindingDied(name: ComponentName) {
-                if (!watchdogTest) answer.complete(Result(false))
+                if (!watchdogTest) answer.complete(Result(false, failure = Failure.BINDING_DIED))
             }
-            override fun onNullBinding(name: ComponentName) { answer.complete(Result(false)) }
+            override fun onNullBinding(name: ComponentName) {
+                answer.complete(Result(false, failure = Failure.NULL_BINDING))
+            }
         }
         var bound = false
         try {
@@ -154,8 +177,10 @@ internal object QuickJsIsolatedProbe {
                 Intent(context, QuickJsIsolatedService::class.java),
                 connection, Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND,
             )
-            if (bound) withTimeoutOrNull(BIND_TIMEOUT_MS) { answer.await() } ?: Result(false)
-            else Result(false)
+            if (bound) {
+                withTimeoutOrNull(BIND_TIMEOUT_MS) { answer.await() }
+                    ?: Result(false, failure = Failure.TIMEOUT)
+            } else Result(false, failure = Failure.BIND_FAILED)
         } finally {
             answer.cancel()
             if (watchdogTest) runCatching { workerBinder?.unlinkToDeath(deathRecipient, 0) }
@@ -163,27 +188,43 @@ internal object QuickJsIsolatedProbe {
         }
     }
 
-    suspend fun logSelfTest(context: Context) {
-        val started = System.nanoTime()
+    // Startup no longer deliberately kills a worker. The actual hard deadline
+    // remains active inside the service for every diagnostic execution.
+    suspend fun logSelfTest(context: Context) = runDiagnostics(context, watchdogRegression = false)
+
+    // Explicit experimental test entrypoint, not called from application startup.
+    internal suspend fun logWatchdogRegression(context: Context) =
+        runDiagnostics(context, watchdogRegression = true)
+
+    private suspend fun runDiagnostics(context: Context, watchdogRegression: Boolean) {
+        if (!diagnosticsMutex.tryLock()) {
+            Timber.tag("AudioConfig").i("quickjs-diagnostics skipped reason=busy")
+            return
+        }
         try {
             val appContext = context.applicationContext
-            val watchdog = selfTest(appContext, watchdogTest = true)
-            Timber.tag("AudioConfig").i(
-                "quickjs-watchdog-death passed=%s elapsedMs=%d canaryStatus=%d",
-                watchdog.passed, (System.nanoTime() - started) / 1_000_000L, watchdog.isolationStatus,
-            )
-            // Do not launch another worker if termination was not confirmed.
-            if (!watchdog.passed) return
+            if (watchdogRegression) {
+                val started = System.nanoTime()
+                val watchdog = selfTest(appContext, watchdogTest = true)
+                Timber.tag("AudioConfig").i(
+                    "quickjs-watchdog-death passed=%s elapsedMs=%d canaryStatus=%d reason=%s",
+                    watchdog.passed, (System.nanoTime() - started) / 1_000_000L,
+                    watchdog.isolationStatus, watchdog.failure.name,
+                )
+                if (!watchdog.passed) return
+            }
             val restartStarted = System.nanoTime()
             val result = selfTest(appContext)
+            if (watchdogRegression) {
+                Timber.tag("AudioConfig").i(
+                    "quickjs-watchdog-recovery passed=%s elapsedMs=%d",
+                    result.passed, (System.nanoTime() - restartStarted) / 1_000_000L,
+                )
+            }
             Timber.tag("AudioConfig").i(
-                "quickjs-watchdog-recovery passed=%s elapsedMs=%d",
-                result.passed, (System.nanoTime() - restartStarted) / 1_000_000L,
-            )
-            Timber.tag("AudioConfig").i(
-                "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d canaryStatus=%d",
+                "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d canaryStatus=%d reason=%s",
                 result.passed, result.flags, QuickJsProbeProtocol.EXPECTED,
-                (System.nanoTime() - restartStarted) / 1_000_000L, result.isolationStatus,
+                (System.nanoTime() - restartStarted) / 1_000_000L, result.isolationStatus, result.failure.name,
             )
             result.metrics?.let { m ->
                 Timber.tag("AudioConfig").i(
@@ -195,6 +236,8 @@ internal object QuickJsIsolatedProbe {
             throw cancelled
         } catch (error: Exception) {
             Timber.tag("AudioConfig").w("quickjs-isolated-probe failed type=%s", error.javaClass.simpleName)
+        } finally {
+            diagnosticsMutex.unlock()
         }
     }
 }

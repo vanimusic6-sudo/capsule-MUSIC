@@ -27,7 +27,7 @@ class QuickJsRuntimeProbeTest {
         assertTrue(QuickJsRuntimeProbe.localFixtureContract())
     }
 
-    @Test fun nativeMemoryLimitRejectsOversizedAllocation() = runBlocking {
+    @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }
 }
