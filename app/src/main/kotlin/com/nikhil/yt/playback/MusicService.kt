@@ -3064,7 +3064,7 @@ class MusicService :
     private fun handleTerminalPlaybackError(
         autoSkipAfterCdnExhaustion: Boolean = false,
         confirmedUnavailable: Boolean = false,
-        allowQueueWrap: Boolean = true,
+        allowQueueWrap: Boolean = false,
     ) {
         val mediaId = player.currentMediaItem?.mediaId
         val manualRetry = manuallyRetriedSelection ==
@@ -3077,6 +3077,14 @@ class MusicService :
             autoSkipRequested = autoSkipRequested,
             rejectedStream = !confirmedUnavailable && mediaId != null && queueSkipBlockedForMediaId == mediaId,
             manualRetry = !confirmedUnavailable && manualRetry,
+            exhaustedItemRecovery = autoSkipAfterCdnExhaustion,
+            routeBlocked = authWallDetector.isRouteWide() ||
+                com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor() != null ||
+                CapsuleAudioEngine.playbackBlockedExceptionOrNull() != null,
+        )
+        Timber.tag("PlaybackRecovery").i(
+            "terminal-skip-policy id=%s requested=%s allowed=%s exhausted=%s manual=%s",
+            mediaId, autoSkipRequested, queueSkipAllowed, autoSkipAfterCdnExhaustion, manualRetry,
         )
         // A confirmed catalogue verdict is not a transient route failure.
         // Known unavailable entries can be traversed without any extra requests;
@@ -5379,6 +5387,27 @@ class MusicService :
                 }
             }
         }
+        // Only a verified item-bound CDN 403 after its existing single recovery,
+        // or a confirmed track-only stop, may advance the queue. No raw API
+        // refusal, challenge, Retry-After or active route gate is eligible.
+        if (currentMediaId != null &&
+            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor() == null &&
+            CapsuleAudioEngine.playbackBlockedExceptionOrNull() == null &&
+            !CapsuleAudioEngine.isBotDetectionException(error) &&
+            !CapsuleAudioEngine.isRateLimitedException(error) &&
+            (accessStop?.reason == com.nikhil.yt.playback.audio.AudioAccessStopReason.TRACK_REFUSED ||
+                (httpStatusCode == 403 && error.isRecoverableSignedAudio403(currentMediaId) &&
+                    playbackRecoveryCoordinator.hasUsedCdnRecovery(currentMediaId)))
+        ) {
+            streamRetryJob?.cancel()
+            playbackRecoveryCoordinator.cancelNetworkRecovery()
+            audioResolveCoordinator.cancelMedia(currentMediaId) { playbackUrlCache.remove(currentMediaId) }
+            handleTerminalPlaybackError(
+                autoSkipAfterCdnExhaustion = true,
+                allowQueueWrap = false,
+            )
+            return
+        }
         if (httpStatusCode in setOf(401, 403) || accessStop != null) {
             // Raw refusals stop this attempt, not the track. A manually
             // restored network may play it normally; explicit server-wide
@@ -5509,16 +5538,19 @@ class MusicService :
             val authRequired = failureKind == PlaybackFailureKind.AUTH_REQUIRED
             if (failureKind in setOf(PlaybackFailureKind.AUTH_REQUIRED, PlaybackFailureKind.AGE_RESTRICTED,
                     PlaybackFailureKind.ACCESS_RESTRICTED)) {
-                // An account wall is a terminal result for this selection, not
-                // permission to test three unrelated queue items.
-                queueSkipBlockedForMediaId = currentMediaId
+                // A track-specific entitlement is never retried or circumvented.
+                // Distinct anonymous account walls trigger the existing route guard.
                 val routeWide = authRequired && authWallDetector.recordAuthRequired(currentMediaId)
+                if (routeWide) queueSkipBlockedForMediaId = currentMediaId
                 TrackAvailability.record(currentMediaId, failureKind)
                 Timber.tag(CAPSULE_RESOLVE_TAG).w(
                     "AUDIO access denied id=%s kind=%s routeWide=%s; no transport retry",
                     currentMediaId, failureKind, routeWide,
                 )
-                handleTerminalPlaybackError()
+                handleTerminalPlaybackError(
+                    confirmedUnavailable = !routeWide,
+                    allowQueueWrap = false,
+                )
                 return
             }
 

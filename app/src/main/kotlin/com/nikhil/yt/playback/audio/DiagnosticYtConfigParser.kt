@@ -99,6 +99,7 @@ internal class AudioCipherWarningGate(
         val category = when {
             match.groupValues[2] == "Cannot isolate n transform: Unsupported built-in method 'forEach'" -> "foreach"
             match.groupValues[2] == "Template interpolation is unsupported" -> "template"
+            match.groupValues[2] == "Missing or ambiguous signature/n landmarks; supply PlayerHints" -> "landmarks"
             else -> return true
         }
         val key = match.groupValues[1].lowercase(java.util.Locale.ROOT) + ":" + category

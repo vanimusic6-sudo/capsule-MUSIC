@@ -145,6 +145,22 @@ class PlaybackRecoveryTransportTest {
     }
 
     @Test
+    fun terminalSkipHonorsItemRecoveryAndRouteStop() {
+        assertTrue(mayAutoSkipAfterTerminalFailure(true, false, false))
+        assertTrue(mayAutoSkipAfterTerminalFailure(true, true, false, exhaustedItemRecovery = true))
+        assertFalse(mayAutoSkipAfterTerminalFailure(true, true, false))
+        assertFalse(mayAutoSkipAfterTerminalFailure(true, true, false, exhaustedItemRecovery = true, routeBlocked = true))
+        assertFalse(mayAutoSkipAfterTerminalFailure(true, false, false, routeBlocked = true))
+        assertFalse(mayAutoSkipAfterTerminalFailure(false, true, false, exhaustedItemRecovery = true))
+        assertFalse(mayAutoSkipAfterTerminalFailure(true, true, true, exhaustedItemRecovery = true))
+        val auth = AuthWallDetector()
+        assertFalse(auth.recordAuthRequired("first"))
+        assertFalse(auth.recordAuthRequired("first"))
+        assertTrue(auth.recordAuthRequired("second"))
+        assertFalse(mayAutoSkipAfterTerminalFailure(true, false, false, routeBlocked = auth.isRouteWide()))
+    }
+
+    @Test
     fun preparationFailureQueueScenariosRemainBounded() = runTest {
         val coordinator = PlaybackRecoveryCoordinator(
             scopeProvider = { this }, maxConsecutiveTrackFailures = 3,

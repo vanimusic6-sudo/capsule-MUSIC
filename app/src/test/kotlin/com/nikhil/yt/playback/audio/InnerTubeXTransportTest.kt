@@ -39,6 +39,10 @@ class InnerTubeXTransportTest {
         assertTrue(gate.shouldLog(warning))
         assertFalse(gate.shouldLog(warning))
         assertTrue(gate.shouldLog(otherReason))
+        val landmarks = warning.replace("Template interpolation is unsupported",
+            "Missing or ambiguous signature/n landmarks; supply PlayerHints")
+        assertTrue(gate.shouldLog(landmarks))
+        assertFalse(gate.shouldLog(landmarks))
         assertTrue(gate.shouldLog(warning.replace("4478f82b", "12345678")))
         assertTrue(gate.shouldLog("HTTP 429"))
         assertTrue(gate.shouldLog("HTTP 429"))

@@ -9,13 +9,17 @@ import timber.log.Timber
 
 /**
  * Automatic queue navigation policy, not a stream retry budget.
- * A manually requested retry or a rejected CDN URL must never advance to the next song.
+ * A manual retry or ambiguous refusal must not advance automatically.
+ * An exhausted, verified item-local recovery can advance, but never while a route-wide gate is active.
  */
 internal fun mayAutoSkipAfterTerminalFailure(
     autoSkipRequested: Boolean,
     rejectedStream: Boolean,
     manualRetry: Boolean,
-): Boolean = autoSkipRequested && !rejectedStream && !manualRetry
+    exhaustedItemRecovery: Boolean = false,
+    routeBlocked: Boolean = false,
+): Boolean = autoSkipRequested && !routeBlocked && !manualRetry &&
+    (!rejectedStream || exhaustedItemRecovery)
 
 internal enum class TerminalPlaybackAction {
     SKIP,
