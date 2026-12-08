@@ -62,6 +62,15 @@ jobs:
           env -u CAPSULE_DEV_KEYSTORE_BASE64 -u DEV_STORE_PASSWORD -u DEV_KEY_ALIAS -u DEV_KEY_PASSWORD \
             ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865" bash native/ctranslate2-jni/build.sh
 
+      - name: Build source-only QuickJS and prepare quarantined local AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
+            bash native/quickjs-security/build.sh "$RUNNER_TEMP/quickjs-candidate"
+          python3 native/quickjs-security/package_candidate.py prepare \
+            "$RUNNER_TEMP/quickjs-candidate" build/quickjs-source-only/maven
+
       - name: Ensure production signing key is not present
         shell: bash
         run: |
@@ -88,6 +97,7 @@ jobs:
           APK="$(find app/build/outputs/apk/arm64/debug -type f -name '*.apk' | head -n 1)"
           test -n "$APK"
           test -s "$APK"
+          python3 native/quickjs-security/package_candidate.py verify-apk "$RUNNER_TEMP/quickjs-candidate" "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -x "$APKSIGNER"

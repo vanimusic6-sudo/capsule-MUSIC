@@ -38,3 +38,21 @@ also rejects QuickJS-KT on the universal production runtime classpath. Both
 experimental APK workflows now explicitly select the QuickJS test classes.
 This quarantines known-vulnerable code; it does not patch the native CVE or
 verify upstream artifact provenance. No external scripts are enabled.
+
+## ARM64 candidate APK integration
+
+DEV and TEST CI rebuild the pinned source-only library before Gradle packaging,
+without the signing credentials in the native build environment. A separate local
+Maven coordinate contains the original Android wrapper AAR with every original
+native library removed and exactly one verified ARM64 replacement. There is no
+remote fallback for this coordinate. The signed APK must contain exactly one
+QuickJS library, whose SHA-256 matches the freshly built candidate. Gradle is
+instructed not to strip it. Other architectures do not have a native QuickJS
+implementation in this experimental AAR; the probe remains fail closed.
+
+The original wrapper download is checked against the Maven module metadata hash;
+this detects mismatches but is not an independently pinned trust root. Wrapper
+class provenance and complete Gradle dependency verification remain open.
+JVM tests still substitute upstream JVM 1.0.18 and do not prove the Android patch.
+On Android the expected mask is now 255: a new fixed locally compiled benign
+bytecode test must fail with the native policy error. No remote scripts enabled.

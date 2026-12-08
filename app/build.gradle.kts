@@ -237,7 +237,9 @@ android {
             useLegacyPackaging = false
             keepDebugSymbols += listOf(
                 "**/libandroidx.graphics.path.so",
-                "**/libdatastore_shared_counter.so"
+                "**/libdatastore_shared_counter.so",
+                // The APK byte-for-byte verification requires the unmodified candidate.
+                "**/libquickjs.so"
             )
         }
         resources {
@@ -344,8 +346,8 @@ dependencies {
     implementation(project(":innertube"))
     implementation(libs.innertubex)
     // Native QuickJS is quarantined to diagnostic builds while its security gate is open.
-    add("debugImplementation", libs.quickjs.kt)
-    add("devReleaseImplementation", libs.quickjs.kt)
+    add("debugImplementation", "io.github.dokar3:quickjs-kt-android:1.0.18-capsule-source-only")
+    add("devReleaseImplementation", "io.github.dokar3:quickjs-kt-android:1.0.18-capsule-source-only")
     implementation(project(":lrclib"))
     implementation(project(":lastfm"))
     implementation(project(":betterlyrics"))

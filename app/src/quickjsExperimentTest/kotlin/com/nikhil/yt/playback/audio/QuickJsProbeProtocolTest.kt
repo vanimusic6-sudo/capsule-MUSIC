@@ -11,10 +11,10 @@ class QuickJsProbeProtocolTest {
         assertFalse(p.validReply(p.REQUEST, p.EXPECTED, 99001, 10100))
         assertFalse(p.validReply(p.RESPONSE, p.EXPECTED, 10100, 10100))
         assertFalse(p.validReply(p.RESPONSE, p.EXPECTED, -1, 10100))
-        for (bit in listOf(p.SYNTAX, p.DEADLINE, p.MEMORY, p.ISOLATED, p.NO_INTERNET, p.DATA_DIR_DENIED, p.BENCHMARK)) {
+        for (bit in listOf(p.SYNTAX, p.DEADLINE, p.MEMORY, p.ISOLATED, p.NO_INTERNET, p.DATA_DIR_DENIED, p.BENCHMARK, p.SOURCE_ONLY)) {
             assertFalse(p.validReply(p.RESPONSE, p.EXPECTED xor bit, 99001, 10100))
         }
-        assertFalse(p.validReply(p.RESPONSE, p.EXPECTED or 128, 99001, 10100))
+        assertFalse(p.validReply(p.RESPONSE, p.EXPECTED or 256, 99001, 10100))
     }
 
     @Test fun canaryNamesCannotSelectArbitraryPaths() {

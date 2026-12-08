@@ -77,11 +77,29 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
+    // Device-only proof that the JNI binary rejects binary objects.
+    // The input is generated locally from a constant harmless expression.
+    // No external bytecode, and no arbitrary caller-provided input.
+    private suspend fun binaryObjectsDenied(): Boolean = withRuntime { runtime ->
+        val localFixture = runtime.compile("1 + 2")
+        try {
+            runtime.evaluate<Int>(localFixture)
+            false
+        } catch (_: QuickJsInterruptedException) {
+            false
+        } catch (error: QuickJsException) {
+            error.message?.contains("binary object loading disabled") == true
+        } finally {
+            localFixture.fill(0)
+        }
+    }
+
     internal suspend fun runSelfTest(): Int {
         var flags = 0
         if (syntaxAndHostBindings()) flags = flags or QuickJsProbeProtocol.SYNTAX
         if (deadlineStopsLoop()) flags = flags or QuickJsProbeProtocol.DEADLINE
         if (memoryLimitRejectsAllocation()) flags = flags or QuickJsProbeProtocol.MEMORY
+        if (binaryObjectsDenied()) flags = flags or QuickJsProbeProtocol.SOURCE_ONLY
         return flags
     }
 }

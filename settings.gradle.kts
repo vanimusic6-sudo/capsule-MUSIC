@@ -15,6 +15,22 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { setUrl("https://jitpack.io") }
+        // No remote fallback for the source-only diagnostic AAR.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "capsuleQuickJsSourceOnly"
+                    url = uri(rootDir.resolve("build/quickjs-source-only/maven"))
+                    metadataSources {
+                        mavenPom()
+                        ignoreGradleMetadataRedirection()
+                    }
+                }
+            }
+            filter {
+                includeVersion("io.github.dokar3", "quickjs-kt-android", "1.0.18-capsule-source-only")
+            }
+        }
     }
 }
 

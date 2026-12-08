@@ -36,12 +36,6 @@ jobs:
     # Signing secrets MUST be provisioned once; no ephemeral DEV identities.
     # Deliberately do not reference STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD,
     # KEYSTORE_BASE64 or the official capsule-signing environment.
-    env:
-      CAPSULE_DEV_KEYSTORE_BASE64: ${{ secrets.CAPSULE_DEV_KEYSTORE_BASE64 }}
-      DEV_STORE_PASSWORD: ${{ secrets.CAPSULE_DEV_STORE_PASSWORD }}
-      DEV_KEY_ALIAS: ${{ secrets.CAPSULE_DEV_KEY_ALIAS }}
-      DEV_KEY_PASSWORD: ${{ secrets.CAPSULE_DEV_KEY_PASSWORD }}
-
     steps:
       - name: Checkout active development branch
         uses: actions/checkout@v6
@@ -76,6 +70,15 @@ jobs:
           env -u CAPSULE_DEV_KEYSTORE_BASE64 -u DEV_STORE_PASSWORD -u DEV_KEY_ALIAS -u DEV_KEY_PASSWORD \
             ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865" bash native/ctranslate2-jni/build.sh
 
+      - name: Build source-only QuickJS and prepare quarantined local AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
+            bash native/quickjs-security/build.sh "$RUNNER_TEMP/quickjs-candidate"
+          python3 native/quickjs-security/package_candidate.py prepare \
+            "$RUNNER_TEMP/quickjs-candidate" build/quickjs-source-only/maven
+
       - name: Verify audio preparation, bounded recovery and export safety
         shell: bash
         run: |
@@ -95,6 +98,11 @@ jobs:
 
       - name: Prepare an isolated development-only signing key
         id: dev-signing
+        env:
+          CAPSULE_DEV_KEYSTORE_BASE64: ${{ secrets.CAPSULE_DEV_KEYSTORE_BASE64 }}
+          DEV_STORE_PASSWORD: ${{ secrets.CAPSULE_DEV_STORE_PASSWORD }}
+          DEV_KEY_ALIAS: ${{ secrets.CAPSULE_DEV_KEY_ALIAS }}
+          DEV_KEY_PASSWORD: ${{ secrets.CAPSULE_DEV_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -119,6 +127,10 @@ jobs:
           chmod 600 "$KEYSTORE"
 
       - name: Assemble actual optimized (R8 + shrinking) DEV Release
+        env:
+          DEV_STORE_PASSWORD: ${{ secrets.CAPSULE_DEV_STORE_PASSWORD }}
+          DEV_KEY_ALIAS: ${{ secrets.CAPSULE_DEV_KEY_ALIAS }}
+          DEV_KEY_PASSWORD: ${{ secrets.CAPSULE_DEV_KEY_PASSWORD }}
         shell: bash
         run: |
           gradle :app:verifyAndroidJsonRuntime :app:assembleArm64DevRelease -PcapsuleCt2Enabled=true \
@@ -134,6 +146,7 @@ jobs:
             -type f -name '*.apk' | head -n 1)"
           test -n "$APK"
           test -s "$APK"
+          python3 native/quickjs-security/package_candidate.py verify-apk "$RUNNER_TEMP/quickjs-candidate" "$APK"
           python3 - "$APK" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:

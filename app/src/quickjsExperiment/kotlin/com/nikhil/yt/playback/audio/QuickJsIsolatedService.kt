@@ -40,7 +40,8 @@ internal object QuickJsProbeProtocol {
     const val NO_INTERNET = 16
     const val DATA_DIR_DENIED = 32
     const val BENCHMARK = 64
-    const val EXPECTED = SYNTAX or DEADLINE or MEMORY or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
+    const val SOURCE_ONLY = 128
+    const val EXPECTED = SYNTAX or DEADLINE or MEMORY or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK or SOURCE_ONLY
     const val METRICS = "metrics_v1"
     const val CANARY_NAME = "canary_name_v1"
     const val DIRECTORY_ID = "directory_id_v1"
