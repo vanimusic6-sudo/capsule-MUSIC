@@ -68,3 +68,17 @@ and fixed JSON, typed array and regexp fixtures. The worker no longer benchmarks
 or runs later JNI tests after a failed runtime gate. The expected device mask
 remains 255. All of this is still diagnostic-only; the corrected Android binary
 has not yet been tested on the user's physical device. No resolver integration.
+
+## Bounded parser and runtime recovery experiment
+
+The device log for ccb741d reported passed=true, flags=255, canaryStatus=2.
+That verifies the previous device diagnostic, not arbitrary script safety.
+The new gate adds RECOVERY=256 (expected mask 511): four fresh runtimes must
+start without a previous local marker, reject a fixed JS exception, and still
+return the expected local value afterwards. No arbitrary input crosses IPC.
+A separate libFuzzer harness uses only locally generated mutations of bundled
+synthetic seeds; JS_Eval is compile-only, each input gets a fresh limited runtime,
+and the CI budget is 2000 runs / 90 seconds with ASan and UBSan. Fuzz results
+are included in the native candidate checksum manifest. This is limited parser
+coverage, not a comprehensive native audit, Android JNI fuzz test, or proof of
+process-death recovery. No external scripts or client playback integration.

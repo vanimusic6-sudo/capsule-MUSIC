@@ -64,6 +64,25 @@ for policy in reader source-only; do
     timeout 60s "$WORK/test-$policy" | tee "$OUT/sanitizer-$policy.txt"
 done
 
+# Bounded coverage-guided parser fuzzing. Only mutate bundled synthetic seeds.
+# Compile-only: generated programs are never evaluated or deserialized.
+mkdir "$WORK/corpus"
+printf '%s\n' 'const x = [1,2,3]; x.map(n => n + 1)' > "$WORK/corpus/array.js"
+printf '%s\n' 'const greeting = `hello ${1+2}`;' > "$WORK/corpus/template.js"
+printf '%s\n' 'function f(x) { return {value:x}; }' > "$WORK/corpus/function.js"
+printf '%s\n' 'let x = /abc/u; const y = "text";' > "$WORK/corpus/regexp.js"
+clang -O1 -g -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined \
+  -fno-sanitize-recover=all -D_GNU_SOURCE -DCONFIG_VERSION="\"$VERSION\"" \
+  -DCONFIG_BIGNUM -DCAPSULE_SOURCE_ONLY=1 -I"$QJS" \
+  "$ROOT/parser_fuzz.c" "$QJS/quickjs.c" "$QJS/cutils.c" \
+  "$QJS/dtoa.c" "$QJS/libregexp.c" "$QJS/libunicode.c" \
+  -lm -ldl -lpthread -o "$WORK/parser-fuzz"
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+  timeout 90s "$WORK/parser-fuzz" -seed=42817 -runs=2000 -max_len=1024 \
+    -timeout=5 -rss_limit_mb=1024 -print_final_stats=1 \
+    -artifact_prefix="$WORK/" "$WORK/corpus" 2>&1 | tee "$OUT/parser-fuzz.txt"
+echo "Bounded compile-only parser fuzz: PASS" | tee -a "$OUT/parser-fuzz.txt"
+
 # No Gradle plugin or publication script from the upstream repository is run.
 cmake -S "$NATIVE" -B "$WORK/android" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
@@ -101,4 +120,4 @@ cp "$LIB" "$OUT/libquickjs.so"
 (cd "$OUT" && sha256sum engine.patch libquickjs.so source-revisions.txt ndk-source.properties \
     quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \
     sanitizer-reader.txt sanitizer-source-only.txt elf-header.txt jni-symbols.txt \
-    elf-program-headers.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+    elf-program-headers.txt parser-fuzz.txt > SHA256SUMS && sha256sum -c SHA256SUMS)

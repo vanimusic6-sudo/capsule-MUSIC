@@ -19,6 +19,10 @@ class QuickJsRuntimeProbeTest {
         assertTrue(result.evalNs >= 0L)
     }
 
+    @Test fun freshContextsRecoverFromLocalExceptionsWithoutStateCarryover() = runBlocking {
+        assertTrue(QuickJsRuntimeProbe.recoveryAndFreshContexts())
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocation() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

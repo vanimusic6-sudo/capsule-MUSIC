@@ -62,6 +62,32 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
+    // Exercise repeated creation/close and recovery from ordinary JS errors.
+    // The marker must not carry over to a newly created runtime.
+    internal suspend fun recoveryAndFreshContexts(): Boolean {
+        repeat(4) {
+            val recovered = withRuntime { runtime ->
+                if (!runtime.evaluate<Boolean>("typeof globalThis.capsuleLocalMarker === 'undefined'")) {
+                    return@withRuntime false
+                }
+                if (runtime.evaluate<Int>("globalThis.capsuleLocalMarker = 42; 42") != 42) {
+                    return@withRuntime false
+                }
+                val rejected = try {
+                    runtime.evaluate<Unit>("throw new Error('capsule-local-fixture')")
+                    false
+                } catch (_: QuickJsInterruptedException) {
+                    false
+                } catch (_: QuickJsException) {
+                    true
+                }
+                rejected && runtime.evaluate<Int>("globalThis.capsuleLocalMarker + 1") == 43
+            }
+            if (!recovered) return false
+        }
+        return true
+    }
+
     internal data class Benchmark(val initNs: Long, val evalNs: Long)
 
     // A separate fresh runtime, after self-tests have already loaded JNI.
@@ -106,6 +132,8 @@ internal object QuickJsRuntimeProbe {
         flags = flags or QuickJsProbeProtocol.DEADLINE
         if (!memoryLimitRejectsAllocation()) return flags
         flags = flags or QuickJsProbeProtocol.MEMORY
+        if (!recoveryAndFreshContexts()) return flags
+        flags = flags or QuickJsProbeProtocol.RECOVERY
         return flags
     }
 }
