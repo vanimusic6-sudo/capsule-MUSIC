@@ -13,6 +13,9 @@ def replace_once(old: str, new: str) -> None:
         raise SystemExit("QuickJS patch anchor mismatch; review the upstream revision")
     source = source.replace(old, new, 1)
 
+# INT_MAX is declared by the standard C limits header, not inttypes.h.
+replace_once("#include <inttypes.h>\n", "#include <inttypes.h>\n#include <limits.h>\n")
+
 # Independent implementation of the range check discussed in upstream PR #553.
 replace_once(
     "static int bc_get_leb128_int(BCReaderState *s, int *pval)\n"
