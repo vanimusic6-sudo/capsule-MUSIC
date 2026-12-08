@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -32,7 +34,7 @@ internal object QuickJsIsolatedProbe {
     private val diagnosticsMutex = Mutex()
 
     internal enum class Failure {
-        NONE, UNSUPPORTED_DEVICE, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
+        NONE, UNSUPPORTED_DEVICE, MANIFEST_INVALID, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
         SEND_FAILED, DISCONNECTED, BINDING_DIED, NULL_BINDING, TIMEOUT,
         INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED
     }
@@ -43,9 +45,30 @@ internal object QuickJsIsolatedProbe {
         val failure: Failure = if (passed) Failure.NONE else Failure.INCOMPLETE_GATE,
     )
 
+    // Verify the installed, merged manifest before starting even a diagnostic
+    // worker. The worker's own Process.isIsolated check remains independent.
+    @Suppress("DEPRECATION")
+    private fun hasIsolatedPrivateService(context: Context): Boolean {
+        return try {
+            val component = ComponentName(context, QuickJsIsolatedService::class.java)
+            val info = context.packageManager.getServiceInfo(component, 0)
+            info.enabled && !info.exported &&
+                info.packageName == context.packageName &&
+                info.applicationInfo.uid == Process.myUid() &&
+                (info.flags and ServiceInfo.FLAG_ISOLATED_PROCESS) != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     private suspend fun selfTest(context: Context, watchdogTest: Boolean = false): Result = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return@withContext Result(false, failure = Failure.UNSUPPORTED_DEVICE)
+        }
+        if (!hasIsolatedPrivateService(context)) {
+            return@withContext Result(false, failure = Failure.MANIFEST_INVALID)
         }
         val root = context.applicationInfo.dataDir
             ?: return@withContext Result(false, failure = Failure.CANARY_INVALID)
