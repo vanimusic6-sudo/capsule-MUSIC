@@ -568,12 +568,20 @@ object CapsuleInnerTubeXPlayer {
                     )
                 val priorityAfterFailure = priorityProvider()
                 val extraction = failure as? StreamResolveException
-                val statuses = extraction?.diagnostics?.attempts.orEmpty().mapNotNull { attempt ->
-                    attempt.outcome.takeIf { it.startsWith("playability:") }?.removePrefix("playability:")
-                }
-                onlyFormatFailures = onlyFormatFailures && CapsuleAudioFallbackPolicy.formatCompatibilityFailure(
-                    kind, extraction?.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM, statuses,
+                val outcomes = extraction?.diagnostics?.attempts.orEmpty().map { it.outcome }
+                val compatibilityFailure = CapsuleAudioFallbackPolicy.formatCompatibilityFailure(
+                    kind,
+                    extraction?.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM &&
+                        extraction.cause == null && failure.httpFailureStatus() == null,
+                    outcomes,
                 )
+                onlyFormatFailures = onlyFormatFailures && compatibilityFailure
+                if (compatibilityFailure) {
+                    Timber.tag("PlaybackFailure").w(
+                        "stage=preparation result=playable_response_without_usable_format profile=%s attempts=%d",
+                        profileId, attempted.size,
+                    )
+                }
                 failure.audioAccessStopOrNull()?.let { throw it }
                 if (kind == YouTubeFailureKind.FORBIDDEN || failure.httpFailureStatus() in setOf(401, 403, 410)) {
                     // A response from a proxy, region gate or expired CDN

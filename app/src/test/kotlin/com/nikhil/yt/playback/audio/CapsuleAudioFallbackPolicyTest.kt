@@ -280,12 +280,22 @@ class CapsuleAudioFallbackPolicyTest {
 
     @Test fun extraFormatCompatibilityAttemptRequiresPositivePlayableEvidence() {
         val policy = CapsuleAudioFallbackPolicy
-        assertTrue(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("OK")))
+        assertTrue(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("playable_response")))
+        assertTrue(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("selection:excluded", "playable_response")))
+        assertTrue(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("playability:OK")))
         assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, emptyList()))
-        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("OK", "LOGIN_REQUIRED")))
-        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.BOT_CHECK, true, listOf("OK")))
-        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.RATE_LIMITED, true, listOf("OK")))
-        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, false, listOf("OK")))
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, true, listOf("selection:excluded")))
+        for (outcome in listOf("playability:LOGIN_REQUIRED", "playability:AGE_CHECK_REQUIRED",
+            "playability:ERROR", "playability:UNPLAYABLE", "request:IOException",
+            "po_token_unavailable", "request_budget_exhausted", "no_playable_response", "response_shape:unknown")) {
+            assertFalse(outcome, policy.formatCompatibilityFailure(
+                YouTubeFailureKind.NONE, true, listOf("playable_response", outcome),
+            ))
+        }
+        for (kind in YouTubeFailureKind.entries.filter { it != YouTubeFailureKind.NONE }) {
+            assertFalse(policy.formatCompatibilityFailure(kind, true, listOf("playable_response")))
+        }
+        assertFalse(policy.formatCompatibilityFailure(YouTubeFailureKind.NONE, false, listOf("playable_response")))
     }
 
     @Test

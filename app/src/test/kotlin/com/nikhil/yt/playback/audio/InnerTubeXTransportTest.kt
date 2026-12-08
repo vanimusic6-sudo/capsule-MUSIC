@@ -96,7 +96,15 @@ class InnerTubeXTransportTest {
         withFixture(200, body, rejectedCipher) { extractor, requests ->
             val error = runCatching { extractor.extract("one", hints()) }.exceptionOrNull()
             assertTrue(error is StreamResolveException)
-            assertEquals(StreamResolveException.Reason.NO_PLAYABLE_STREAM, (error as StreamResolveException).reason)
+            val failure = error as StreamResolveException
+            assertEquals(StreamResolveException.Reason.NO_PLAYABLE_STREAM, failure.reason)
+            val outcomes = failure.diagnostics?.attempts.orEmpty().map { it.outcome }
+            assertTrue("Actual pinned library diagnostics: $outcomes", outcomes.contains("playable_response"))
+            assertTrue(CapsuleAudioFallbackPolicy.formatCompatibilityFailure(
+                com.nikhil.yt.innertube.YouTubeFailureKind.NONE,
+                failure.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM && failure.cause == null,
+                outcomes,
+            ))
             assertTrue(processed.get() >= 2)
             assertTrue(requests.get() in 1..2)
             assertNull(CapsulePlaybackSafety.blockedExceptionOrNull())

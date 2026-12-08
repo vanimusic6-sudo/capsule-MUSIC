@@ -27,8 +27,24 @@ internal object CapsuleAudioFallbackPolicy {
     // technical no-format outcomes. No access, rate-limit or network failures.
     const val MAX_FORMAT_COMPATIBILITY_ATTEMPTS = 3
 
-    fun formatCompatibilityFailure(kind: YouTubeFailureKind, noPlayableStream: Boolean, statuses: List<String>): Boolean =
-        kind == YouTubeFailureKind.NONE && noPlayableStream && statuses.isNotEmpty() && statuses.all { it == "OK" }
+    /**
+     * InnerTubeX 0.13 reports a decoded, playable response as "playable_response",
+     * not "playability:OK". Selection diagnostics describe unused candidates,
+     * not server verdicts. All actual attempt outcomes must be positive:
+     * never turn a mixed access, timeout, token or budget failure into a
+     * technical compatibility failure.
+     */
+    fun formatCompatibilityFailure(
+        kind: YouTubeFailureKind,
+        noPlayableStream: Boolean,
+        outcomes: List<String>,
+    ): Boolean {
+        if (kind != YouTubeFailureKind.NONE || !noPlayableStream) return false
+        val observed = outcomes.filterNot { it.startsWith("selection:") }
+        return observed.isNotEmpty() && observed.all {
+            it == "playable_response" || it == "playability:OK"
+        }
+    }
     private const val NORMAL_FALLBACK_DELAY_MS = 0L
     private const val BOT_FALLBACK_DELAY_MS = 1_000L
 

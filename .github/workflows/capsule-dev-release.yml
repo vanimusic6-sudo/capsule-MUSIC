@@ -83,6 +83,7 @@ jobs:
             --tests 'com.nikhil.yt.playback.PlaybackFailureClassifierTest' \
             --tests 'com.nikhil.yt.playback.PlaybackRecoveryTransportTest' \
             --tests 'com.nikhil.yt.playback.audio.InnerTubeXTransportTest' \
+            --tests 'com.nikhil.yt.playback.audio.CapsuleAudioFallbackPolicyTest' \
             --tests 'com.nikhil.yt.playback.audio.AudioResolveLoadExceptionTest' \
             --tests 'com.nikhil.yt.playback.audio.ProgressiveRangeSourceTest' \
             --tests 'com.nikhil.yt.utils.SecretLogRedactorTest' \
