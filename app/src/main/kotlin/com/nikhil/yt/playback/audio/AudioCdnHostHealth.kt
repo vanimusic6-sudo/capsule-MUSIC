@@ -90,7 +90,7 @@ internal const val CDN_HOST_HEALTHY_PROBE_READS = 3
  * Cold groups are periodically probed, and all observations are discarded when the route changes.
  */
 internal class AudioCdnHostHealth(
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val failures = HashMap<String, Int>()
     private val coldUntil = HashMap<String, Long>()
@@ -285,6 +285,43 @@ internal class AudioCdnHostHealth(
 }
 
 /**
+ * Measure only active upstream read time. Small Opus readahead calls are
+ * aggregated rather than silently ignored or mistaken for individually slow reads.
+ * Never carry samples across response/seek boundaries.
+ */
+internal class AudioCdnReadWindow {
+    data class Sample(val requested: Int, val bytes: Int, val elapsedMs: Long)
+    private var requested = 0L
+    private var bytes = 0L
+    private var duration = 0L
+    private var reads = 0
+
+    fun reset() {
+        requested = 0L
+        bytes = 0L
+        duration = 0L
+        reads = 0
+    }
+
+    fun observe(requestBytes: Int, readBytes: Int, elapsedMs: Long): Sample? {
+        if (requestBytes < OPUS_READAHEAD_BYTES || readBytes <= 0 ||
+            readBytes > requestBytes || elapsedMs < 0L) return null
+        requested += requestBytes.toLong()
+        bytes += readBytes.toLong()
+        duration += elapsedMs.coerceAtMost(60_000L)
+        reads++
+        if (reads < 3 || (bytes < 32 * 1024 && duration < 1_000L)) return null
+        val sample = Sample(
+            requested.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            bytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            duration.coerceAtLeast(1L),
+        )
+        reset()
+        return sample
+    }
+}
+
+/**
  * Stops a request before it is sent to a server group that is refusing everything.
  *
  * A typed recovery signal stops Media3 retrying the cached URL. MusicService owns the bounded
@@ -300,6 +337,7 @@ internal class AudioCdnHostHealthDataSource(
     private var servedByHost: String? = null
     private var deliveredBytes = false
     private var mediaId: String? = null
+    private val readWindow = AudioCdnReadWindow()
     override fun addTransferListener(transferListener: TransferListener) {
         upstream.addTransferListener(transferListener)
     }
@@ -309,6 +347,7 @@ internal class AudioCdnHostHealthDataSource(
         host = requestHost
         servedByHost = null
         deliveredBytes = false
+        readWindow.reset()
         mediaId = (dataSpec.customData as? AudioCdnOpenContext)?.mediaId
             ?: dataSpec.key?.takeIf { it.startsWith("capsule:audio:") }?.let(AudioCacheIdentity::mediaId)
 
@@ -349,16 +388,14 @@ internal class AudioCdnHostHealthDataSource(
                     health.recordSuccess(servedByHost ?: host)
                 }
                 val readMs = (nanoTime() - started).coerceAtLeast(0L) / 1_000_000L
-                // A full Media3 buffer never calls read(), so it cannot count
-                // as a slow network sample. Only sustained blocking I/O can
-                // trigger a quarantine and a bounded fresh-URL recovery.
-                if (mediaId != null && health.recordNetworkRead(
-                        servedByHost ?: host, length, count, readMs
-                    )
-                ) {
-                    throw AudioCdnRefreshRequiredException(
-                        requireNotNull(mediaId), AudioCdnRefreshReason.READ_FAILURE,
-                    )
+                // Preserve delivered bytes even when the socket is slow.
+                // Actual starvation is handled by MusicService's watchdog;
+                // speed observations may influence future opens, not interrupt this read.
+                if (mediaId != null) {
+                    readWindow.observe(length, count, readMs)?.let { sample ->
+                        health.recordNetworkRead(servedByHost ?: host, sample.requested,
+                            sample.bytes, sample.elapsedMs)
+                    }
                 }
             }
         }
@@ -435,6 +472,7 @@ internal class AudioCdnHostHealthDataSource(
         host = null
         servedByHost = null
         deliveredBytes = false
+        readWindow.reset()
         mediaId = null
         upstream.close()
     }

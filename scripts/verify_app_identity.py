@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SUFFIXES = {"release": "", "dev": ".dev", "debug": ".debug"}
+SUFFIXES = {"release": "", "dev": ".unstable.dev", "debug": ".debug"}
 
 
 def release_package():

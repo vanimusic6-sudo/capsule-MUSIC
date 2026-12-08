@@ -1,4 +1,4 @@
-name: Capsule Optimized DEV Release
+name: Capsule DEV Unstable
 
 # Optimized developer builds are separate from the official release signer.
 # A push is enough to start a build; no GitHub Actions write scope is needed.
@@ -86,6 +86,8 @@ jobs:
             --tests 'com.nikhil.yt.playback.audio.CapsuleAudioFallbackPolicyTest' \
             --tests 'com.nikhil.yt.playback.audio.AudioResolveLoadExceptionTest' \
             --tests 'com.nikhil.yt.playback.audio.ProgressiveRangeSourceTest' \
+            --tests 'com.nikhil.yt.playback.audio.AudioCdnHostHealthTest' \
+            --tests 'com.nikhil.yt.playback.AudioBufferStallPolicyTest' \
             --tests 'com.nikhil.yt.utils.SecretLogRedactorTest' \
             --stacktrace --no-daemon --max-workers=2
 
@@ -160,7 +162,7 @@ jobs:
       - name: Upload full optimized DEV Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Capsule-DEV-Release-${{ github.run_number }}
+          name: Capsule-DEV-Unstable-${{ github.run_number }}
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
@@ -168,7 +170,7 @@ jobs:
       - name: Upload R8 mapping privately for debugging
         uses: actions/upload-artifact@v4
         with:
-          name: Capsule-DEV-R8-Mapping-${{ github.run_number }}
+          name: Capsule-Unstable-R8-Mapping-${{ github.run_number }}
           path: app/build/outputs/mapping/arm64DevRelease/mapping.txt
           if-no-files-found: error
           retention-days: 7

@@ -96,7 +96,7 @@ class AudioCdnHostHealthTest {
     }
 
     @Test
-    fun `three slow upstream reads force the existing bounded fresh URL recovery`() {
+    fun `slow upstream bytes remain readable while future opens retain health evidence`() {
         val health = healthWith(TestClock())
         var tickNs = 0L
         val fake = object : DataSource {
@@ -117,14 +117,30 @@ class AudioCdnHostHealthTest {
             .build()
         source.open(spec)
         val buffer = ByteArray(32 * 1024)
-        assertTrue(source.read(buffer, 0, buffer.size) > 0)
-        assertTrue(source.read(buffer, 0, buffer.size) > 0)
-        val third = runCatching { source.read(buffer, 0, buffer.size) }.exceptionOrNull()
-        assertTrue("must enter bounded audio recovery, not endless buffering",
-            third is AudioCdnRefreshRequiredException)
+        repeat(9) {
+            assertTrue("slow bytes must reach Media3 without artificial failure",
+                source.read(buffer, 0, buffer.size) == 4096)
+        }
         source.close()
         assertFalse("one probe permitted", health.shouldSkipHost(DEAD))
         assertTrue("later opening is denied briefly", health.shouldSkipHost(DEAD))
+    }
+
+    @Test
+    fun `opus reads aggregate active duration and reset at response boundaries`() {
+        val window = AudioCdnReadWindow()
+        repeat(2) { assertTrue(window.observe(8192, 4096, 400L) == null) }
+        val sample = requireNotNull(window.observe(8192, 4096, 400L))
+        assertTrue(sample.requested == 24 * 1024)
+        assertTrue(sample.bytes == 12 * 1024)
+        assertTrue(sample.elapsedMs == 1200L)
+        repeat(2) { assertTrue(window.observe(8192, 4096, 400L) == null) }
+        window.reset()
+        assertTrue(window.observe(8192, 4096, 400L) == null)
+        window.reset()
+        repeat(3) { assertTrue(window.observe(8192, 8192, 1L) == null) }
+        val fast = requireNotNull(window.observe(8192, 8192, 1L))
+        assertTrue(fast.bytes == 32 * 1024 && fast.elapsedMs == 4L)
     }
 
     @Test

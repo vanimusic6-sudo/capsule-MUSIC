@@ -25,7 +25,7 @@ class CapsuleAppIdentityTest {
     @Test fun installedVariantIsIndependentOfTheUpstreamAndSourceNamespace() {
         val suffix = when (BuildConfig.BUILD_TYPE) {
             "debug" -> ".debug"
-            "devRelease" -> ".dev"
+            "devRelease" -> ".unstable.dev"
             else -> ""
         }
         assertEquals("com.vanimusic.capsule" + suffix, context.packageName)

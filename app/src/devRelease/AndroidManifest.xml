@@ -3,6 +3,6 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Keep DEV visually distinct from the separately signed official Capsule. -->
     <application
-        android:label="Capsule DEV"
+        android:label="Capsule DEV Unstable"
         tools:replace="android:label" />
 </manifest>

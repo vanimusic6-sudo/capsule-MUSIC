@@ -1699,7 +1699,14 @@ class MusicService :
                 delay(AudioBufferStallPolicy.SAMPLE_WINDOW_MS)
                 if (player.currentMediaItem?.mediaId != id ||
                     player.currentMediaItemIndex != itemIndex ||
-                    !playbackPositionGeneration.isCurrent(generation)
+                    !playbackPositionGeneration.isCurrent(generation) ||
+                    !AudioBufferStallPolicy.stillWatching(
+                        buffering = player.playbackState == Player.STATE_BUFFERING,
+                        playWhenReady = player.playWhenReady,
+                        connected = isNetworkConnected.value,
+                        isVideo = isCurrentCapsuleVideoItem(),
+                        suppressed = suppressAutoPlayback,
+                    )
                 ) return@launch
 
                 // An access stop can arrive while the watchdog is asleep. It
@@ -1764,11 +1771,12 @@ class MusicService :
                         "audio-buffer-stall exhausted id=%s attempts=%d aheadMs=%d growthMs=%d",
                         id, attempts, bufferedAheadMs, growthMs,
                     )
-                    // The same selection has spent its only CDN recovery.
-                    // Do not start a queue-wide chain of new requests.
+                    // Keep the experimental SABR diagnostic isolated. Other
+                    // exhausted local stalls use the same bounded queue policy.
                     queueSkipBlockedForMediaId = id
                     audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
-                    pausePlaybackFor("audio-stall-recovery-exhausted")
+                    if (forceSabrAudio) pausePlaybackFor("audio-stall-recovery-exhausted")
+                    else handleTerminalPlaybackError(autoSkipAfterCdnExhaustion = true, allowQueueWrap = false)
                     return@launch
                 }
                 val recovery = playbackRecoveryCoordinator.onCdnFailure(id, signedUrlRejected = false, unresponsiveOpen = true)
@@ -1779,7 +1787,8 @@ class MusicService :
                     Timber.tag("PlaybackRecovery").w("audio-buffer-stall shared retry budget exhausted id=%s", id)
                     queueSkipBlockedForMediaId = id
                     audioResolveCoordinator.cancelMedia(sourceId) { playbackUrlCache.remove(sourceId) }
-                    pausePlaybackFor("audio-stall-budget-exhausted")
+                    if (forceSabrAudio) pausePlaybackFor("audio-stall-budget-exhausted")
+                    else handleTerminalPlaybackError(autoSkipAfterCdnExhaustion = true, allowQueueWrap = false)
                     return@launch
                 }
                 weakRoute.onTransportFailure(connectivityManager.activeNetwork?.networkHandle)

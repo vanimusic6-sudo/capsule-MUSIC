@@ -98,6 +98,16 @@ class AudioBufferStallPolicyTest {
         assertFalse(policy.shouldRotateLongFormClient(null, false, false, 0))
     }
 
+    @Test fun staleWatchdogSampleCannotActAfterPauseOrModeSwitch() {
+        val p = AudioBufferStallPolicy
+        assertTrue(p.stillWatching(true, true, true, false, false))
+        assertFalse(p.stillWatching(false, true, true, false, false))
+        assertFalse(p.stillWatching(true, false, true, false, false))
+        assertFalse(p.stillWatching(true, true, false, false, false))
+        assertFalse(p.stillWatching(true, true, true, true, false))
+        assertFalse(p.stillWatching(true, true, true, false, true))
+    }
+
     @Test fun userPauseVideoOfflineAndOtherGuardsPreventRefresh() {
         assertFalse(needsRefresh(playWhenReady = false))
         assertFalse(needsRefresh(buffering = false))

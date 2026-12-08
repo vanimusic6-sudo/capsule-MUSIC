@@ -80,6 +80,15 @@ internal object AudioBufferStallPolicy {
         if (bufferedPositionMs < 0L || currentPositionMs < 0L || bufferedPositionMs <= currentPositionMs) 0L
         else bufferedPositionMs - currentPositionMs
 
+    /** Revalidate player intent after the watchdog's suspended sample. */
+    fun stillWatching(
+        buffering: Boolean,
+        playWhenReady: Boolean,
+        connected: Boolean,
+        isVideo: Boolean,
+        suppressed: Boolean,
+    ): Boolean = buffering && playWhenReady && connected && !isVideo && !suppressed
+
     fun shouldRefresh(
         buffering: Boolean,
         playWhenReady: Boolean,

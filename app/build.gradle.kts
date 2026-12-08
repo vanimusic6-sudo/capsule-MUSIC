@@ -161,8 +161,8 @@ android {
             // Identical R8/resource shrinking to the real release, but
             // installable side-by-side with the locally signed official app.
             initWith(getByName("release"))
-            applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
+            applicationIdSuffix = ".unstable.dev"
+            versionNameSuffix = "-unstable-dev"
             isDebuggable = false
             matchingFallbacks += listOf("release")
             signingConfig = signingConfigs.getByName("developmentRelease")
