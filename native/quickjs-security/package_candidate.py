@@ -40,14 +40,41 @@ def download(name, base=BASE):
     require(0 < len(data) <= LIMIT, "Invalid Maven response size")
     return data
 
+# Exact output contract of build.sh. The checksum list detects corruption
+# and missing evidence, not a malicious builder that can rewrite every hash.
+CANDIDATE_FILES = frozenset({
+    "engine.patch", "jni.patch", "libquickjs.so", "source-revisions.txt",
+    "ndk-source.properties", "quickjs-kt-APACHE-2.0.txt", "quickjs-MIT.txt",
+    "c-vector-MIT.txt", "sanitizer-reader.txt", "sanitizer-source-only.txt",
+    "elf-header.txt", "jni-symbols.txt", "elf-program-headers.txt",
+    "parser-fuzz.txt",
+})
+
+def bounded_file(path, limit):
+    require(not path.is_symlink() and path.is_file(), "Missing or invalid candidate file: " + path.name)
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    require(0 < len(data) <= limit, "Invalid candidate file size: " + path.name)
+    return data
+
 def candidate(directory):
     directory = Path(directory)
-    lib = (directory / "libquickjs.so").read_bytes()
-    require(64 <= len(lib) <= LIMIT, "Invalid candidate size")
-    records = (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines()
-    expected = [x.split()[0] for x in records if x.endswith("  libquickjs.so")]
-    require(expected == [sha(lib)], "Candidate library checksum mismatch")
-    require(lib[:4] == b"\x7fELF" and lib[4:6] == b"\x02\x01"
+    records = bounded_file(directory / "SHA256SUMS", 16384).decode("ascii").splitlines()
+    digests = {}
+    for record in records:
+        match = re.fullmatch(r"([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)", record)
+        require(match is not None, "Invalid candidate checksum record")
+        digest, name = match.groups()
+        require(name in CANDIDATE_FILES and name not in digests, "Unexpected or duplicate candidate checksum record")
+        digests[name] = digest
+    require(digests.keys() == CANDIDATE_FILES, "Incomplete candidate evidence")
+    lib = b""
+    for name in sorted(CANDIDATE_FILES):
+        data = bounded_file(directory / name, LIMIT)
+        require(sha(data) == digests[name], "Candidate checksum mismatch: " + name)
+        if name == "libquickjs.so":
+            lib = data
+    require(len(lib) >= 64 and lib[:4] == b"\x7fELF" and lib[4:6] == b"\x02\x01"
             and int.from_bytes(lib[16:18], "little") == 3
             and int.from_bytes(lib[18:20], "little") == 183, "Not ARM64 shared ELF")
     return lib
