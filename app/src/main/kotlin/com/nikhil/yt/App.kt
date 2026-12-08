@@ -66,6 +66,7 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) { block() }
     @Volatile private var isInitialized = false
     private val didRunImageCacheTrim = AtomicBoolean(false)
+    private val didRunQuickJsProbe = AtomicBoolean(false)
     private var webRemixWarmupJob: Job? = null
 
     private fun currentProcessName(): String? {
@@ -170,7 +171,16 @@ class App : Application(), SingletonImageLoader.Factory {
             dataStore.data
                 .map { it[DebugLoggingEnabledKey] ?: false }
                 .distinctUntilChanged()
-                .collect(DebugLoggingController::setEnabled)
+                .collect { enabled ->
+                    DebugLoggingController.setEnabled(enabled)
+                    if (enabled && !Build.FINGERPRINT.startsWith("robolectric", ignoreCase = true) &&
+                        didRunQuickJsProbe.compareAndSet(false, true)
+                    ) {
+                        applicationScope.launch(Dispatchers.Default) {
+                            com.nikhil.yt.playback.audio.QuickJsRuntimeProbe.logLocalSelfTest()
+                        }
+                    }
+                }
         }
 
         initializeCriticalSync()

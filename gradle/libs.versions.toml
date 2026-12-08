@@ -44,6 +44,7 @@ rhino = "1.9.1"
 multiplatformMarkdown = "0.39.2"
 # Pin the reviewed 2026-12-07 upstream recovery/extraction snapshot; never use a moving branch.
 innertubex = "7460e03249cac18369040e6aa5140580344f40db"
+quickjsKt = "1.0.18"
 
 [libraries]
 annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
@@ -118,6 +119,7 @@ timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
 
 # Metrolist's maintained AUDIO extraction stack. Pin exact version; do not use snapshots.
 innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version.ref = "innertubex" }
+quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 
 # Pinned VIDEO extractor; the update workflow maintains this coordinate and its bundled-version marker.
 newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version = "v0.27.1" }

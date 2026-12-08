@@ -16,6 +16,15 @@ configurations.configureEach {
     exclude(group = "org.json", module = "json")
 }
 
+// QuickJS Android JNI binaries cannot be loaded by the desktop test JVM.
+// Use the upstream JVM artifact only for unit-test runtime classpaths.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("io.github.dokar3:quickjs-kt-android"))
+            .using(module("io.github.dokar3:quickjs-kt-jvm:1.0.18"))
+    }
+}
+
 tasks.register("verifyAndroidJsonRuntime") {
     doLast {
         val conflicts = configurations.getByName("universalReleaseRuntimeClasspath")
@@ -319,6 +328,7 @@ dependencies {
 
     implementation(project(":innertube"))
     implementation(libs.innertubex)
+    implementation(libs.quickjs.kt)
     implementation(project(":lrclib"))
     implementation(project(":lastfm"))
     implementation(project(":betterlyrics"))

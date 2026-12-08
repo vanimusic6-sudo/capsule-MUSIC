@@ -1,0 +1,4 @@
+QuickJS-KT 1.0.18, Copyright 2024 dokar3, Apache-2.0
+https://github.com/dokar3/quickjs-kt/tree/v1.0.18
+Native QuickJS, MIT: https://github.com/bellard/quickjs/tree/04be246001599f5995fa2f2d8c91a0f198d3f34c
+Native c-vector, MIT: https://github.com/eteran/c-vector/tree/774773d4cb1e66dd736e90e7f482d4f22af464c6
