@@ -6,12 +6,17 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Debug
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +33,14 @@ internal object QuickJsProbeProtocol {
     const val MEMORY = 4
     const val ISOLATED = 8
     const val NO_INTERNET = 16
-    const val EXPECTED = SYNTAX or DEADLINE or MEMORY or ISOLATED or NO_INTERNET
+    const val DATA_DIR_DENIED = 32
+    const val BENCHMARK = 64
+    const val EXPECTED = SYNTAX or DEADLINE or MEMORY or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
+    const val METRICS = "metrics_v1"
+    // init ns, ten evaluations ns, process CPU ms, PSS before/after KiB,
+    // native allocated bytes before/after. Samples are not peak usage.
+    fun validMetrics(values: LongArray?): Boolean =
+        values != null && values.size == 7 && values.all { it >= 0L }
 
     fun validReply(what: Int, flags: Int, uid: Int, ownUid: Int): Boolean =
         what == RESPONSE && flags == EXPECTED && uid > 0 && uid != ownUid
@@ -46,13 +58,31 @@ class QuickJsIsolatedService : Service() {
             busy = true
             scope.launch {
                 var flags = 0
+                var metrics: LongArray? = null
                 try {
                     val isolated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
                     val noInternet = checkSelfPermission(Manifest.permission.INTERNET) != PackageManager.PERMISSION_GRANTED
                     // Fail closed if the manifest/platform is misconfigured.
                     if (isolated && noInternet) {
                         flags = QuickJsProbeProtocol.ISOLATED or QuickJsProbeProtocol.NO_INTERNET
-                        flags = flags or QuickJsRuntimeProbe.runSelfTest()
+                        // Attempt only to open the directory itself, never enumerate or
+                        // read its contents. Missing paths and other errors are not proof.
+                        if (privateDirectoryDenied()) {
+                            flags = flags or QuickJsProbeProtocol.DATA_DIR_DENIED
+                            val before = memorySample()
+                            val cpuStart = Process.getElapsedCpuTime()
+                            flags = flags or QuickJsRuntimeProbe.runSelfTest()
+                            val benchmark = QuickJsRuntimeProbe.benchmark()
+                            val cpuMs = Process.getElapsedCpuTime() - cpuStart
+                            val after = memorySample()
+                            metrics = longArrayOf(
+                                benchmark.initNs, benchmark.evalNs, cpuMs,
+                                before.first, after.first, before.second, after.second,
+                            )
+                            if (QuickJsProbeProtocol.validMetrics(metrics)) {
+                                flags = flags or QuickJsProbeProtocol.BENCHMARK
+                            }
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -64,11 +94,32 @@ class QuickJsIsolatedService : Service() {
                     busy = false
                 }
                 runCatching {
-                    reply.send(Message.obtain(null, QuickJsProbeProtocol.RESPONSE, flags, Process.myUid()))
+                    reply.send(Message.obtain(null, QuickJsProbeProtocol.RESPONSE, flags, Process.myUid()).apply {
+                        metrics?.let { values -> data = Bundle().apply {
+                            putLongArray(QuickJsProbeProtocol.METRICS, values)
+                        } }
+                    })
                 }
             }
             true
         })
+    }
+
+    private fun privateDirectoryDenied(): Boolean {
+        val path = applicationInfo.dataDir ?: return false
+        return try {
+            val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY or OsConstants.O_CLOEXEC, 0)
+            Os.close(fd)
+            false
+        } catch (error: ErrnoException) {
+            error.errno == OsConstants.EACCES || error.errno == OsConstants.EPERM
+        }
+    }
+
+    private fun memorySample(): Pair<Long, Long> {
+        val info = Debug.MemoryInfo()
+        Debug.getMemoryInfo(info)
+        return info.totalPss.toLong() to Debug.getNativeHeapAllocatedSize()
     }
 
     override fun onBind(intent: Intent): IBinder? =

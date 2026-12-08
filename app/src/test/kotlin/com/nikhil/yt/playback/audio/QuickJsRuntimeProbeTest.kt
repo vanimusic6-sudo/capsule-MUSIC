@@ -13,6 +13,12 @@ class QuickJsRuntimeProbeTest {
         assertTrue(QuickJsRuntimeProbe.deadlineStopsLoop())
     }
 
+    @Test fun benchmarkExecutesFixedArithmetic() = runBlocking {
+        val result = QuickJsRuntimeProbe.benchmark()
+        assertTrue(result.initNs >= 0L)
+        assertTrue(result.evalNs >= 0L)
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocation() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

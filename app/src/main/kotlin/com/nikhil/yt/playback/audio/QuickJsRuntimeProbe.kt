@@ -61,6 +61,22 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
+    internal data class Benchmark(val initNs: Long, val evalNs: Long)
+
+    // A separate fresh runtime, after self-tests have already loaded JNI.
+    // Fixed local arithmetic only; this is not a player-script benchmark.
+    internal suspend fun benchmark(): Benchmark {
+        val started = System.nanoTime()
+        return withRuntime { runtime ->
+            val initNs = System.nanoTime() - started
+            val evalStarted = System.nanoTime()
+            repeat(10) {
+                check(runtime.evaluate<Int>("Array.from({length:1000}, (_, i) => i).reduce((a,b) => a+b, 0)") == 499500)
+            }
+            Benchmark(initNs, System.nanoTime() - evalStarted)
+        }
+    }
+
     internal suspend fun runSelfTest(): Int {
         var flags = 0
         if (syntaxAndHostBindings()) flags = flags or QuickJsProbeProtocol.SYNTAX

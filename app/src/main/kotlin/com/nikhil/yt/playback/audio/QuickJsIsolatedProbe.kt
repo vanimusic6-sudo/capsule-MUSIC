@@ -22,16 +22,28 @@ import timber.log.Timber
 internal object QuickJsIsolatedProbe {
     private const val BIND_TIMEOUT_MS = 12_000L
 
-    private suspend fun selfTest(context: Context): Boolean = withContext(Dispatchers.Main.immediate) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@withContext false
-        val answer = CompletableDeferred<Boolean>()
+    internal data class Result(val passed: Boolean, val flags: Int = 0, val metrics: LongArray? = null)
+
+    internal suspend fun selfTest(context: Context): Result = withContext(Dispatchers.Main.immediate) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@withContext Result(false)
+        val answer = CompletableDeferred<Result>()
         val callback = Messenger(Handler(Looper.getMainLooper()) { response ->
             // Android supplies sendingUid for Messenger messages. Do not trust
             // a claimed UID without comparing it with the Binder identity.
-            answer.complete(
-                response.sendingUid == response.arg2 &&
-                    QuickJsProbeProtocol.validReply(response.what, response.arg1, response.arg2, Process.myUid())
-            )
+            val verifiedSender = response.what == QuickJsProbeProtocol.RESPONSE &&
+                response.sendingUid == response.arg2 && response.arg2 > 0 && response.arg2 != Process.myUid()
+            if (verifiedSender) {
+                val metrics = runCatching {
+                    response.peekData()?.getLongArray(QuickJsProbeProtocol.METRICS)
+                }.getOrNull()
+                val validMetrics = QuickJsProbeProtocol.validMetrics(metrics)
+                answer.complete(Result(
+                    QuickJsProbeProtocol.validReply(response.what, response.arg1, response.arg2, Process.myUid()) &&
+                        validMetrics,
+                    response.arg1,
+                    metrics?.takeIf { validMetrics },
+                ))
+            }
             true
         })
         val connection = object : ServiceConnection {
@@ -42,13 +54,13 @@ internal object QuickJsIsolatedProbe {
                         replyTo = callback
                     })
                 } catch (_: Exception) {
-                    answer.complete(false)
+                    answer.complete(Result(false))
                 }
             }
 
-            override fun onServiceDisconnected(name: ComponentName) { answer.complete(false) }
-            override fun onBindingDied(name: ComponentName) { answer.complete(false) }
-            override fun onNullBinding(name: ComponentName) { answer.complete(false) }
+            override fun onServiceDisconnected(name: ComponentName) { answer.complete(Result(false)) }
+            override fun onBindingDied(name: ComponentName) { answer.complete(Result(false)) }
+            override fun onNullBinding(name: ComponentName) { answer.complete(Result(false)) }
         }
         var bound = false
         try {
@@ -56,7 +68,8 @@ internal object QuickJsIsolatedProbe {
                 Intent(context, QuickJsIsolatedService::class.java),
                 connection, Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND,
             )
-            bound && (withTimeoutOrNull(BIND_TIMEOUT_MS) { answer.await() } == true)
+            if (bound) withTimeoutOrNull(BIND_TIMEOUT_MS) { answer.await() } ?: Result(false)
+            else Result(false)
         } finally {
             answer.cancel()
             if (bound) runCatching { context.unbindService(connection) }
@@ -66,11 +79,18 @@ internal object QuickJsIsolatedProbe {
     suspend fun logSelfTest(context: Context) {
         val started = System.nanoTime()
         try {
-            val passed = selfTest(context.applicationContext)
+            val result = selfTest(context.applicationContext)
             Timber.tag("AudioConfig").i(
-                "quickjs-isolated-probe passed=%s elapsedMs=%d",
-                passed, (System.nanoTime() - started) / 1_000_000L,
+                "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d",
+                result.passed, result.flags, QuickJsProbeProtocol.EXPECTED,
+                (System.nanoTime() - started) / 1_000_000L,
             )
+            result.metrics?.let { m ->
+                Timber.tag("AudioConfig").i(
+                    "quickjs-metrics-v1 warmRuntimeInitNs=%d eval10Ns=%d processCpuMs=%d pssBeforeKiB=%d pssAfterKiB=%d nativeBeforeBytes=%d nativeAfterBytes=%d",
+                    m[0], m[1], m[2], m[3], m[4], m[5], m[6],
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
