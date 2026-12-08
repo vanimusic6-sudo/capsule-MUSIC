@@ -40,6 +40,10 @@ python3 "$ROOT/patch_engine.py" "$QJS/quickjs.c"
 git -C "$QJS" diff --check
 test "$(git -C "$QJS" diff --name-only)" = quickjs.c
 git -C "$QJS" diff -- quickjs.c > "$OUT/engine.patch"
+python3 "$ROOT/patch_jni.py" "$NATIVE"
+git -C "$WORK/wrapper" diff --check -- quickjs/native/jni
+test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni)" = "$(printf '%s\n' quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c)"
+git -C "$WORK/wrapper" diff -- quickjs/native/jni > "$OUT/jni.patch"
 
 # Preserve upstream attribution and exact source identities.
 cp "$WORK/wrapper/LICENSE.txt" "$OUT/quickjs-kt-APACHE-2.0.txt"
@@ -117,7 +121,7 @@ echo 'Inspecting ELF program headers'
 "$READELF" -lW "$LIB" > "$OUT/elf-program-headers.txt"
 check_report 'GNU_RELRO' "$OUT/elf-program-headers.txt" 'GNU_RELRO'
 cp "$LIB" "$OUT/libquickjs.so"
-(cd "$OUT" && sha256sum engine.patch libquickjs.so source-revisions.txt ndk-source.properties \
+(cd "$OUT" && sha256sum engine.patch jni.patch libquickjs.so source-revisions.txt ndk-source.properties \
     quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \
     sanitizer-reader.txt sanitizer-source-only.txt elf-header.txt jni-symbols.txt \
     elf-program-headers.txt parser-fuzz.txt > SHA256SUMS && sha256sum -c SHA256SUMS)

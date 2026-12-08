@@ -23,6 +23,10 @@ class QuickJsRuntimeProbeTest {
         assertTrue(QuickJsRuntimeProbe.recoveryAndFreshContexts())
     }
 
+    @Test fun closedLocalFixtureContractPreservesScalarTypesAndUnicode() = runBlocking {
+        assertTrue(QuickJsRuntimeProbe.localFixtureContract())
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocation() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

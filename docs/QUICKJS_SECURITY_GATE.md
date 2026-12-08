@@ -97,3 +97,21 @@ quickjs-watchdog-recovery passed=true, and quickjs-isolated-probe flags=511.
 This adds a deliberate worker death to each diagnostic-enabled startup. It is a
 watchdog scheduling and process lifecycle test, not proof that every possible
 native hang can be terminated. No external scripts or playback integration.
+
+## JNI boundary hardening and closed local fixture interface
+
+Device log af655b9 recorded successful watchdog death (8607 ms), fresh-worker
+recovery (950 ms), and flags=511. Review of pinned wrapper 673a6df found that
+JNI binary evaluation and module graph loading acquire Java byte arrays before
+calling the engine's disabled JS_ReadObject. The source-only wrapper overlay
+now rejects those two entrypoints and the module loader's bytecode reader
+before reading any array. The engine rejection remains in place; compile of
+a fixed local benign fixture remains available solely for the existing denial
+test. The JNI ABI is unchanged, and the wrapper patch is included in the
+candidate checksum manifest. Apache-2.0 and MIT attribution is retained.
+The new closed local fixture enum accepts no source, URL, token, or caller data.
+Five fixed tests verify scalar integer/boolean/string mapping, template strings,
+Unicode and embedded NUL round-trip. Only a Boolean verification result is
+returned internally. LOCAL_FIXTURES=512 extends expected mask to 1023.
+JNI guard compilation and device tests are pending; this is a targeted review,
+not a complete JNI audit. No external script or playback client integration.

@@ -45,7 +45,8 @@ internal object QuickJsProbeProtocol {
     const val BENCHMARK = 64
     const val SOURCE_ONLY = 128
     const val RECOVERY = 256
-    const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY or RECOVERY
+    const val LOCAL_FIXTURES = 512
+    const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY or RECOVERY or LOCAL_FIXTURES
     const val EXPECTED = RUNTIME_REQUIRED or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
     const val CANARY_NAME = "canary_name_v1"

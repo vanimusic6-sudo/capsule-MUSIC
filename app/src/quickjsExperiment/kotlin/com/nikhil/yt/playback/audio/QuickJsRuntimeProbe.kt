@@ -23,6 +23,12 @@ internal object QuickJsRuntimeProbe {
     private const val NO_HOST_BINDINGS =
         "['fetch','XMLHttpRequest','require','process','Java','Packages','std','os','Android'].every(n => typeof globalThis[n] === 'undefined')"
 
+    // Closed catalogue: there is deliberately no String/script parameter.
+    // This interface accepts only compile-time local fixture identifiers.
+    internal enum class LocalFixture {
+        INTEGER, BOOLEAN, TEMPLATE, UNICODE, EMBEDDED_NUL
+    }
+
     private suspend fun <T> withRuntime(block: suspend (QuickJs) -> T): T =
         withContext(Dispatchers.Default) {
             val runtime = QuickJs.create(Dispatchers.Default)
@@ -121,6 +127,24 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
+    internal suspend fun verifyLocalFixture(fixture: LocalFixture): Boolean =
+        withRuntime { runtime ->
+            when (fixture) {
+                LocalFixture.INTEGER -> runtime.evaluate<Int>("[1,2,3].reduce((a,b)=>a+b,0)") == 6
+                LocalFixture.BOOLEAN -> runtime.evaluate<Boolean>("Object.is(2+2,4)")
+                LocalFixture.TEMPLATE -> runtime.evaluate<String>("`local-\${2+3}`") == "local-5"
+                LocalFixture.UNICODE -> runtime.evaluate<String>("'Привет 🌍'") == "Привет 🌍"
+                LocalFixture.EMBEDDED_NUL -> runtime.evaluate<String>("'a\\u0000b'") == "a\u0000b"
+            }
+        }
+
+    internal suspend fun localFixtureContract(): Boolean {
+        for (fixture in LocalFixture.entries) {
+            if (!verifyLocalFixture(fixture)) return false
+        }
+        return true
+    }
+
     internal suspend fun runSelfTest(): Int {
         var flags = 0
         // Fail closed: don't perform further JNI operations after a failed gate.
@@ -134,6 +158,8 @@ internal object QuickJsRuntimeProbe {
         flags = flags or QuickJsProbeProtocol.MEMORY
         if (!recoveryAndFreshContexts()) return flags
         flags = flags or QuickJsProbeProtocol.RECOVERY
+        if (!localFixtureContract()) return flags
+        flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES
         return flags
     }
 }
