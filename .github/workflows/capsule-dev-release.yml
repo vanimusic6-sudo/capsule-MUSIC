@@ -89,6 +89,7 @@ jobs:
             --tests 'com.nikhil.yt.playback.audio.AudioCdnHostHealthTest' \
             --tests 'com.nikhil.yt.playback.AudioBufferStallPolicyTest' \
             --tests 'com.nikhil.yt.playback.audio.QuickJsRuntimeProbeTest' \
+            --tests 'com.nikhil.yt.playback.audio.QuickJsProbeProtocolTest' \
             --tests 'com.nikhil.yt.utils.SecretLogRedactorTest' \
             --stacktrace --no-daemon --max-workers=2
 

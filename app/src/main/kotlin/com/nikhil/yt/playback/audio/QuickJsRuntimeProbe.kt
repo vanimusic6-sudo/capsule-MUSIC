@@ -4,11 +4,9 @@ package com.nikhil.yt.playback.audio
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import timber.log.Timber
 
 /**
  * Experimental compatibility probe: only immutable, bundled synthetic fixtures.
@@ -63,23 +61,11 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    /** Run once when diagnostic logging is enabled. No effect on playback. */
-    suspend fun logLocalSelfTest() {
-        val startNs = System.nanoTime()
-        try {
-            val syntax = syntaxAndHostBindings()
-            val timeout = deadlineStopsLoop()
-            val memory = memoryLimitRejectsAllocation()
-            Timber.tag("AudioConfig").i(
-                "quickjs-local-probe syntaxAndNoHostBindings=%s deadline=%s memoryLimit=%s elapsedMs=%d",
-                syntax, timeout, memory, (System.nanoTime() - startNs) / 1_000_000L,
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: LinkageError) {
-            Timber.tag("AudioConfig").w("quickjs-local-probe failed type=%s", error.javaClass.simpleName)
-        } catch (error: Exception) {
-            Timber.tag("AudioConfig").w("quickjs-local-probe failed type=%s", error.javaClass.simpleName)
-        }
+    internal suspend fun runSelfTest(): Int {
+        var flags = 0
+        if (syntaxAndHostBindings()) flags = flags or QuickJsProbeProtocol.SYNTAX
+        if (deadlineStopsLoop()) flags = flags or QuickJsProbeProtocol.DEADLINE
+        if (memoryLimitRejectsAllocation()) flags = flags or QuickJsProbeProtocol.MEMORY
+        return flags
     }
 }

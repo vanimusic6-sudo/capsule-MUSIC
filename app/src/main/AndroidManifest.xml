@@ -193,6 +193,13 @@
             android:multiprocess="false"
             android:process=":capsule_video" />
 
+        <!-- Local QuickJS diagnostic worker: no exported IPC or app UID permissions. -->
+        <service
+            android:name=".playback.audio.QuickJsIsolatedService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":capsule_js" />
+
         <!-- Media3's platform + MediaLibraryService must be discoverable by
              legitimate external media controllers (including HONOR/SystemUI).
              Do NOT gate this exported service behind the system-only

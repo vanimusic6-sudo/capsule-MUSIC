@@ -83,6 +83,10 @@ class App : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // The isolated JS worker must not initialize databases, account state,
+        // DataStore, credential migration, caches or network clients.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && android.os.Process.isIsolated()) return
+        if (currentProcessName()?.endsWith(":capsule_js") == true) return
         instance = this
 
         val processName = currentProcessName()
@@ -176,8 +180,8 @@ class App : Application(), SingletonImageLoader.Factory {
                     if (enabled && !Build.FINGERPRINT.startsWith("robolectric", ignoreCase = true) &&
                         didRunQuickJsProbe.compareAndSet(false, true)
                     ) {
-                        applicationScope.launch(Dispatchers.Default) {
-                            com.nikhil.yt.playback.audio.QuickJsRuntimeProbe.logLocalSelfTest()
+                        applicationScope.launch {
+                            com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logSelfTest(this@App)
                         }
                     }
                 }
