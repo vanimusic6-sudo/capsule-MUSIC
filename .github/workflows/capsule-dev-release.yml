@@ -1,4 +1,4 @@
-name: Capsule Optimized DEV Release
+name: Capsule OLD DEV — pre-2000 baseline
 
 # Optimized developer builds are separate from the official release signer.
 # A push is enough to start a build; no GitHub Actions write scope is needed.
@@ -147,7 +147,7 @@ jobs:
       - name: Upload full optimized DEV Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Capsule-DEV-Release-${{ github.run_number }}
+          name: Capsule-OLD-DEV-1986435-${{ github.run_number }}
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
@@ -155,7 +155,7 @@ jobs:
       - name: Upload R8 mapping privately for debugging
         uses: actions/upload-artifact@v4
         with:
-          name: Capsule-DEV-R8-Mapping-${{ github.run_number }}
+          name: Capsule-OLD-DEV-R8-Mapping-${{ github.run_number }}
           path: app/build/outputs/mapping/arm64DevRelease/mapping.txt
           if-no-files-found: error
           retention-days: 7
