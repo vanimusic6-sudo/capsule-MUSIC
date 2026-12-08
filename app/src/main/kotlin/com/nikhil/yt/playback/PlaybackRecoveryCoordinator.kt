@@ -350,3 +350,21 @@ internal class PlaybackRecoveryCoordinator(
         cancelHealthyReset()
     }
 }
+
+
+/** Traverse only the supplied queue order; stop on repeats and invalid indices. */
+internal fun nextErrorQueueIndex(
+    currentIndex: Int,
+    itemCount: Int,
+    next: (Int) -> Int,
+    unavailable: (Int) -> Boolean,
+): Int? {
+    if (currentIndex !in 0 until itemCount) return null
+    val visited = hashSetOf(currentIndex)
+    var index = next(currentIndex)
+    while (index in 0 until itemCount && visited.add(index)) {
+        if (!unavailable(index)) return index
+        index = next(index)
+    }
+    return null
+}

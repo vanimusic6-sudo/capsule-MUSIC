@@ -19,8 +19,9 @@ class AudioResolveLoadExceptionTest {
 
     @Test fun networkTimeoutIsPreservedForMedia3RetryClassification() {
         val cause = SocketTimeoutException("request timeout")
-        assertSame(cause, audioResolveLoadFailure(cause))
-        assertFalse(audioResolveLoadFailure(cause) is AudioResolveLoadException)
+        val result = audioResolveLoadFailure(cause)
+        assertTrue(result is AudioResolveLoadException)
+        assertSame(cause, result.cause)
     }
 
     @Test fun cancellationRemainsAnInterruptionRatherThanUnavailableTrack() {

@@ -68,12 +68,48 @@ class InnerTubeXTransportTest {
         }
     }
 
+    @Test fun okWithAudioFormatsButNoUsableUrlsIsPreparationFailure() = runBlocking {
+        val body = """{
+            "playabilityStatus":{"status":"OK"},
+            "videoDetails":{"videoId":"one","title":"fixture","lengthSeconds":"60"},
+            "streamingData":{"expiresInSeconds":"3600","adaptiveFormats":[
+                {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":128000,
+                 "contentLength":"1000","audioQuality":"AUDIO_QUALITY_MEDIUM","quality":"tiny",
+                 "url":"https://rr1.googlevideo.com/videoplayback?n=fixture"},
+                {"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","bitrate":160000,
+                 "contentLength":"1200","audioQuality":"AUDIO_QUALITY_MEDIUM","quality":"tiny",
+                 "url":"https://rr1.googlevideo.com/videoplayback?n=fixture2"}]}
+        }"""
+        val processed = AtomicInteger()
+        val rejectedCipher = object : ExtractionCipherService {
+            override suspend fun initialize() = Unit
+            override suspend fun preloadPlayerCode(playerUrl: String) = Unit
+            override suspend fun prewarmEjs() = Unit
+            override suspend fun processFormats(
+                playerUrl: String,
+                formats: List<com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format>,
+            ): List<com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format> {
+                processed.addAndGet(formats.size)
+                return formats.map { it.copy(url = null) }
+            }
+        }
+        withFixture(200, body, rejectedCipher) { extractor, requests ->
+            val error = runCatching { extractor.extract("one", hints()) }.exceptionOrNull()
+            assertTrue(error is StreamResolveException)
+            assertEquals(StreamResolveException.Reason.NO_PLAYABLE_STREAM, (error as StreamResolveException).reason)
+            assertTrue(processed.get() >= 2)
+            assertTrue(requests.get() in 1..2)
+            assertNull(CapsulePlaybackSafety.blockedExceptionOrNull())
+        }
+    }
+
     private fun hints() = ContentHints(playbackClientOverrideId = "VISIONOS")
         .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = false)
 
     private suspend fun withFixture(
         status: Int,
         body: String,
+        cipherOverride: ExtractionCipherService? = null,
         block: suspend (InnerTubeExtractor, AtomicInteger) -> Unit,
     ) {
         val requests = AtomicInteger()
@@ -112,7 +148,7 @@ class InnerTubeXTransportTest {
                 override suspend fun fetchConfig(videoId: String, useLoginCookies: Boolean) =
                     PlayerConfig("https://www.youtube.com/s/player/test/base.js", 123, null, null)
             }
-            block(InnerTubeExtractor(parser, cipher, innerTube, CapsuleAudioClientStrategy), requests)
+            block(InnerTubeExtractor(parser, cipherOverride ?: cipher, innerTube, CapsuleAudioClientStrategy), requests)
         } finally {
             cipher.dispose()
             innerTube.close()

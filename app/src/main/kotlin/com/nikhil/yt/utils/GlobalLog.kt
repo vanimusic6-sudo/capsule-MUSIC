@@ -17,6 +17,20 @@ import java.util.Locale
 
 data class LogEntry(val time: Long, val level: Int, val tag: String?, val message: String)
 
+internal fun matchesDebugLogFilter(entry: LogEntry, filterMode: Int, levels: Set<Int>): Boolean {
+    if (entry.level !in levels) return false
+    return when (filterMode) {
+        0 -> entry.tag?.contains("DiscordRPC", true) == true ||
+            entry.tag?.contains("DiscordPresenceManager", true) == true ||
+            entry.message.contains("DiscordPresenceManager") || entry.message.contains("DiscordRPC")
+        1 -> entry.tag?.contains("Capsule", true) == true ||
+            entry.tag?.contains("YouTubeVideoResolver", true) == true ||
+            entry.tag?.contains("MusicService", true) == true ||
+            entry.tag == "PlaybackFailure"
+        else -> true
+    }
+}
+
 object GlobalLog {
     /*
      * Large enough that a field run can be shared in one piece.
@@ -148,7 +162,7 @@ object GlobalLog {
             else -> "?"
         }
         val tag = entry.tag ?: ""
-        return "[$ts] $lvl/$tag: ${entry.message}"
+        return "[$ts] $lvl/$tag: ${SecretLogRedactor.redact(entry.message)}"
     }
 }
 

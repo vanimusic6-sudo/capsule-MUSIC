@@ -518,22 +518,7 @@ private fun LogViewerPanel() {
     var levelsMenuExpanded by remember { mutableStateOf(false) }
 
     val filtered = remember(allLogs, filterMode, selectedLevels) {
-        allLogs.filter { entry ->
-            val tagMatch = when (filterMode) {
-                0 -> (entry.tag?.contains("DiscordRPC", true) == true) ||
-                        (entry.tag?.contains("DiscordPresenceManager", true) == true) ||
-                        entry.message.contains("DiscordPresenceManager") ||
-                        entry.message.contains("DiscordRPC")
-
-                1 -> (entry.tag?.contains("Capsule", true) == true) ||
-                        (entry.tag?.contains("YouTubeVideoResolver", true) == true) ||
-                        (entry.tag?.contains("MusicService", true) == true)
-
-                else -> true
-            }
-            val levelMatch = selectedLevels.contains(entry.level)
-            tagMatch && levelMatch
-        }
+        allLogs.filter { com.nikhil.yt.utils.matchesDebugLogFilter(it, filterMode, selectedLevels) }
     }
 
     val listState = rememberLazyListState()
@@ -758,9 +743,12 @@ private fun LogViewerPanel() {
 
                 FilledTonalButton(
                     onClick = {
-                        if (filtered.isEmpty()) return@FilledTonalButton
+                        val export = GlobalLog.snapshot().filter {
+                            com.nikhil.yt.utils.matchesDebugLogFilter(it, filterMode, selectedLevels)
+                        }
+                        if (export.isEmpty()) return@FilledTonalButton
                         val sb = StringBuilder()
-                        filtered.forEach { sb.appendLine(GlobalLog.format(it)) }
+                        export.forEach { sb.appendLine(GlobalLog.format(it)) }
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, sb.toString())
@@ -782,7 +770,10 @@ private fun LogViewerPanel() {
 
             FilledTonalButton(
                 onClick = {
-                    if (filtered.isEmpty()) return@FilledTonalButton
+                    val export = GlobalLog.snapshot().filter {
+                        com.nikhil.yt.utils.matchesDebugLogFilter(it, filterMode, selectedLevels)
+                    }
+                    if (export.isEmpty()) return@FilledTonalButton
                     val exportedAt = System.currentTimeMillis()
                     pendingLogExportText =
                         buildString {
@@ -793,7 +784,7 @@ private fun LogViewerPanel() {
                             appendLine(
                                 "Filter: ${when (filterMode) { 0 -> "Discord"; 1 -> "YouTube core"; else -> "All" }}"
                             )
-                            appendLine("Count: ${filtered.size}")
+                            appendLine("Count: ${export.size}")
                             val videoGuard = CapsuleVideoRequestGuard.snapshot()
                             appendLine("video-guard reason=${videoGuard.reason ?: "none"} " +
                                 "untilMs=${videoGuard.blockedUntilMs} remainingMs=${(videoGuard.blockedUntilMs - exportedAt).coerceAtLeast(0L)} " +
@@ -824,7 +815,7 @@ private fun LogViewerPanel() {
                             AudioCdnSessionStats.summary()?.let(::appendLine)
                             appendLine("==========================")
                             appendLine()
-                            filtered.forEach { entry -> appendLine(GlobalLog.format(entry)) }
+                            export.forEach { entry -> appendLine(GlobalLog.format(entry)) }
                         }
                     val fileStamp =
                         DateFormat.format("yyyy-MM-dd_HH-mm-ss", exportedAt).toString()

@@ -69,3 +69,20 @@ internal fun playbackFailureFingerprint(error: Throwable): String =
         val name = cause.javaClass.name
         if (frame == null) name else "$name@${frame.className}.${frame.methodName}:${frame.lineNumber}"
     }
+
+
+internal enum class AudioFailureStage { PREPARATION, UNAVAILABLE, TRANSFER_OR_OTHER }
+
+/** A stage label is not an access verdict or a retry permission. */
+internal fun audioFailureStage(error: Throwable, kind: PlaybackFailureKind): AudioFailureStage = when {
+    kind == PlaybackFailureKind.UNAVAILABLE -> AudioFailureStage.UNAVAILABLE
+    error.failureChain().any { it is com.nikhil.yt.playback.audio.AudioResolveLoadException } ->
+        AudioFailureStage.PREPARATION
+    else -> AudioFailureStage.TRANSFER_OR_OTHER
+}
+
+/** Only a typed temporary transport failure during resolve earns one new attempt.
+ * A successful player response with no usable formats is not evidence of a temporary error. */
+internal fun mayRetryAudioPreparation(error: Throwable, kind: PlaybackFailureKind): Boolean =
+    audioFailureStage(error, kind) == AudioFailureStage.PREPARATION &&
+        kind == PlaybackFailureKind.NETWORK && error.httpFailureStatus() == null

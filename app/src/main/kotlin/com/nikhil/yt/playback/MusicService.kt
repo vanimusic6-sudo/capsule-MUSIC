@@ -1631,6 +1631,7 @@ class MusicService :
         )
     }
     private var streamRetryJob: Job? = null
+    private var lastPreparationFailure: PlaybackException? = null
     // Queue traversal is independent from same-track CDN / extractor recovery.
     // A rejected signed stream must never trigger a three-song auto-skip chain.
     private var queueSkipBlockedForMediaId: String? = null
@@ -3027,22 +3028,25 @@ class MusicService :
             TrackAvailability.states.value[item.mediaId] == PlaybackFailureKind.UNAVAILABLE) &&
             !hasOfflineTrack(item.mediaId)
 
-    private fun skipOnError() {
+    private fun skipOnError(allowQueueWrap: Boolean = true) {
         // Skip known unavailable entries without making extraction requests.
         // Preserve shuffle order and bound traversal even with repeat-all.
         val timeline = player.currentTimeline
-        var nextWindowIndex = player.nextMediaItemIndex
-        val visited = hashSetOf(player.currentMediaItemIndex)
-        while (nextWindowIndex != C.INDEX_UNSET && nextWindowIndex in 0 until player.mediaItemCount) {
-            if (!visited.add(nextWindowIndex)) {
-                nextWindowIndex = C.INDEX_UNSET
-                break
-            }
-            if (!isKnownUnavailable(player.getMediaItemAt(nextWindowIndex))) break
-            nextWindowIndex = timeline.getNextWindowIndex(nextWindowIndex, player.repeatMode, player.shuffleModeEnabled)
-        }
+        val repeatMode = if (allowQueueWrap) player.repeatMode else Player.REPEAT_MODE_OFF
+        val currentIndex = player.currentMediaItemIndex
+        val nextWindowIndex = nextErrorQueueIndex(
+            currentIndex = currentIndex,
+            itemCount = player.mediaItemCount,
+            next = { index ->
+                if (index == currentIndex && allowQueueWrap) player.nextMediaItemIndex
+                else if (index in 0 until timeline.windowCount)
+                    timeline.getNextWindowIndex(index, repeatMode, player.shuffleModeEnabled)
+                else C.INDEX_UNSET
+            },
+            unavailable = { isKnownUnavailable(player.getMediaItemAt(it)) },
+        )
 
-        if (nextWindowIndex != C.INDEX_UNSET && nextWindowIndex in 0 until player.mediaItemCount) {
+        if (nextWindowIndex != null) {
             pendingErrorSkipIndex = nextWindowIndex.takeIf { it != player.currentMediaItemIndex }
             player.seekTo(nextWindowIndex, C.TIME_UNSET)
             player.prepare()
@@ -3060,6 +3064,7 @@ class MusicService :
     private fun handleTerminalPlaybackError(
         autoSkipAfterCdnExhaustion: Boolean = false,
         confirmedUnavailable: Boolean = false,
+        allowQueueWrap: Boolean = true,
     ) {
         val mediaId = player.currentMediaItem?.mediaId
         val manualRetry = manuallyRetriedSelection ==
@@ -3109,7 +3114,7 @@ class MusicService :
         }
 
         when (decision.action) {
-            TerminalPlaybackAction.SKIP -> skipOnError()
+            TerminalPlaybackAction.SKIP -> skipOnError(allowQueueWrap)
             TerminalPlaybackAction.STOP -> stopOnError()
         }
     }
@@ -5239,12 +5244,13 @@ class MusicService :
             // Record the failure before any early return or queue advance.
             // No exception messages, request URLs, response bodies or credentials.
             Timber.tag("PlaybackFailure").w(
-                "code=%d mode=%s positionMs=%d bufferedMs=%d http=%s causes=%s",
+                "code=%d mode=%s positionMs=%d bufferedMs=%d http=%s stage=%s causes=%s",
                 error.errorCode,
                 if (isCurrentCapsuleVideoItem()) "video" else "audio",
                 player.currentPosition,
                 player.bufferedPosition,
                 error.httpFailureStatus()?.toString() ?: "none",
+                audioFailureStage(error, PlaybackFailureClassifier.classify(error, isSignedIntoYouTube())),
                 playbackFailureFingerprint(error),
             )
         }
@@ -5477,7 +5483,21 @@ class MusicService :
             return
         }
 
-        if (currentMediaId != null && error.isNoPlayableStreamFailure()) {
+        // A newly observed server gate wins even when the exception itself was local.
+        if (currentMediaId != null &&
+            audioFailureStage(error, PlaybackFailureKind.GENERIC) == AudioFailureStage.PREPARATION &&
+            com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(currentMediaId) != null
+        ) {
+            pausePlaybackFor("audio-preparation-access-stop")
+            return
+        }
+        if (audioFailureStage(error, PlaybackFailureKind.GENERIC) == AudioFailureStage.PREPARATION) {
+            if (lastPreparationFailure === error) return
+            lastPreparationFailure = error
+        }
+        if (currentMediaId != null && error.isNoPlayableStreamFailure() &&
+            !mayRetryAudioPreparation(error, PlaybackFailureClassifier.classify(error, isSignedIntoYouTube()))
+        ) {
             /*
              * An answer of "this needs an account" is settled, and asking the same way again gets
              * the same answer. A capture spent eight seconds per song doing exactly that, three
@@ -5515,11 +5535,41 @@ class MusicService :
             }
 
             Timber.tag(CAPSULE_RESOLVE_TAG).w(
-                "No playable stream id=%s; bounded fresh-resolve retry unavailable",
+                "Audio preparation failed id=%s; no evidence of a temporary failure",
                 currentMediaId,
             )
-            handleTerminalPlaybackError()
+            handleTerminalPlaybackError(allowQueueWrap = false)
             return
+        }
+
+        // Resolve failures and CDN read failures have different retry budgets.
+        // Access, bot, rate-limit and confirmed unavailability handling above wins.
+        if (currentMediaId != null && !forceSabrAudio && error.httpStatusCodeOrNull() == null) {
+            val kind = PlaybackFailureClassifier.classify(error, isSignedIntoYouTube())
+            if (audioFailureStage(error, kind) == AudioFailureStage.PREPARATION &&
+                kind in setOf(PlaybackFailureKind.NETWORK, PlaybackFailureKind.GENERIC)
+            ) {
+                if (player.playWhenReady && connectivityObserver.isCurrentlyConnected() &&
+                    mayRetryAudioPreparation(error, kind) &&
+                    com.nikhil.yt.playback.audio.AudioAccessGate.discipline.stopFor(currentMediaId) == null &&
+                    !playbackRecoveryCoordinator.hasUsedCdnRecovery(currentMediaId) &&
+                    playbackRecoveryCoordinator.claimNoPlayableFreshResolve(currentMediaId)
+                ) {
+                    playbackRecoveryCoordinator.cancelNetworkRecovery()
+                    audioResolveCoordinator.cancelMedia(currentMediaId) { playbackUrlCache.remove(currentMediaId) }
+                    scheduleStreamRefreshRetry(
+                        mediaId = currentMediaId,
+                        refreshCipherConfig = false,
+                        retryReason = "temporary audio preparation failure",
+                        retryDelayMs = 1500L,
+                        idleResumeOnly = true,
+                    )
+                    return
+                }
+                Timber.tag("PlaybackRecovery").w("Audio preparation stopped id=%s kind=%s", currentMediaId, kind)
+                handleTerminalPlaybackError(allowQueueWrap = false)
+                return
+            }
         }
 
         val requiresFreshCdnUrl = error.requiresFreshAudioUrlFor(currentMediaId)

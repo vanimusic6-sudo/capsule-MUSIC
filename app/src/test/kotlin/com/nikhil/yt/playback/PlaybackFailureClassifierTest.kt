@@ -119,6 +119,39 @@ class PlaybackFailureClassifierTest {
         assertFalse(fingerprint.contains("https://"))
     }
 
+    @Test fun preparationIsNotAnUnavailableTrackOrAReadFailure() {
+        val noStream = wrapped(com.nikhil.yt.playback.audio.AudioResolveLoadException(
+            StreamResolveException(StreamResolveException.Reason.NO_PLAYABLE_STREAM,
+                "No playable stream found for this track.", diagnostics = diagnosed("playable_response").diagnostics),
+        ))
+        val kind = PlaybackFailureClassifier.classify(noStream, false)
+        assertEquals(PlaybackFailureKind.GENERIC, kind)
+        assertEquals(AudioFailureStage.PREPARATION, audioFailureStage(noStream, kind))
+        assertFalse(mayRetryAudioPreparation(noStream, kind))
+        val store = TrackAvailabilityStore()
+        store.record("song", kind)
+        assertTrue(store.states.value.isEmpty())
+        val timeout = wrapped(com.nikhil.yt.playback.audio.AudioResolveLoadException(SocketTimeoutException("timeout")))
+        assertTrue(mayRetryAudioPreparation(timeout, PlaybackFailureClassifier.classify(timeout, false)))
+        val read = wrapped(SocketTimeoutException("read"))
+        assertEquals(AudioFailureStage.TRANSFER_OR_OTHER, audioFailureStage(read, PlaybackFailureClassifier.classify(read, false)))
+        assertFalse(mayRetryAudioPreparation(read, PlaybackFailureKind.NETWORK))
+        val unavailable = wrapped(StreamResolveException(StreamResolveException.Reason.UNAVAILABLE, "unavailable"))
+        assertEquals(AudioFailureStage.UNAVAILABLE, audioFailureStage(unavailable, PlaybackFailureClassifier.classify(unavailable, false)))
+    }
+
+    @Test fun defaultExportRetainsFailureAndRemovesFullUrlsAndHeaders() {
+        val entry = com.nikhil.yt.utils.LogEntry(0L, android.util.Log.WARN, "PlaybackFailure",
+            "code=2000 https://example.test/path?unknown=secretValue\nCookie: SID=first; OTHER=second")
+        assertTrue(com.nikhil.yt.utils.matchesDebugLogFilter(entry, 1, setOf(android.util.Log.WARN)))
+        val exported = com.nikhil.yt.utils.GlobalLog.format(entry)
+        assertTrue(exported.contains("PlaybackFailure: code=2000"))
+        assertFalse(exported.contains("https://"))
+        assertFalse(exported.contains("secretValue"))
+        assertFalse(exported.contains("first"))
+        assertFalse(exported.contains("second"))
+    }
+
     @Test fun unknownPlaybackExceptionAndPlainIoKeepGenericFallback() {
         assertEquals(PlaybackFailureKind.GENERIC, classify(IllegalArgumentException("decoder bug")))
         assertEquals(PlaybackFailureKind.GENERIC, classify(IOException("Disk failure")))

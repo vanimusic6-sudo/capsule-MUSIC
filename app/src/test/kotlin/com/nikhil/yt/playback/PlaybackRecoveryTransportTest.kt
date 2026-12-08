@@ -145,6 +145,28 @@ class PlaybackRecoveryTransportTest {
     }
 
     @Test
+    fun preparationFailureQueueScenariosRemainBounded() = runTest {
+        val coordinator = PlaybackRecoveryCoordinator(
+            scopeProvider = { this }, maxConsecutiveTrackFailures = 3,
+            currentMediaIdProvider = { "a" }, playWhenReadyProvider = { true },
+            currentIndexProvider = { 0 }, positionGenerationProvider = { 0L },
+            connectedProvider = { true }, playbackBlockedProvider = { false },
+            healthyPlaybackProvider = { true }, pausePlayback = {}, preparePlayback = {},
+        )
+        fun next(index: Int, count: Int) = nextErrorQueueIndex(index, count, { it + 1 }, { false })
+        assertTrue(coordinator.claimNoPlayableFreshResolve("a"))
+        assertFalse(coordinator.claimNoPlayableFreshResolve("a"))
+        assertEquals(TerminalPlaybackAction.SKIP, coordinator.recordTerminalFailure("a", true).action)
+        assertEquals(1, next(0, 3))
+        assertEquals(TerminalPlaybackAction.SKIP, coordinator.recordTerminalFailure("b", true).action)
+        assertEquals(2, next(1, 3))
+        assertEquals(null, next(2, 3))
+        assertEquals(TerminalPlaybackAction.STOP, coordinator.recordTerminalFailure("c", true).action)
+        assertEquals(null, nextErrorQueueIndex(0, 1, { 0 }, { false }))
+        assertEquals(null, nextErrorQueueIndex(0, 3, { (it + 1) % 3 }, { true }))
+    }
+
+    @Test
     fun noPlayableStreamCauseIsClassifiedWithoutTreatingGenericRemoteErrorsAsRetryable() {
         val noStream = PlaybackException(
             "unknown",

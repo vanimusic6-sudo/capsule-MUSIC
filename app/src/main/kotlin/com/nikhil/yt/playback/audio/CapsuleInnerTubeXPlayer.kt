@@ -22,6 +22,7 @@ import com.metrolist.innertubex.extraction.AudioQuality as InnerTubeXAudioQualit
 import com.metrolist.innertubex.sabr.SabrBootstrap
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.ExtractedStream
+import com.metrolist.innertubex.extraction.ExtractionCipherService
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.PoTokenResult
 import com.metrolist.innertubex.extraction.StreamResolveException
@@ -779,13 +780,14 @@ object CapsuleInnerTubeXPlayer {
                 }
             val remoteStore = RemotePlayerConfigStore(httpClient, configRepository, logger)
             val cipherService = YouTubeCipherService(httpClient, remoteStore, logger)
+            val diagnosticCipher = DiagnosticAudioCipherService(cipherService)
             val configParser = DiagnosticYtConfigParser(
                 YtConfigParserImpl(httpClient, innerTube, remoteStore, logger).withEmbeddedConfigFallback(),
             )
             val extractor =
                 InnerTubeExtractor(
                     configParser = configParser,
-                    cipherService = cipherService,
+                    cipherService = diagnosticCipher,
                     innerTube = innerTube,
                     fallbackStrategy = CapsuleAudioClientStrategy,
                     tokenProvider = tokenProvider(lockedKey.auth),
@@ -803,7 +805,7 @@ object CapsuleInnerTubeXPlayer {
                 // its WEB PoToken contract); anonymous downloads remain token-free.
                 // The scheduler still gives playback priority over this extractor.
                 downloadExtractor = InnerTubeExtractor(
-                    configParser = configParser, cipherService = cipherService, innerTube = innerTube,
+                    configParser = configParser, cipherService = diagnosticCipher, innerTube = innerTube,
                     fallbackStrategy = CapsuleAudioClientStrategy,
                     tokenProvider =
                         if (lockedKey.auth.hasLoginCookie) tokenProvider(lockedKey.auth) else null,
@@ -1070,5 +1072,31 @@ object CapsuleInnerTubeXPlayer {
             const val PLAYER_CONFIG_URL =
                 "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json"
         }
+    }
+}
+
+
+/** Observe the pinned library's input/output boundary without retaining raw URLs or tokens. */
+private class DiagnosticAudioCipherService(
+    private val delegate: ExtractionCipherService,
+) : ExtractionCipherService by delegate {
+    override suspend fun processFormats(
+        playerUrl: String,
+        formats: List<com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format>,
+    ): List<com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format> {
+        val result = delegate.processFormats(playerUrl, formats)
+        if (GlobalLog.isEnabled) {
+            val input = formats.filter { it.mimeType.startsWith("audio/") }
+            val output = result.filter { it.mimeType.startsWith("audio/") }
+            if (input.isNotEmpty() && output.none { !it.url.isNullOrBlank() }) {
+                Timber.tag("PlaybackFailure").w(
+                    "stage=cipher inputAudio=%d inputUrls=%d inputCipher=%d outputAudio=%d outputUrls=0",
+                    input.size, input.count { !it.url.isNullOrBlank() },
+                    input.count { !it.signatureCipher.isNullOrBlank() || !it.cipher.isNullOrBlank() },
+                    output.size,
+                )
+            }
+        }
+        return result
     }
 }
