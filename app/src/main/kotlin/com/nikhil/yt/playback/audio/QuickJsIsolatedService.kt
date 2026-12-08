@@ -108,7 +108,9 @@ class QuickJsIsolatedService : Service() {
     private fun privateDirectoryDenied(): Boolean {
         val path = applicationInfo.dataDir ?: return false
         return try {
-            val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY or OsConstants.O_CLOEXEC, 0)
+            // dataDir is supplied by Android, not by the IPC caller. No content is read.
+            // O_DIRECTORY is not exposed by the public Android OsConstants API.
+            val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
             Os.close(fd)
             false
         } catch (error: ErrnoException) {
