@@ -38,10 +38,11 @@ internal class DiagnosticYtConfigParser(
         return try {
             block().also {
                 Timber.tag(TAG).i(
-                    "config-fetch-ready kind=%s id=%s authenticated=%s elapsedMs=%d",
+                    "config-fetch-ready kind=%s id=%s authenticated=%s player=%s elapsedMs=%d",
                     kind,
                     videoId,
                     authenticated,
+                    diagnosticPlayerHash(it.playerUrl),
                     (System.nanoTime() - startedAtNs) / 1_000_000L,
                 )
             }
@@ -56,11 +57,11 @@ internal class DiagnosticYtConfigParser(
             throw cancelled
         } catch (failure: Throwable) {
             Timber.tag(TAG).w(
-                failure,
-                "config-fetch-failed kind=%s id=%s authenticated=%s elapsedMs=%d",
+                "config-fetch-failed kind=%s id=%s authenticated=%s type=%s elapsedMs=%d",
                 kind,
                 videoId,
                 authenticated,
+                failure.javaClass.simpleName,
                 (System.nanoTime() - startedAtNs) / 1_000_000L,
             )
             throw failure
@@ -69,5 +70,44 @@ internal class DiagnosticYtConfigParser(
 
     private companion object {
         const val TAG = "AudioConfig"
+    }
+}
+
+
+// Never emit a player URL, query, or arbitrary source text.
+private val playerHashPattern = Regex("""^https://(?:www\.|m\.|music\.)?youtube\.com/s/player/([0-9a-fA-F]{8})/""")
+internal fun diagnosticPlayerHash(url: String): String =
+    playerHashPattern.find(url)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT) ?: "unknown"
+
+/**
+ * The pinned library already caches failed compilations for 60 seconds.
+ * Coalesce repeated warnings from those cached failures, not actual operations.
+ * Other warnings, all error events and per-format outcome diagnostics are untouched.
+ * One bounded instance per extraction bundle, using monotonic time.
+ */
+internal class AudioCipherWarningGate(
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
+    private val knownWarning = Regex(
+        """^Kotlin player unavailable player=([0-9a-fA-F]{8}) type=UnsupportedPlayerException reason=(.*)$""",
+    )
+    private val last = linkedMapOf<String, Long>()
+
+    @Synchronized
+    fun shouldLog(message: String): Boolean {
+        val match = knownWarning.matchEntire(message) ?: return true
+        val category = when {
+            match.groupValues[2] == "Cannot isolate n transform: Unsupported built-in method 'forEach'" -> "foreach"
+            match.groupValues[2] == "Template interpolation is unsupported" -> "template"
+            else -> return true
+        }
+        val key = match.groupValues[1].lowercase(java.util.Locale.ROOT) + ":" + category
+        val now = nowMs()
+        val previous = last[key]
+        if (previous != null && now >= previous && now - previous < 30_000L) return false
+        last.remove(key)
+        last[key] = now
+        if (last.size > 32) last.remove(last.keys.first())
+        return true
     }
 }

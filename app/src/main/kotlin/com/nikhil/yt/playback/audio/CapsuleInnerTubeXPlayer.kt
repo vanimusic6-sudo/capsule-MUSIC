@@ -771,6 +771,7 @@ object CapsuleInnerTubeXPlayer {
             currentBundle?.closeSafely()
 
             val httpClient = createHttpClient(lockedKey.proxy)
+            val logger = createLogger()
             val innerTube =
                 InnerTube(httpClient = httpClient, logger = logger).also { playbackInnerTube ->
                     playbackInnerTube.locale =
@@ -790,7 +791,11 @@ object CapsuleInnerTubeXPlayer {
             val cipherService = YouTubeCipherService(httpClient, remoteStore, logger)
             val diagnosticCipher = DiagnosticAudioCipherService(cipherService)
             val configParser = DiagnosticYtConfigParser(
-                YtConfigParserImpl(httpClient, innerTube, remoteStore, logger).withEmbeddedConfigFallback(),
+                // The library can reuse the same bounded, single-flight script download
+                // when a page does not provide its own signature timestamp.
+                YtConfigParserImpl(
+                    httpClient, innerTube, remoteStore, logger, cipherService = cipherService,
+                ).withEmbeddedConfigFallback(),
             )
             val extractor =
                 InnerTubeExtractor(
@@ -871,9 +876,14 @@ object CapsuleInnerTubeXPlayer {
         AndroidPlayerConfigRepository(App.instance.applicationContext)
     }
 
-    private val logger =
-        InnerTubeLogger { event ->
+    private fun createLogger(): InnerTubeLogger {
+        val warningGate = AudioCipherWarningGate()
+        return InnerTubeLogger { event ->
             if (!GlobalLog.isEnabled) return@InnerTubeLogger
+            if (event.level == InnerTubeLogLevel.WARN &&
+                event.tag == "YouTubeCipherService" &&
+                !warningGate.shouldLog(event.message)
+            ) return@InnerTubeLogger
             val details =
                 event.details.entries.joinToString(prefix = " [", postfix = "]") {
                     "${it.key}=${it.value}"
@@ -886,6 +896,7 @@ object CapsuleInnerTubeXPlayer {
                 InnerTubeLogLevel.ERROR -> Timber.tag(event.tag).e(message)
             }
         }
+    }
 
     /**
      * Match Metrolist's recovery path: a failed regular watch-page config is
@@ -1092,16 +1103,25 @@ private class DiagnosticAudioCipherService(
         playerUrl: String,
         formats: List<com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format>,
     ): List<com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format> {
+        val startedAt = System.nanoTime()
         val result = delegate.processFormats(playerUrl, formats)
         if (GlobalLog.isEnabled) {
             val input = formats.filter { it.mimeType.startsWith("audio/") }
             val output = result.filter { it.mimeType.startsWith("audio/") }
-            if (input.isNotEmpty() && output.none { !it.url.isNullOrBlank() }) {
+            val inputCipher = input.count { !it.signatureCipher.isNullOrBlank() || !it.cipher.isNullOrBlank() }
+            val outputUrls = output.count { !it.url.isNullOrBlank() }
+            val hash = diagnosticPlayerHash(playerUrl)
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            if (input.isNotEmpty() && outputUrls == 0) {
                 Timber.tag("PlaybackFailure").w(
-                    "stage=cipher inputAudio=%d inputUrls=%d inputCipher=%d outputAudio=%d outputUrls=0",
-                    input.size, input.count { !it.url.isNullOrBlank() },
-                    input.count { !it.signatureCipher.isNullOrBlank() || !it.cipher.isNullOrBlank() },
-                    output.size,
+                    "stage=cipher player=%s inputAudio=%d inputUrls=%d inputCipher=%d outputAudio=%d outputUrls=0 elapsedMs=%d",
+                    hash, input.size, input.count { !it.url.isNullOrBlank() },
+                    inputCipher, output.size, elapsedMs,
+                )
+            } else if (inputCipher > 0 && outputUrls > 0) {
+                Timber.tag("AudioConfig").i(
+                    "cipher-ready player=%s inputCipher=%d outputUrls=%d elapsedMs=%d",
+                    hash, inputCipher, outputUrls, elapsedMs,
                 )
             }
         }

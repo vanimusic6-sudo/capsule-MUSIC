@@ -22,6 +22,33 @@ class InnerTubeXTransportTest {
     @Before fun before() = CapsulePlaybackSafety.clear()
     @After fun after() = CapsulePlaybackSafety.clear()
 
+    @Test fun playerHashDiagnosticsNeverIncludeUrlOrQuery() {
+        assertEquals("4478f82b", diagnosticPlayerHash(
+            "https://www.youtube.com/s/player/4478f82b/player_ias.vflset/en_US/base.js?token=private",
+        ))
+        assertEquals("unknown", diagnosticPlayerHash("https://evil.test/s/player/4478f82b/base.js"))
+        assertEquals("unknown", diagnosticPlayerHash("https://www.youtube.com/s/player/private-token/base.js"))
+        assertEquals("unknown", diagnosticPlayerHash(""))
+    }
+
+    @Test fun repeatedUnsupportedWarningsAreCoalescedButDifferentReasonsAndPlayersRemainVisible() {
+        var now = 0L
+        val gate = AudioCipherWarningGate { now }
+        val warning = "Kotlin player unavailable player=4478f82b type=UnsupportedPlayerException reason=Template interpolation is unsupported"
+        val otherReason = warning.replace("Template interpolation is unsupported", "Cannot isolate n transform: Unsupported built-in method 'forEach'")
+        assertTrue(gate.shouldLog(warning))
+        assertFalse(gate.shouldLog(warning))
+        assertTrue(gate.shouldLog(otherReason))
+        assertTrue(gate.shouldLog(warning.replace("4478f82b", "12345678")))
+        assertTrue(gate.shouldLog("HTTP 429"))
+        assertTrue(gate.shouldLog("HTTP 429"))
+        assertTrue(gate.shouldLog(warning.replace("Template interpolation is unsupported", "new failure")))
+        now = 29_999L
+        assertFalse(gate.shouldLog(warning))
+        now = 30_000L
+        assertTrue(gate.shouldLog(warning))
+    }
+
     @Test fun rawHttp200BotCheckStopsTheNextWireRequest() = runBlocking {
         withFixture(200, """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}""") { extractor, requests ->
             val wireGenerationBefore = CapsulePlaybackSafety.wireBotSignalGeneration()
