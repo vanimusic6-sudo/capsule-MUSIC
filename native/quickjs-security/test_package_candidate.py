@@ -115,6 +115,49 @@ class PackagingTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.rewrite_aar(raw, b"candidate")
 
+    def write_candidate(self, directory, binary):
+        records = []
+        for name in sorted(p.CANDIDATE_FILES):
+            data = binary if name == "libquickjs.so" else b"synthetic build evidence"
+            (directory / name).write_bytes(data)
+            records.append(p.sha(data) + "  " + name)
+        (directory / "SHA256SUMS").write_text("\n".join(records) + "\n", encoding="ascii")
+
+    def test_candidate_requires_complete_unmodified_evidence(self):
+        binary = bytearray(64)
+        binary[:6] = b"\x7fELF\x02\x01"
+        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = bytes(binary)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.write_candidate(directory, binary)
+            self.assertEqual(p.candidate(directory), binary)
+            report = directory / "parser-fuzz.txt"
+            report.write_bytes(b"altered report")
+            with self.assertRaises(SystemExit):
+                p.candidate(directory)
+            self.write_candidate(directory, binary)
+            report.unlink()
+            with self.assertRaises(SystemExit):
+                p.candidate(directory)
+            self.write_candidate(directory, binary)
+            manifest = directory / "SHA256SUMS"
+            records = manifest.read_text(encoding="ascii")
+            for invalid in (records + records.splitlines()[0] + "\n",
+                            "\n".join(records.splitlines()[1:]) + "\n",
+                            records + p.sha(b"x") + "  unexpected.txt\n",
+                            records.replace("  parser-fuzz.txt", "  ../parser-fuzz.txt")):
+                manifest.write_text(invalid, encoding="ascii")
+                with self.assertRaises(SystemExit):
+                    p.candidate(directory)
+            manifest.write_text(records, encoding="ascii")
+            report.unlink()
+            target = directory / "other.txt"
+            target.write_bytes(b"synthetic build evidence")
+            report.symlink_to(target)
+            with self.assertRaises(SystemExit):
+                p.candidate(directory)
+
     def test_candidate_and_apk_exact_bytes(self):
         binary = bytearray(64)
         binary[:6] = b"\x7fELF\x02\x01"
@@ -122,8 +165,7 @@ class PackagingTest(unittest.TestCase):
         binary = bytes(binary)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
-            (directory / "libquickjs.so").write_bytes(binary)
-            (directory / "SHA256SUMS").write_text(p.sha(binary) + "  libquickjs.so\n")
+            self.write_candidate(directory, binary)
             apk = directory / "test.apk"
             apk.write_bytes(self.archive([(p.APK_JNI, binary)]))
             p.verify_apk(directory, apk)
