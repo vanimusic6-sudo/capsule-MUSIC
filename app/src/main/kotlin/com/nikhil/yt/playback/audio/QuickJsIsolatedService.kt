@@ -17,6 +17,8 @@ import android.os.Process
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Fixed protocol: accepts no script, URL, credentials, file path or bytecode. */
+/** Fixed protocol: accepts only an empty local canary basename and directory fingerprint, never scripts, URLs, credentials, arbitrary paths or bytecode. */
 internal object QuickJsProbeProtocol {
     const val REQUEST = 1
     const val RESPONSE = 2
@@ -37,6 +39,21 @@ internal object QuickJsProbeProtocol {
     const val BENCHMARK = 64
     const val EXPECTED = SYNTAX or DEADLINE or MEMORY or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
+    const val CANARY_NAME = "canary_name_v1"
+    const val DIRECTORY_ID = "directory_id_v1"
+    const val ISOLATION_STATUS = "canary_status_v1"
+    const val CANARY_PREFIX = "capsule-quickjs-probe-"
+    const val NOT_CHECKED = 0
+    const val ACCESS_DENIED = 1
+    const val HIDDEN = 2
+    const val UNEXPECTED_ACCESS = 3
+    const val DIRECTORY_MISMATCH = 4
+    const val OTHER_ERROR = 5
+    private val canaryPattern = Regex("capsule-quickjs-probe-[A-Za-z0-9_-]{1,64}\\.tmp")
+    fun validCanaryName(name: String?): Boolean = name != null && canaryPattern.matches(name)
+    fun directoryIdentity(path: String): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest(path.toByteArray(Charsets.UTF_8))
+    fun canaryDenied(status: Int): Boolean = status == ACCESS_DENIED || status == HIDDEN
     // init ns, ten evaluations ns, process CPU ms, PSS before/after KiB,
     // native allocated bytes before/after. Samples are not peak usage.
     fun validMetrics(values: LongArray?): Boolean =
@@ -53,21 +70,28 @@ class QuickJsIsolatedService : Service() {
         Messenger(Handler(Looper.getMainLooper()) { message ->
             val reply = message.replyTo
             if (message.what != QuickJsProbeProtocol.REQUEST || reply == null ||
-                message.obj != null || message.peekData()?.isEmpty == false || busy
+                message.obj != null || busy || message.sendingUid != applicationInfo.uid ||
+                message.sendingUid == Process.myUid()
+            ) return@Handler true
+            val request = message.peekData() ?: return@Handler true
+            val canaryName = runCatching { request.getString(QuickJsProbeProtocol.CANARY_NAME) }.getOrNull()
+            val directoryId = runCatching { request.getByteArray(QuickJsProbeProtocol.DIRECTORY_ID) }.getOrNull()
+            if (request.size() != 2 || canaryName == null || !QuickJsProbeProtocol.validCanaryName(canaryName) ||
+                directoryId == null || directoryId.size != 32
             ) return@Handler true
             busy = true
             scope.launch {
                 var flags = 0
                 var metrics: LongArray? = null
+                var isolationStatus = QuickJsProbeProtocol.NOT_CHECKED
                 try {
                     val isolated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
                     val noInternet = checkSelfPermission(Manifest.permission.INTERNET) != PackageManager.PERMISSION_GRANTED
                     // Fail closed if the manifest/platform is misconfigured.
                     if (isolated && noInternet) {
                         flags = QuickJsProbeProtocol.ISOLATED or QuickJsProbeProtocol.NO_INTERNET
-                        // Attempt only to open the directory itself, never enumerate or
-                        // read its contents. Missing paths and other errors are not proof.
-                        if (privateDirectoryDenied()) {
+                        isolationStatus = checkCanary(canaryName, directoryId)
+                        if (QuickJsProbeProtocol.canaryDenied(isolationStatus)) {
                             flags = flags or QuickJsProbeProtocol.DATA_DIR_DENIED
                             val before = memorySample()
                             val cpuStart = Process.getElapsedCpuTime()
@@ -95,9 +119,10 @@ class QuickJsIsolatedService : Service() {
                 }
                 runCatching {
                     reply.send(Message.obtain(null, QuickJsProbeProtocol.RESPONSE, flags, Process.myUid()).apply {
-                        metrics?.let { values -> data = Bundle().apply {
-                            putLongArray(QuickJsProbeProtocol.METRICS, values)
-                        } }
+                        data = Bundle().apply {
+                            putInt(QuickJsProbeProtocol.ISOLATION_STATUS, isolationStatus)
+                            metrics?.let { putLongArray(QuickJsProbeProtocol.METRICS, it) }
+                        }
                     })
                 }
             }
@@ -105,16 +130,22 @@ class QuickJsIsolatedService : Service() {
         })
     }
 
-    private fun privateDirectoryDenied(): Boolean {
-        val path = applicationInfo.dataDir ?: return false
+    private fun checkCanary(name: String, directoryId: ByteArray): Int {
+        val root = applicationInfo.dataDir ?: return QuickJsProbeProtocol.DIRECTORY_MISMATCH
+        if (!QuickJsProbeProtocol.validCanaryName(name) ||
+            !MessageDigest.isEqual(QuickJsProbeProtocol.directoryIdentity(root), directoryId)
+        ) return QuickJsProbeProtocol.DIRECTORY_MISMATCH
+        // No directory enumeration, data read, or caller-supplied directory.
         return try {
-            // dataDir is supplied by Android, not by the IPC caller. No content is read.
-            // O_DIRECTORY is not exposed by the public Android OsConstants API.
-            val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
+            val fd = Os.open(File(root, name).path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
             Os.close(fd)
-            false
+            QuickJsProbeProtocol.UNEXPECTED_ACCESS
         } catch (error: ErrnoException) {
-            error.errno == OsConstants.EACCES || error.errno == OsConstants.EPERM
+            when (error.errno) {
+                OsConstants.EACCES, OsConstants.EPERM -> QuickJsProbeProtocol.ACCESS_DENIED
+                OsConstants.ENOENT -> QuickJsProbeProtocol.HIDDEN
+                else -> QuickJsProbeProtocol.OTHER_ERROR
+            }
         }
     }
 

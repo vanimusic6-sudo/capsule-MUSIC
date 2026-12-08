@@ -6,12 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import android.system.Os
+import android.system.OsConstants
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -22,10 +26,36 @@ import timber.log.Timber
 internal object QuickJsIsolatedProbe {
     private const val BIND_TIMEOUT_MS = 12_000L
 
-    internal data class Result(val passed: Boolean, val flags: Int = 0, val metrics: LongArray? = null)
+    internal data class Result(
+        val passed: Boolean, val flags: Int = 0, val metrics: LongArray? = null,
+        val isolationStatus: Int = QuickJsProbeProtocol.NOT_CHECKED,
+    )
 
-    internal suspend fun selfTest(context: Context): Result = withContext(Dispatchers.Main.immediate) {
+    internal suspend fun selfTest(context: Context): Result = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@withContext Result(false)
+        val root = context.applicationInfo.dataDir ?: return@withContext Result(false)
+        val canary = File.createTempFile(QuickJsProbeProtocol.CANARY_PREFIX, ".tmp", File(root))
+        try {
+            if (!QuickJsProbeProtocol.validCanaryName(canary.name)) return@withContext Result(false)
+            Os.chmod(canary.path, 384) // 0600: only the app UID can read the empty file.
+            val fd = Os.open(canary.path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
+            val before = try { Os.fstat(fd) } finally { Os.close(fd) }
+            if (before.st_size != 0L || before.st_uid != Process.myUid()) return@withContext Result(false)
+            val result = bindAndProbe(context, canary.name, QuickJsProbeProtocol.directoryIdentity(root))
+            val after = Os.stat(canary.path)
+            // ENOENT in the worker is evidence only when the same canary
+            // remains present in the normal app namespace throughout the test.
+            if (after.st_dev != before.st_dev || after.st_ino != before.st_ino ||
+                after.st_size != 0L || after.st_uid != before.st_uid
+            ) Result(false) else result
+        } finally {
+            if (!canary.delete()) Timber.tag("AudioConfig").w("quickjs-canary-cleanup-failed")
+        }
+    }
+
+    private suspend fun bindAndProbe(
+        context: Context, canaryName: String, directoryId: ByteArray,
+    ): Result = withContext(Dispatchers.Main.immediate) {
         val answer = CompletableDeferred<Result>()
         val callback = Messenger(Handler(Looper.getMainLooper()) { response ->
             // Android supplies sendingUid for Messenger messages. Do not trust
@@ -36,12 +66,16 @@ internal object QuickJsIsolatedProbe {
                 val metrics = runCatching {
                     response.peekData()?.getLongArray(QuickJsProbeProtocol.METRICS)
                 }.getOrNull()
+                val isolationStatus = runCatching {
+                    response.peekData()?.getInt(QuickJsProbeProtocol.ISOLATION_STATUS, QuickJsProbeProtocol.NOT_CHECKED)
+                }.getOrNull() ?: QuickJsProbeProtocol.NOT_CHECKED
                 val validMetrics = QuickJsProbeProtocol.validMetrics(metrics)
                 answer.complete(Result(
                     QuickJsProbeProtocol.validReply(response.what, response.arg1, response.arg2, Process.myUid()) &&
-                        validMetrics,
+                        validMetrics && QuickJsProbeProtocol.canaryDenied(isolationStatus),
                     response.arg1,
                     metrics?.takeIf { validMetrics },
+                    isolationStatus,
                 ))
             }
             true
@@ -52,6 +86,10 @@ internal object QuickJsIsolatedProbe {
                 try {
                     Messenger(service).send(Message.obtain(null, QuickJsProbeProtocol.REQUEST).apply {
                         replyTo = callback
+                        data = Bundle().apply {
+                            putString(QuickJsProbeProtocol.CANARY_NAME, canaryName)
+                            putByteArray(QuickJsProbeProtocol.DIRECTORY_ID, directoryId)
+                        }
                     })
                 } catch (_: Exception) {
                     answer.complete(Result(false))
@@ -81,9 +119,9 @@ internal object QuickJsIsolatedProbe {
         try {
             val result = selfTest(context.applicationContext)
             Timber.tag("AudioConfig").i(
-                "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d",
+                "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d canaryStatus=%d",
                 result.passed, result.flags, QuickJsProbeProtocol.EXPECTED,
-                (System.nanoTime() - started) / 1_000_000L,
+                (System.nanoTime() - started) / 1_000_000L, result.isolationStatus,
             )
             result.metrics?.let { m ->
                 Timber.tag("AudioConfig").i(
