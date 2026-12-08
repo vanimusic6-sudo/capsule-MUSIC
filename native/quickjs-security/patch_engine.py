@@ -38,6 +38,22 @@ replace_once(
     "    return 0;\n"
     "}",
 )
+# UBSan found an incompatible indirect call in DynBuf's allocator.
+# Match DynBufReallocFunc exactly, rather than casting the function pointer.
+replace_once(
+    "static inline void js_dbuf_init(JSContext *ctx, DynBuf *s)\n",
+    "/* Capsule: type-safe allocator callback for DynBuf and Unicode. */\n"
+    "static void *capsule_dbuf_realloc(void *opaque, void *ptr, size_t size)\n"
+    "{\n"
+    "    return js_realloc_rt((JSRuntime *)opaque, ptr, size);\n"
+    "}\n\n"
+    "static inline void js_dbuf_init(JSContext *ctx, DynBuf *s)\n",
+)
+old_allocator = "(DynBufReallocFunc *)js_realloc_rt"
+if source.count(old_allocator) != 2:
+    raise SystemExit("QuickJS allocator call sites changed; review required")
+source = source.replace(old_allocator, "capsule_dbuf_realloc")
+
 # Defense in depth: no binary object reader is reachable in the shipping overlay.
 # Source evaluation still uses QuickJS's own internal compiled representation.
 replace_once(
