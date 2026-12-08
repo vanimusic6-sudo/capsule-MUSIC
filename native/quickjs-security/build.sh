@@ -6,6 +6,7 @@ export LC_ALL=C
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_TERMINAL_PROMPT=0
+export GIT_NO_REPLACE_OBJECTS=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${ANDROID_NDK_HOME:?Set the pinned Android NDK path}"
@@ -23,9 +24,16 @@ test -z "$(ls -A "$OUT")"
 checkout_exact() {
   local url="$1" sha="$2" dest="$3"
   mkdir -p "$dest"
-  git -C "$dest" init -q
-  git -C "$dest" -c protocol.file.allow=never fetch --no-tags --depth=1 "$url" "$sha"
-  git -C "$dest" checkout -q --detach FETCH_HEAD
+  # Do not inherit templates/hooks from the runner. Validate fetched Git
+  # objects before checkout and reject protocols other than HTTPS.
+  git -C "$dest" init -q --template=
+  git -C "$dest" -c protocol.allow=never -c protocol.https.allow=always \
+    -c fetch.fsckObjects=true -c transfer.fsckObjects=true \
+    -c http.sslVerify=true -c http.followRedirects=false \
+    fetch --no-tags --depth=1 "$url" "$sha"
+  test "$(git -C "$dest" rev-parse FETCH_HEAD)" = "$sha"
+  git -C "$dest" fsck --strict --no-reflogs
+  git -C "$dest" -c core.hooksPath=/dev/null checkout -q --detach FETCH_HEAD
   test "$(git -C "$dest" rev-parse HEAD)" = "$sha"
 }
 
