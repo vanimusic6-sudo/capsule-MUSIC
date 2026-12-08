@@ -77,7 +77,12 @@ def rewrite_aar(raw, lib):
             for entry in entries:
                 if not entry.filename.startswith("jni/"):
                     target.writestr(entry, source.read(entry))
-            target.writestr(JNI, lib)
+            # Keep the replacement entry deterministic across repeated packaging.
+            info = zipfile.ZipInfo(JNI, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            target.writestr(info, lib)
     result = output.getvalue()
     with zipfile.ZipFile(io.BytesIO(result)) as check:
         entries = checked_entries(check)
@@ -85,14 +90,39 @@ def rewrite_aar(raw, lib):
                 and check.read(JNI) == lib and check.testzip() is None, "Rewritten AAR verification failed")
     return result
 
-def local_pom(raw):
-    root = ET.fromstring(raw)
-    for tag, expected in (("groupId", GROUP), ("artifactId", MODULE), ("version", VERSION), ("packaging", "aar")):
-        require(root.findtext(NS + tag) == expected, "Unexpected upstream POM " + tag)
-    require(root.find(NS + "parent") is None and root.find(NS + "repositories") is None,
-            "Unexpected POM resolution configuration")
-    root.find(NS + "version").text = LOCAL
+def local_pom():
+    # Fixed dependency manifest reviewed against the published 1.0.18 POM.
+    # Never let downloaded XML add repositories, profiles or dependencies.
     ET.register_namespace("", NS[1:-1])
+    root = ET.Element(NS + "project")
+    def add(parent, tag, value=None):
+        node = ET.SubElement(parent, NS + tag)
+        node.text = value
+        return node
+    for tag, value in (("modelVersion", "4.0.0"), ("groupId", GROUP),
+                       ("artifactId", MODULE), ("version", LOCAL),
+                       ("packaging", "aar")):
+        add(root, tag, value)
+    licenses = add(root, "licenses")
+    license_node = add(licenses, "license")
+    add(license_node, "name", "Apache License, Version 2.0")
+    add(license_node, "url", "https://www.apache.org/licenses/LICENSE-2.0.txt")
+    dependencies = add(root, "dependencies")
+    for group, artifact, version, scope in (
+        ("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21", "compile"),
+        ("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.11.0", "runtime"),
+    ):
+        dep = add(dependencies, "dependency")
+        for tag, value in (("groupId", group), ("artifactId", artifact),
+                           ("version", version), ("scope", scope)):
+            add(dep, tag, value)
+        if artifact == "kotlinx-coroutines-core-jvm":
+            exclusions = add(dep, "exclusions")
+            for excluded in ("kotlin-stdlib-common", "kotlin-test-common",
+                             "kotlin-test-annotations-common"):
+                exclusion = add(exclusions, "exclusion")
+                add(exclusion, "groupId", "org.jetbrains.kotlin")
+                add(exclusion, "artifactId", excluded)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 ROOT_MODULE = "quickjs-kt"
@@ -150,7 +180,7 @@ def prepare(directory, destination):
     require(expected == WRAPPER_SHA256, "Published wrapper digest changed; manual review required")
     raw = download(STEM + ".aar")
     verify_wrapper(raw, expected, size)
-    pom = local_pom(download(STEM + ".pom"))
+    pom = local_pom()
     patched = rewrite_aar(raw, lib)
     out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
     out.mkdir(parents=True, exist_ok=False)
