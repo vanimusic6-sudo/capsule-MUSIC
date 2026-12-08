@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.nikhil.yt.playback.audio
+
+import android.content.Context
+
+/** Production builds have no QuickJS code or JNI dependency. */
+internal object QuickJsIsolatedProbe {
+    const val AVAILABLE = false
+
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun logSelfTest(context: Context) = Unit
+}

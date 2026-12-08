@@ -4,5 +4,12 @@
     <!-- Keep DEV visually distinct from the separately signed official Capsule. -->
     <application
         android:label="Capsule DEV Unstable"
-        tools:replace="android:label" />
+        tools:replace="android:label">
+        <!-- Local QuickJS diagnostic worker: no exported IPC or app UID permissions. -->
+        <service
+            android:name=".playback.audio.QuickJsIsolatedService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":capsule_js" />
+    </application>
 </manifest>

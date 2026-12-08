@@ -33,6 +33,13 @@ tasks.register("verifyAndroidJsonRuntime") {
             }
         check(conflicts.isEmpty()) { "Desktop org.json must not enter the Android runtime: $conflicts" }
         logger.lifecycle("Android JSON runtime verified: platform org.json only")
+        val release = configurations.getByName("universalReleaseRuntimeClasspath")
+        val experimentalNative = release.incoming.resolutionResult.allComponents.filter {
+            val id = it.moduleVersion
+            id != null && (id.group == "io.github.dokar3" && id.name.startsWith("quickjs-kt"))
+        }
+        check(experimentalNative.isEmpty()) { "Experimental QuickJS must not enter production runtime" }
+        logger.lifecycle("Production runtime verified: no QuickJS-KT dependency")
     }
 }
 
@@ -182,6 +189,14 @@ android {
         }
     }
 
+    // Built-in Kotlin source sets: only diagnostic variants see the JNI worker.
+    sourceSets.configureEach {
+        when (name) {
+            "debug", "devRelease" -> kotlin.srcDir("src/quickjsExperiment/kotlin")
+            "testDebug", "testDevRelease" -> kotlin.srcDir("src/quickjsExperimentTest/kotlin")
+        }
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = false
         sourceCompatibility = JavaVersion.VERSION_21
@@ -328,7 +343,9 @@ dependencies {
 
     implementation(project(":innertube"))
     implementation(libs.innertubex)
-    implementation(libs.quickjs.kt)
+    // Native QuickJS is quarantined to diagnostic builds while its security gate is open.
+    add("debugImplementation", libs.quickjs.kt)
+    add("devReleaseImplementation", libs.quickjs.kt)
     implementation(project(":lrclib"))
     implementation(project(":lastfm"))
     implementation(project(":betterlyrics"))

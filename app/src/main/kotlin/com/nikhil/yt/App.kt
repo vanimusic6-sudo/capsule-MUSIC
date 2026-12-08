@@ -177,7 +177,8 @@ class App : Application(), SingletonImageLoader.Factory {
                 .distinctUntilChanged()
                 .collect { enabled ->
                     DebugLoggingController.setEnabled(enabled)
-                    if (enabled && !Build.FINGERPRINT.startsWith("robolectric", ignoreCase = true) &&
+                    if (enabled && com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.AVAILABLE &&
+                        !Build.FINGERPRINT.startsWith("robolectric", ignoreCase = true) &&
                         didRunQuickJsProbe.compareAndSet(false, true)
                     ) {
                         applicationScope.launch {

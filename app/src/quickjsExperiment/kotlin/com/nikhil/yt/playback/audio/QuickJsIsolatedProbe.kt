@@ -25,6 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 internal object QuickJsIsolatedProbe {
+    const val AVAILABLE = true
     private const val BIND_TIMEOUT_MS = 12_000L
 
     internal data class Result(

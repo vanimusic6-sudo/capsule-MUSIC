@@ -28,3 +28,13 @@ The OS supplies the sender UID. Only fixed numeric diagnostics are returned.
 The independent watchdog kills only the isolated worker if its deadline expires.
 No app data or secrets are passed to QuickJS. A successful canary check is a
 limited test, not proof against every sandbox escape.
+
+## Build quarantine
+
+Only debug and devRelease variants contain the diagnostic implementation and native
+QuickJS-KT dependency. The release variant uses a no-op entrypoint and has no
+isolated JS service declaration. The existing verifyAndroidJsonRuntime CI task
+also rejects QuickJS-KT on the universal production runtime classpath. Both
+experimental APK workflows now explicitly select the QuickJS test classes.
+This quarantines known-vulnerable code; it does not patch the native CVE or
+verify upstream artifact provenance. No external scripts are enabled.

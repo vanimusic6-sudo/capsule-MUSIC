@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Local QuickJS diagnostic worker: no exported IPC or app UID permissions. -->
+        <service
+            android:name=".playback.audio.QuickJsIsolatedService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":capsule_js" />
+    </application>
+</manifest>
