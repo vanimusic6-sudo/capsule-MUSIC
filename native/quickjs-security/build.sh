@@ -77,12 +77,28 @@ LIB="$WORK/android/libquickjs.so"
 test -s "$LIB"
 # Keep upstream JNI names; reject a missing bridge or wrong architecture.
 READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-"$READELF" -h "$LIB" | grep -q 'AArch64'
+# With pipefail, grep -q can close the pipe before llvm-readelf finishes
+# writing, turning a successful ELF inspection into an I/O error (exit 74).
+# Capture complete reports first, then test them without a producer pipe.
+check_report() {
+  local pattern="$1" report="$2" description="$3"
+  if ! grep -Eq "$pattern" "$report"; then
+    printf 'ELF validation failed: %s\n' "$description" >&2
+    exit 1
+  fi
+  printf 'ELF validation passed: %s\n' "$description"
+}
+echo 'Inspecting ARM64 ELF header'
+"$READELF" -h "$LIB" > "$OUT/elf-header.txt"
+check_report 'Machine:[[:space:]]+AArch64' "$OUT/elf-header.txt" 'AArch64 machine'
+echo 'Inspecting JNI bridge symbols'
 "$READELF" --dyn-syms --wide "$LIB" > "$OUT/jni-symbols.txt"
-grep -q 'Java_com_dokar_quickjs_QuickJs_evaluateBytecode' "$OUT/jni-symbols.txt"
+check_report '[[:space:]]GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+Java_com_dokar_quickjs_QuickJs_evaluateBytecode[[:space:]]*$' "$OUT/jni-symbols.txt" 'defined exported JNI bridge'
+echo 'Inspecting ELF program headers'
 "$READELF" -lW "$LIB" > "$OUT/elf-program-headers.txt"
-grep -q GNU_RELRO "$OUT/elf-program-headers.txt"
+check_report 'GNU_RELRO' "$OUT/elf-program-headers.txt" 'GNU_RELRO'
 cp "$LIB" "$OUT/libquickjs.so"
 (cd "$OUT" && sha256sum engine.patch libquickjs.so source-revisions.txt ndk-source.properties \
     quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \
-    sanitizer-reader.txt sanitizer-source-only.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+    sanitizer-reader.txt sanitizer-source-only.txt elf-header.txt jni-symbols.txt \
+    elf-program-headers.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
