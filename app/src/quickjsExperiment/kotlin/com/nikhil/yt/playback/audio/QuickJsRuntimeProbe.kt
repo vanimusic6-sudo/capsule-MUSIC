@@ -67,7 +67,18 @@ internal object QuickJsRuntimeProbe {
             // An arbitrary JS or JNI error is not evidence of an allocation cap.
             error.message?.contains("out of memory", ignoreCase = true) == true
         }
-        rejected && runtime.evaluate<Int>("6 * 7") == 42
+        if (!rejected || runtime.evaluate<Int>("6 * 7") != 42) return@withRuntime false
+        // Exercise the configured stack bound with a fixed local fixture.
+        // A timeout or unrelated error is not proof of stack-limit enforcement.
+        val stackRejected = try {
+            runtime.evaluate<Int>("function capsuleLocalRecurse(n) { return 1 + capsuleLocalRecurse(n + 1); } capsuleLocalRecurse(0)")
+            false
+        } catch (_: QuickJsInterruptedException) {
+            false
+        } catch (error: QuickJsException) {
+            error.message?.contains("stack overflow", ignoreCase = true) == true
+        }
+        stackRejected && runtime.evaluate<Int>("6 * 7") == 42
     }
 
     // Exercise repeated creation/close and recovery from ordinary JS errors.
