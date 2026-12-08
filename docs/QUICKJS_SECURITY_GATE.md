@@ -129,3 +129,15 @@ full validation. The memory-limit gate now requires the out-of-memory error and
 a subsequent correct arithmetic result in the same context. The expected mask
 remains 1023. No new dependencies, arbitrary JS input or playback integration.
 New CI and physical-device confirmation are still required.
+
+## Local dependency manifest and repeatable packaging
+
+The Android AAR digest remains pinned. Its local POM is now generated from the
+reviewed published 1.0.18 dependency manifest (Maven Central), with exact
+requested coordinates, scopes and exclusions. No downloaded POM can add
+repositories, dependencies or profiles. The replacement JNI ZIP entry has
+fixed metadata; tests check repeatability for identical binary and input AAR.
+This does not establish byte-for-byte reproducibility of the native build
+across toolchains, nor verify transitive dependency hashes or upstream
+publisher signatures. Gradle can still select versions through its normal
+resolution rules. The existing experimental-only restriction remains in force.
