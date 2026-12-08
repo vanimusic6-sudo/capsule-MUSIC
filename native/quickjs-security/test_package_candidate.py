@@ -68,6 +68,37 @@ class PackagingTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.verify_wrapper(original, digest, len(original) + 1)
 
+    def test_local_pom_has_only_reviewed_dependencies(self):
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(p.local_pom())
+        def value(node, tag):
+            return node.findtext(p.NS + tag)
+        self.assertEqual(value(root, "version"), p.LOCAL)
+        self.assertEqual(value(root, "packaging"), "aar")
+        deps = root.findall(p.NS + "dependencies/" + p.NS + "dependency")
+        self.assertEqual(
+            [tuple(value(d, t) for t in ("groupId", "artifactId", "version", "scope")) for d in deps],
+            [("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21", "compile"),
+             ("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.11.0", "runtime")],
+        )
+        exclusions = deps[1].findall(p.NS + "exclusions/" + p.NS + "exclusion")
+        self.assertEqual(
+            [(value(e, "groupId"), value(e, "artifactId")) for e in exclusions],
+            [("org.jetbrains.kotlin", name) for name in (
+                "kotlin-stdlib-common", "kotlin-test-common", "kotlin-test-annotations-common")],
+        )
+        for tag in ("parent", "repositories", "pluginRepositories", "profiles", "build", "dependencyManagement"):
+            self.assertIsNone(root.find(p.NS + tag))
+        self.assertEqual(p.local_pom(), p.local_pom())
+
+    def test_replacement_entry_is_deterministic(self):
+        raw = self.archive([("classes.jar", b"classes"), (p.JNI, b"old")])
+        first = p.rewrite_aar(raw, b"candidate")
+        second = p.rewrite_aar(raw, b"candidate")
+        self.assertEqual(first, second)
+        with zipfile.ZipFile(io.BytesIO(first)) as z:
+            self.assertEqual(z.getinfo(p.JNI).date_time, (1980, 1, 1, 0, 0, 0))
+
     def test_replacement_removes_every_original_abi(self):
         raw = self.archive([("classes.jar", b"synthetic classes"),
                             (p.JNI, b"original arm64"),
