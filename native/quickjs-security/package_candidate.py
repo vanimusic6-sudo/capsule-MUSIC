@@ -30,9 +30,9 @@ def require(condition, message):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def download(name):
-    with urllib.request.urlopen(BASE + name, timeout=60) as response:
-        require(response.geturl() == BASE + name, "Unexpected Maven redirect")
+def download(name, base=BASE):
+    with urllib.request.urlopen(base + name, timeout=60) as response:
+        require(response.geturl() == base + name, "Unexpected Maven redirect")
         data = response.read(LIMIT + 1)
     require(0 < len(data) <= LIMIT, "Invalid Maven response size")
     return data
@@ -91,16 +91,54 @@ def local_pom(raw):
     ET.register_namespace("", NS[1:-1])
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
-def prepare(directory, destination):
-    lib = candidate(directory)
-    metadata = json.loads(download(STEM + ".module"))
+ROOT_MODULE = "quickjs-kt"
+ROOT_BASE = "https://repo.maven.apache.org/maven2/io/github/dokar3/" + ROOT_MODULE + "/" + VERSION + "/"
+ROOT_STEM = ROOT_MODULE + "-" + VERSION
+OWNER_URL = "../../" + ROOT_MODULE + "/" + VERSION + "/" + ROOT_STEM + ".module"
+ANDROID_URL = "../../" + MODULE + "/" + VERSION + "/" + STEM + ".module"
+
+def identity(component):
+    return (component.get("group"), component.get("module"), component.get("version"))
+
+def metadata_digest(metadata, load_root):
     component = metadata.get("component", {})
-    require((component.get("group"), component.get("module"), component.get("version")) == (GROUP, MODULE, VERSION),
-            "Unexpected upstream module metadata identity")
+    target = (GROUP, MODULE, VERSION)
+    owner = (GROUP, ROOT_MODULE, VERSION)
+    if identity(component) == target and "url" not in component:
+        pass
+    elif identity(component) == owner and component.get("url") == OWNER_URL:
+        # Gradle target publications may name their KMP owner instead of
+        # themselves. Accept only the exact pinned owner and a reciprocal
+        # available-at reference; never follow a downloaded arbitrary URL.
+        root = load_root()
+        root_component = root.get("component", {})
+        require(identity(root_component) == owner and "url" not in root_component,
+                "Unexpected KMP root identity")
+        links = [v.get("available-at", {}) for v in root.get("variants", [])]
+        require(any(identity(link) == target and link.get("url") == ANDROID_URL for link in links),
+                "KMP root does not reference pinned Android publication")
+    else:
+        # Do not print arbitrary remote metadata. Indicate which expected
+        # fields matched to make future failures actionable.
+        raise SystemExit("Unexpected upstream module metadata identity: "
+                         + "group_match=" + str(component.get("group") == GROUP)
+                         + " version_match=" + str(component.get("version") == VERSION)
+                         + " android_module=" + str(component.get("module") == MODULE)
+                         + " root_module=" + str(component.get("module") == ROOT_MODULE)
+                         + " owner_url_match=" + str(component.get("url") == OWNER_URL))
     files = [f for v in metadata.get("variants", []) for f in v.get("files", []) if f.get("url") == STEM + ".aar"]
     identities = {(f.get("sha256"), f.get("size")) for f in files}
     require(len(identities) == 1, "Missing or ambiguous Android artifact digest")
     expected, size = identities.pop()
+    require(isinstance(expected, str) and re.fullmatch(r"[a-f0-9]{64}", expected)
+            and type(size) is int and 0 < size <= LIMIT, "Invalid Android artifact digest or size")
+    return expected, size
+
+def prepare(directory, destination):
+    lib = candidate(directory)
+    metadata = json.loads(download(STEM + ".module"))
+    expected, size = metadata_digest(
+        metadata, lambda: json.loads(download(ROOT_STEM + ".module", ROOT_BASE)))
     raw = download(STEM + ".aar")
     require(sha(raw) == expected and len(raw) == size, "Wrapper artifact checksum mismatch")
     pom = local_pom(download(STEM + ".pom"))

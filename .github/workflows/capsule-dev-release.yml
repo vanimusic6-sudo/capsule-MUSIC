@@ -76,6 +76,7 @@ jobs:
           set -euo pipefail
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
             bash native/quickjs-security/build.sh "$RUNNER_TEMP/quickjs-candidate"
+          python3 native/quickjs-security/test_package_candidate.py
           python3 native/quickjs-security/package_candidate.py prepare \
             "$RUNNER_TEMP/quickjs-candidate" build/quickjs-source-only/maven
 
