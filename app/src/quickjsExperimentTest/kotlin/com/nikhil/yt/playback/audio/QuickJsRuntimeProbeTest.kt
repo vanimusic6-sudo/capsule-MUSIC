@@ -1,6 +1,7 @@
 package com.nikhil.yt.playback.audio
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +30,18 @@ class QuickJsRuntimeProbeTest {
 
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
+    }
+
+    // Exercise repeated lifecycle transitions without adding any device-startup work.
+    // This is a JVM wrapper regression, not an Android native memory-leak test.
+    @Test fun repeatedLocalContextsCloseAndRecover() = runBlocking {
+        withTimeout(60_000L) {
+            repeat(16) { cycle ->
+                assertTrue("Fresh-context recovery cycle ${cycle + 1}",
+                    QuickJsRuntimeProbe.recoveryAndFreshContexts())
+                assertTrue("Closed fixture contract cycle ${cycle + 1}",
+                    QuickJsRuntimeProbe.localFixtureContract())
+            }
+        }
     }
 }
