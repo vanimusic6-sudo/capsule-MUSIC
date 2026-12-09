@@ -33,8 +33,14 @@ def require(condition, message):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+class RejectMavenRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Refuse before the standard handler can contact the redirect target.
+        raise SystemExit("Unexpected Maven redirect")
+
 def download(name, base=BASE):
-    with urllib.request.urlopen(base + name, timeout=60) as response:
+    opener = urllib.request.build_opener(RejectMavenRedirect())
+    with opener.open(base + name, timeout=60) as response:
         require(response.geturl() == base + name, "Unexpected Maven redirect")
         data = response.read(LIMIT + 1)
     require(0 < len(data) <= LIMIT, "Invalid Maven response size")
