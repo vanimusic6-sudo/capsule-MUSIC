@@ -129,12 +129,7 @@ echo 'Inspecting ELF program headers'
 "$READELF" -lW "$LIB" > "$OUT/elf-program-headers.txt"
 check_report 'GNU_RELRO' "$OUT/elf-program-headers.txt" 'GNU_RELRO'
 # Require actual binary protections, not merely compiler/linker options.
-check_report '^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]]R[[:space:]]*W[[:space:]]+0x[[:xdigit:]]+[[:space:]]*cp "$LIB" "$OUT/libquickjs.so"
-(cd "$OUT" && sha256sum engine.patch jni.patch libquickjs.so source-revisions.txt ndk-source.properties \
-    quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \
-    sanitizer-reader.txt sanitizer-source-only.txt elf-header.txt jni-symbols.txt \
-    elf-program-headers.txt parser-fuzz.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
- "$OUT/elf-program-headers.txt" 'non-executable stack'
+check_report '^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]]R[[:space:]]*W[[:space:]]+0x[[:xdigit:]]+[[:space:]]*$' "$OUT/elf-program-headers.txt" 'non-executable stack'
 "$READELF" -dW "$LIB" >> "$OUT/elf-program-headers.txt"
 check_report '\(FLAGS\).*BIND_NOW|\(FLAGS_1\).*[[:space:]]NOW([[:space:]]|$)' "$OUT/elf-program-headers.txt" 'immediate binding (full RELRO)'
 if grep -Eq '(^|[^[:alnum:]_])TEXTREL([^[:alnum:]_]|$)' "$OUT/elf-program-headers.txt"; then
