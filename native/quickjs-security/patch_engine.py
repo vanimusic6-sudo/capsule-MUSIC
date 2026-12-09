@@ -68,4 +68,12 @@ replace_once(
     "    return JS_ThrowTypeError(ctx, \"binary object loading disabled\");\n"
     "#endif\n",
 )
+# UBSan: M4's signed high-byte shift overflows for opcodes >= 128.
+# Keep the exact int variadic ABI; avoid both signed shift UB and an
+# out-of-range unsigned-to-signed conversion on the supported 32-bit int ABI.
+replace_once(
+    "#define M4(op1, op2, op3, op4)  ((op1) | ((op2) << 8) | ((op3) << 16) | ((op4) << 24))",
+    "/* Capsule: pack unsigned bits, then preserve code_match's signed int ABI. */\nstatic inline int capsule_pack_op4(int a, int b, int c, int d)\n{\n    uint32_t bits = (uint32_t)a | ((uint32_t)b << 8) |\n                    ((uint32_t)c << 16) | ((uint32_t)d << 24);\n    return bits <= INT32_MAX ? (int)bits : -1 - (int)(UINT32_MAX - bits);\n}\n#define M4(op1, op2, op3, op4) capsule_pack_op4((op1), (op2), (op3), (op4))",
+)
+
 path.write_text(source, encoding="utf-8")
