@@ -35,7 +35,7 @@ internal object QuickJsIsolatedProbe {
 
     internal enum class Failure {
         NONE, UNSUPPORTED_DEVICE, MANIFEST_INVALID, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
-        SEND_FAILED, DISCONNECTED, BINDING_DIED, NULL_BINDING, TIMEOUT,
+        SEND_FAILED, WORKER_DIED, DISCONNECTED, BINDING_DIED, NULL_BINDING, TIMEOUT,
         INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED
     }
 
@@ -111,7 +111,11 @@ internal object QuickJsIsolatedProbe {
             val observedAt = SystemClock.elapsedRealtime()
             mainHandler.post {
                 if (!answer.isCompleted) {
-                    val confirmed = watchdogTest &&
+                    if (!watchdogTest) {
+                        answer.complete(Result(false, failure = Failure.WORKER_DIED))
+                        return@post
+                    }
+                    val confirmed =
                         QuickJsProbeProtocol.watchdogDeathInWindow(armedAt, observedAt)
                     answer.complete(Result(
                         confirmed,
@@ -127,7 +131,9 @@ internal object QuickJsIsolatedProbe {
             val expectedType = if (watchdogTest) QuickJsProbeProtocol.WATCHDOG_ARMED else QuickJsProbeProtocol.RESPONSE
             val verifiedSender = response.what == expectedType &&
                 response.sendingUid == response.arg2 && response.arg2 > 0 && response.arg2 != Process.myUid()
-            if (verifiedSender && response.obj == null && response.replyTo == null && !answer.isCompleted) {
+            if (workerBinder != null && verifiedSender && response.obj == null &&
+                response.replyTo == null && !answer.isCompleted
+            ) {
                 // A fresh unpredictable challenge binds this result to this request.
                 // Never deserialize arbitrary script results or host objects.
                 val payload = runCatching {
@@ -169,7 +175,8 @@ internal object QuickJsIsolatedProbe {
                 if (answer.isCompleted || workerBinder != null) return
                 workerBinder = service
                 try {
-                    if (watchdogTest) service.linkToDeath(deathRecipient, 0)
+                    // Observe unexpected worker death during ordinary probes as well.
+                    service.linkToDeath(deathRecipient, 0)
                     val requestType = if (watchdogTest) QuickJsProbeProtocol.WATCHDOG_REQUEST else QuickJsProbeProtocol.REQUEST
                     Messenger(service).send(Message.obtain(null, requestType).apply {
                         replyTo = callback
@@ -196,17 +203,21 @@ internal object QuickJsIsolatedProbe {
         }
         var bound = false
         try {
-            bound = context.bindService(
-                Intent(context, QuickJsIsolatedService::class.java),
-                connection, Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND,
-            )
+            bound = try {
+                context.bindService(
+                    Intent(context, QuickJsIsolatedService::class.java),
+                    connection, Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND,
+                )
+            } catch (_: SecurityException) {
+                false
+            }
             if (bound) {
                 withTimeoutOrNull(BIND_TIMEOUT_MS) { answer.await() }
                     ?: Result(false, failure = Failure.TIMEOUT)
             } else Result(false, failure = Failure.BIND_FAILED)
         } finally {
             answer.cancel()
-            if (watchdogTest) runCatching { workerBinder?.unlinkToDeath(deathRecipient, 0) }
+            runCatching { workerBinder?.unlinkToDeath(deathRecipient, 0) }
             if (bound) runCatching { context.unbindService(connection) }
         }
     }
