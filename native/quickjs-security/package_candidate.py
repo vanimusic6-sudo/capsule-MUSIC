@@ -46,6 +46,13 @@ def download(name, base=BASE):
     require(0 < len(data) <= LIMIT, "Invalid Maven response size")
     return data
 
+# Independently reviewed pins; keep in sync with build.sh only after review.
+EXPECTED_SOURCE_REVISIONS = (
+    b"wrapper=673a6df92081f53adfb45567d8f38de310ca097a\n"
+    b"engine=04be246001599f5995fa2f2d8c91a0f198d3f34c\n"
+    b"c-vector=774773d4cb1e66dd736e90e7f482d4f22af464c6\n"
+)
+
 # Exact output contract of build.sh. The checksum list detects corruption
 # and missing evidence, not a malicious builder that can rewrite every hash.
 CANDIDATE_FILES = frozenset({
@@ -78,6 +85,9 @@ def candidate(directory):
     for name in sorted(CANDIDATE_FILES):
         data = bounded_file(directory / name, LIMIT)
         require(sha(data) == digests[name], "Candidate checksum mismatch: " + name)
+        if name == "source-revisions.txt":
+            require(data == EXPECTED_SOURCE_REVISIONS,
+                    "Candidate source revisions differ from reviewed pins")
         if name == "libquickjs.so":
             lib = data
     require(len(lib) >= 64 and lib[:4] == b"\x7fELF" and lib[4:6] == b"\x02\x01"

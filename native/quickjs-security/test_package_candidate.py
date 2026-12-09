@@ -142,10 +142,13 @@ class PackagingTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.rewrite_aar(raw, b"candidate")
 
-    def write_candidate(self, directory, binary):
+    def write_candidate(self, directory, binary, revisions=p.EXPECTED_SOURCE_REVISIONS):
         records = []
         for name in sorted(p.CANDIDATE_FILES):
-            data = binary if name == "libquickjs.so" else b"synthetic build evidence"
+            if name == "source-revisions.txt":
+                data = revisions
+            else:
+                data = binary if name == "libquickjs.so" else b"synthetic build evidence"
             (directory / name).write_bytes(data)
             records.append(p.sha(data) + "  " + name)
         (directory / "SHA256SUMS").write_text("\n".join(records) + "\n", encoding="ascii")
@@ -184,6 +187,32 @@ class PackagingTest(unittest.TestCase):
             report.symlink_to(target)
             with self.assertRaises(SystemExit):
                 p.candidate(directory)
+
+    def test_candidate_rejects_wrong_revisions_even_with_matching_checksums(self):
+        binary = bytearray(64)
+        binary[:6] = b"\x7fELF\x02\x01"
+        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = bytes(binary)
+        expected = p.EXPECTED_SOURCE_REVISIONS
+        lines = expected.splitlines(keepends=True)
+        wrong = [
+            expected.replace(line, line.split(b"=")[0] + b"=" + b"a" * 40 + b"\n")
+            for line in lines
+        ] + [
+            b"".join(lines[:-1]),
+            expected + lines[0],
+            expected + b"extra=unknown\n",
+            expected.rstrip(b"\n"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.write_candidate(directory, binary)
+            self.assertEqual(p.candidate(directory), binary)
+            for index, revisions in enumerate(wrong):
+                with self.subTest(index=index):
+                    self.write_candidate(directory, binary, revisions)
+                    with self.assertRaisesRegex(SystemExit, "Candidate source revisions differ"):
+                        p.candidate(directory)
 
     def test_candidate_and_apk_exact_bytes(self):
         binary = bytearray(64)
