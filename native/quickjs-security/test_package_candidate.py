@@ -8,6 +8,33 @@ from pathlib import Path
 from unittest.mock import patch
 import package_candidate as p
 
+class DownloadTest(unittest.TestCase):
+    def test_redirects_are_rejected_before_following(self):
+        import urllib.request
+        from email.message import Message
+        handler = p.RejectMavenRedirect()
+        request = urllib.request.Request("https://example.invalid/artifact")
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(SystemExit, "Unexpected Maven redirect"):
+                    handler.redirect_request(request, None, status, "redirect",
+                                             Message(), "https://example.invalid/other")
+
+    def test_download_uses_rejecting_handler(self):
+        from unittest.mock import MagicMock
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.geturl.return_value = p.BASE + "synthetic"
+        response.read.return_value = b"synthetic"
+        with patch.object(p.urllib.request, "build_opener") as build:
+            build.return_value.open.return_value = response
+            self.assertEqual(p.download("synthetic"), b"synthetic")
+            self.assertIsInstance(build.call_args.args[0], p.RejectMavenRedirect)
+            build.return_value.open.assert_called_once_with(
+                p.BASE + "synthetic", timeout=60)
+            response.read.assert_called_once_with(p.LIMIT + 1)
+
+
 class MetadataTest(unittest.TestCase):
     def setUp(self):
         self.target = dict(group=p.GROUP, module=p.MODULE, version=p.VERSION)
