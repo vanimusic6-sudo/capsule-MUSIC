@@ -237,6 +237,43 @@ fun DebugSettings(
                 onCheckedChange = onForceSabrAudioChange
             )
 
+            // Explicit local diagnostic only; never run the watchdog test on startup.
+            if (com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.AVAILABLE && debugLoggingEnabled) {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                var running by remember { mutableStateOf(false) }
+                var finished by remember { mutableStateOf(false) }
+                FilledTonalButton(
+                    onClick = {
+                        if (!running) {
+                            running = true
+                            finished = false
+                            scope.launch {
+                                try {
+                                    com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(
+                                        context.applicationContext
+                                    )
+                                    finished = true
+                                } finally {
+                                    running = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text(if (running) "QuickJS: testing isolated worker…" else "QuickJS: watchdog & recovery")
+                }
+                if (finished) {
+                    Text(
+                        "Diagnostic returned. Export logs to verify the result.",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
             VideoTimeoutSettings()
 
             AnimatedVisibility(
