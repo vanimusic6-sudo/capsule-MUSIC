@@ -34,6 +34,55 @@ static int check_source(JSContext *ctx) {
     return 1;
 }
 
+// Run the native lifecycle under ASan/UBSan/LSan, independently of Kotlin.
+static int expect_bool(JSContext *ctx, const char *source) {
+    JSValue result = JS_Eval(ctx, source, strlen(source),
+                             "local-lifecycle.js", JS_EVAL_TYPE_GLOBAL);
+    int ok = !JS_IsException(result) && JS_IsBool(result) &&
+             JS_ToBool(ctx, result) == 1;
+    if (JS_IsException(result)) {
+        JSValue error = JS_GetException(ctx);
+        JS_FreeValue(ctx, error);
+    }
+    JS_FreeValue(ctx, result);
+    return ok;
+}
+
+static int check_lifecycle(void) {
+    for (int i = 0; i < 32; ++i) {
+        JSRuntime *rt = JS_NewRuntime();
+        if (!rt) return 0;
+        JS_SetMemoryLimit(rt, 8 * 1024 * 1024);
+        JS_SetMaxStackSize(rt, 256 * 1024);
+        JSContext *ctx = JS_NewContext(rt);
+        if (!ctx) { JS_FreeRuntime(rt); return 0; }
+
+        int ok = expect_bool(ctx, "typeof globalThis.capsuleLocalMarker === 'undefined'") &&
+                 expect_bool(ctx, "globalThis.capsuleLocalMarker = 42; true");
+        if (ok) {
+            const char *source = "throw new Error('local-lifecycle')";
+            JSValue result = JS_Eval(ctx, source, strlen(source),
+                                     "local-lifecycle.js", JS_EVAL_TYPE_GLOBAL);
+            ok = JS_IsException(result);
+            if (ok) {
+                JSValue error = JS_GetException(ctx);
+                ok = JS_IsError(ctx, error);
+                JS_FreeValue(ctx, error);
+            }
+            JS_FreeValue(ctx, result);
+        }
+        if (ok) ok = expect_bool(ctx, "globalThis.capsuleLocalMarker + 1 === 43");
+        JS_FreeContext(ctx);
+        JS_FreeRuntime(rt);
+        if (!ok) {
+            fprintf(stderr, "native lifecycle failed at cycle %d\n", i + 1);
+            return 0;
+        }
+    }
+    puts("native lifecycle: 32/32 PASS");
+    return 1;
+}
+
 int main(void) {
     JSRuntime *rt = JS_NewRuntime();
     if (!rt) return 1;
@@ -72,6 +121,7 @@ int main(void) {
     }
     JS_FreeContext(ctx);
     JS_FreeRuntime(rt);
+    if (ok) ok = check_lifecycle();
     puts(ok ? "synthetic source / binary-object policy: PASS" : "synthetic source / binary-object policy: FAIL");
     return ok ? 0 : 3;
 }
