@@ -141,3 +141,45 @@ This does not establish byte-for-byte reproducibility of the native build
 across toolchains, nor verify transitive dependency hashes or upstream
 publisher signatures. Gradle can still select versions through its normal
 resolution rules. The existing experimental-only restriction remains in force.
+
+## Current verification record (2026-12-09)
+
+This record supersedes older status statements above; the scope and release
+gate remain unchanged.
+
+* Native source pins: wrapper `673a6df92081f53adfb45567d8f38de310ca097a`,
+  engine `04be246001599f5995fa2f2d8c91a0f198d3f34c`, c-vector
+  `774773d4cb1e66dd736e90e7f482d4f22af464c6`. The GitHub API reports
+  valid commit verification for the wrapper and c-vector and an unsigned
+  engine commit. The wrapper's v1.0.18 tag resolves to the pinned commit.
+  These observations are not independently verified publisher signatures.
+* All three bundled license texts were compared byte for byte with their
+  pinned upstream counterparts. The native build now requires these
+  comparisons to succeed before running upstream build code.
+* Both APK workflows at `d29d452` succeeded (DEV 48307417067, TEST
+  48307417093), including the selected QuickJsProbeProtocolTest class,
+  two 32-cycle native lifecycle checks, and verification of the JNI bytes
+  in the APK. The original wrapper AAR digest matched the existing
+  SHA-256 pin in both builds. The concurrent-admission regression is a
+  JVM test, not concurrent Android Binder instrumentation.
+* Android device diagnostics for `d6e94ac` reported two complete 12-cycle
+  stress series and five cancellations, followed by successful recovery.
+  There was no accumulating PSS increase in those samples. This is not
+  continuous-process memory-leak coverage. The current expected mask
+  is 1023. Watchdog and stress are explicit manual diagnostics; startup
+  runs only the ordinary self-test when diagnostics are enabled.
+* The OSV record https://osv.dev/vulnerability/CVE-2026-88378 identifies
+  the pinned engine revision. The source-only reader and JNI denial
+  restrictions remain mandatory. The Debian tracker
+  https://security-tracker.debian.org/tracker/CVE-2026-88378 records a
+  different security classification; the local restriction is retained
+  regardless. Other published upstream fixes and source-input exposure
+  still need revision-specific review; this is not a clean advisory scan.
+* Open blockers: independent verification of the published Android AAR's
+  authenticity and linkage to its source, transitive dependency provenance,
+  review of relevant upstream fixes, and remaining Android lifecycle
+  coverage. Do not infer authenticity from matching digests or infer
+  arbitrary-source safety from passing synthetic tests.
+
+No external script execution, resolver integration, credentials, network
+capability or other access-control changes are authorized by this record.

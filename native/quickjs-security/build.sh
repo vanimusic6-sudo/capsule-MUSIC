@@ -59,6 +59,20 @@ NATIVE="$WORK/wrapper/quickjs/native"
 checkout_exact https://github.com/bellard/quickjs.git "$ENGINE" "$NATIVE/quickjs"
 checkout_exact https://github.com/eteran/c-vector.git "$VECTOR" "$NATIVE/c-vector"
 QJS="$NATIVE/quickjs"
+# Verify the notices shipped in the APK against the exact pinned upstream
+# license files before any upstream build code runs.
+LICENSE_DIR="$ROOT/../../app/src/main/assets/third_party/quickjs"
+check_license() {
+  local source="$1" shipped="$2"
+  if ! cmp -s -- "$source" "$LICENSE_DIR/$shipped"; then
+    printf 'Missing or mismatched bundled license: %s\n' "$shipped" >&2
+    exit 1
+  fi
+}
+check_license "$WORK/wrapper/LICENSE.txt" quickjs-kt-APACHE-2.0.txt
+check_license "$QJS/LICENSE" quickjs-MIT.txt
+check_license "$NATIVE/c-vector/LICENSE" c-vector-MIT.txt
+echo 'Pinned upstream licenses match bundled notices'
 python3 "$ROOT/patch_engine.py" "$QJS/quickjs.c"
 git -C "$QJS" diff --check
 test "$(git -C "$QJS" diff --name-only)" = quickjs.c
