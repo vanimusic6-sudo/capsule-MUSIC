@@ -12,4 +12,7 @@ internal object QuickJsIsolatedProbe {
 
     @Suppress("UNUSED_PARAMETER")
     suspend fun logWatchdogRegression(context: Context) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun logLifecycleStress(context: Context) = Unit
 }

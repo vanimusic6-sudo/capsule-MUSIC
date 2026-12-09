@@ -23,6 +23,7 @@ import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -229,6 +230,57 @@ internal object QuickJsIsolatedProbe {
     // Explicit experimental test entrypoint, not called from application startup.
     internal suspend fun logWatchdogRegression(context: Context) =
         runDiagnostics(context, watchdogRegression = true)
+
+    // Bounded manual diagnostic only. No playback, external input or startup work.
+    internal suspend fun logLifecycleStress(context: Context) {
+        if (!diagnosticsMutex.tryLock()) {
+            Timber.tag("AudioConfig").i("quickjs-stress skipped reason=busy")
+            return
+        }
+        val cycles = 12
+        var completed = 0
+        val started = SystemClock.elapsedRealtime()
+        try {
+            val appContext = context.applicationContext
+            val finished = withTimeoutOrNull(180_000L) {
+                Timber.tag("AudioConfig").i("quickjs-stress-start cycles=%d", cycles)
+                repeat(cycles) { index ->
+                    // Give Android time to release the previous binding. A reused
+                    // consumed service cannot pass a new request; never retry it silently.
+                    if (index != 0) delay(750L)
+                    val cycleStart = SystemClock.elapsedRealtime()
+                    val result = selfTest(appContext)
+                    val m = result.metrics
+                    if (!result.passed || !QuickJsProbeProtocol.validMetrics(m) || m == null) {
+                        Timber.tag("AudioConfig").w(
+                            "quickjs-stress-cycle index=%d passed=false flags=%d reason=%s",
+                            index + 1, result.flags, result.failure.name,
+                        )
+                        return@withTimeoutOrNull false
+                    }
+                    completed++
+                    Timber.tag("AudioConfig").i(
+                        "quickjs-stress-cycle index=%d passed=true elapsedMs=%d pssBeforeKiB=%d pssAfterKiB=%d nativeBeforeBytes=%d nativeAfterBytes=%d initNs=%d eval10Ns=%d cpuMs=%d",
+                        index + 1, SystemClock.elapsedRealtime() - cycleStart,
+                        m[3], m[4], m[5], m[6], m[0], m[1], m[2],
+                    )
+                }
+                true
+            }
+            Timber.tag("AudioConfig").i(
+                "quickjs-stress-end passed=%s completed=%d expected=%d elapsedMs=%d reason=%s",
+                finished == true, completed, cycles, SystemClock.elapsedRealtime() - started,
+                when (finished) { true -> "NONE"; false -> "CYCLE_FAILED"; null -> "TIMEOUT" },
+            )
+        } catch (cancelled: CancellationException) {
+            Timber.tag("AudioConfig").i("quickjs-stress-cancelled completed=%d expected=%d", completed, cycles)
+            throw cancelled
+        } catch (error: Exception) {
+            Timber.tag("AudioConfig").w("quickjs-stress-failed completed=%d type=%s", completed, error.javaClass.simpleName)
+        } finally {
+            diagnosticsMutex.unlock()
+        }
+    }
 
     private suspend fun runDiagnostics(context: Context, watchdogRegression: Boolean) {
         if (!diagnosticsMutex.tryLock()) {

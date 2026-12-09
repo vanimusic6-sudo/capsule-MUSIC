@@ -237,33 +237,57 @@ fun DebugSettings(
                 onCheckedChange = onForceSabrAudioChange
             )
 
-            // Explicit local diagnostic only; never run the watchdog test on startup.
+            // Explicit local diagnostics only; never run stress or watchdog on startup.
             if (com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.AVAILABLE && debugLoggingEnabled) {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
                 var running by remember { mutableStateOf(false) }
                 var finished by remember { mutableStateOf(false) }
-                FilledTonalButton(
-                    onClick = {
-                        if (!running) {
-                            running = true
-                            finished = false
-                            scope.launch {
-                                try {
-                                    com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(
-                                        context.applicationContext
-                                    )
-                                    finished = true
-                                } finally {
-                                    running = false
-                                }
+                var diagnosticJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+                fun launchDiagnostic(stress: Boolean) {
+                    if (running) return
+                    running = true
+                    finished = false
+                    diagnosticJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        try {
+                            if (stress) {
+                                com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logLifecycleStress(
+                                    context.applicationContext
+                                )
+                            } else {
+                                com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(
+                                    context.applicationContext
+                                )
                             }
+                            finished = true
+                        } finally {
+                            running = false
                         }
-                    },
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = { launchDiagnostic(false) },
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
-                    Text(if (running) "QuickJS: testing isolated worker…" else "QuickJS: watchdog & recovery")
+                    Text("QuickJS: watchdog & recovery")
+                }
+                FilledTonalButton(
+                    onClick = { launchDiagnostic(true) },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text("QuickJS: lifecycle stress (12 cycles)")
+                }
+                if (running) {
+                    FilledTonalButton(
+                        onClick = { diagnosticJob?.cancel() },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Text("Cancel QuickJS diagnostic")
+                    }
                 }
                 if (finished) {
                     Text(
