@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+import java.security.MessageDigest
 import com.android.build.api.variant.ResValue
 
 plugins {
@@ -57,14 +58,56 @@ tasks.register("verifyQuickJsDiagnosticClasspath") {
         )
         for ((name, required) in expected) {
             // Resolving artifacts also fails when a dependency cannot be resolved.
-            val selected = configurations.getByName(name)
-                .resolvedConfiguration.resolvedArtifacts.map { it.moduleVersion.id }
+            val artifacts = configurations.getByName(name)
+                .resolvedConfiguration.resolvedArtifacts
+            val selected = artifacts.map { it.moduleVersion.id }
                 .filter { it.group == "io.github.dokar3" && it.name.startsWith("quickjs-kt") }
                 .map { "${it.group}:${it.name}:${it.version}" }.toSet()
             check(selected == required) {
                 "Unexpected QuickJS artifacts in $name: $selected (expected $required)"
             }
             logger.lifecycle("QuickJS classpath verified: $name = $selected")
+            // Inventory the wrapper and its two declared runtime dependencies.
+            // These are observations for independent review, not trusted pins.
+            val observed = artifacts.filter {
+                val id = it.moduleVersion.id
+                (id.group == "io.github.dokar3" && id.name.startsWith("quickjs-kt")) ||
+                    (id.group == "org.jetbrains.kotlin" && id.name == "kotlin-stdlib") ||
+                    (id.group == "org.jetbrains.kotlinx" && id.name == "kotlinx-coroutines-core-jvm")
+            }
+            val requiredRuntime = setOf(
+                "org.jetbrains.kotlin:kotlin-stdlib",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+            )
+            val actualRuntime = observed.map {
+                val id = it.moduleVersion.id
+                "${id.group}:${id.name}"
+            }.toSet()
+            check(actualRuntime.containsAll(requiredRuntime)) {
+                "Missing declared QuickJS runtime dependencies in $name"
+            }
+            for (artifact in observed.sortedBy {
+                val id = it.moduleVersion.id
+                "${id.group}:${id.name}:${id.version}:${it.file.name}"
+            }) {
+                val digest = MessageDigest.getInstance("SHA-256")
+                artifact.file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val hash = digest.digest().joinToString("") {
+                    "%02x".format(it.toInt() and 0xff)
+                }
+                val id = artifact.moduleVersion.id
+                logger.lifecycle(
+                    "QuickJS dependency observation: $name ${id.group}:${id.name}:${id.version} " +
+                        "${artifact.file.name} sha256=$hash"
+                )
+            }
         }
     }
 }
