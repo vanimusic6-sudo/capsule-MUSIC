@@ -51,6 +51,14 @@ tasks.register("verifyQuickJsDiagnosticClasspath") {
     doLast {
         val androidCoordinate = "io.github.dokar3:quickjs-kt-android:1.0.18-capsule-source-only"
         val jvmCoordinate = "io.github.dokar3:quickjs-kt-jvm:1.0.18"
+        // Trust on first observation: DEV 48348531406 and TEST 48348531379
+        // recorded identical bytes. This detects drift, not publisher authenticity.
+        val observedHashes = mapOf(
+            "org.jetbrains.kotlin:kotlin-stdlib:2.4.21" to "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0" to "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+            "io.github.dokar3:quickjs-kt-jvm:1.0.18" to "b2267ce5e9186c5815747e3849af1bb9632d93c707100c963adf7653d24eb7d3",
+        )
+        val runtimeCoordinates = observedHashes.keys - jvmCoordinate
         val expected = mapOf(
             "arm64DebugRuntimeClasspath" to setOf(androidCoordinate),
             "arm64DevReleaseRuntimeClasspath" to setOf(androidCoordinate),
@@ -68,23 +76,22 @@ tasks.register("verifyQuickJsDiagnosticClasspath") {
             }
             logger.lifecycle("QuickJS classpath verified: $name = $selected")
             // Inventory the wrapper and its two declared runtime dependencies.
-            // These are observations for independent review, not trusted pins.
+            // Published artifacts must match the reviewed CI baseline.
+            // The rebuilt Android AAR is verified by the separate packaging checks.
             val observed = artifacts.filter {
                 val id = it.moduleVersion.id
                 (id.group == "io.github.dokar3" && id.name.startsWith("quickjs-kt")) ||
                     (id.group == "org.jetbrains.kotlin" && id.name == "kotlin-stdlib") ||
                     (id.group == "org.jetbrains.kotlinx" && id.name == "kotlinx-coroutines-core-jvm")
             }
-            val requiredRuntime = setOf(
-                "org.jetbrains.kotlin:kotlin-stdlib",
-                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
-            )
-            val actualRuntime = observed.map {
+            val expectedCoordinates = required + runtimeCoordinates
+            val actualCoordinates = observed.map {
                 val id = it.moduleVersion.id
-                "${id.group}:${id.name}"
-            }.toSet()
-            check(actualRuntime.containsAll(requiredRuntime)) {
-                "Missing declared QuickJS runtime dependencies in $name"
+                "${id.group}:${id.name}:${id.version}"
+            }
+            check(actualCoordinates.size == expectedCoordinates.size &&
+                actualCoordinates.toSet() == expectedCoordinates) {
+                "Unexpected diagnostic dependency artifacts in $name: $actualCoordinates"
             }
             for (artifact in observed.sortedBy {
                 val id = it.moduleVersion.id
@@ -103,6 +110,13 @@ tasks.register("verifyQuickJsDiagnosticClasspath") {
                     "%02x".format(it.toInt() and 0xff)
                 }
                 val id = artifact.moduleVersion.id
+                val coordinate = "${id.group}:${id.name}:${id.version}"
+                if (coordinate != androidCoordinate) {
+                    val expectedHash = observedHashes.getValue(coordinate)
+                    check(hash == expectedHash) {
+                        "Diagnostic dependency digest changed in $name: $coordinate; review required"
+                    }
+                }
                 logger.lifecycle(
                     "QuickJS dependency observation: $name ${id.group}:${id.name}:${id.version} " +
                         "${artifact.file.name} sha256=$hash"

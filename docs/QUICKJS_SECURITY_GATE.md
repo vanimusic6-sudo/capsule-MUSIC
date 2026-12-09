@@ -206,3 +206,31 @@ source-only and JNI bytecode denial restrictions must remain enabled.
 The external-input release gate remains closed. This is a limited advisory
 review, not a complete vulnerability inventory. Independent publisher
 authentication of the AAR and source equivalence remain unverified.
+
+## Diagnostic dependency baseline (2026-12-09)
+
+Both APK CI runs for `3c83410` succeeded (DEV 48348531406, TEST
+48348531379). They reported the same SHA-256 for each of these published
+artifacts in all applicable diagnostic classpaths:
+
+- `org.jetbrains.kotlin:kotlin-stdlib:2.4.21`: `bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3`
+- `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0`: `d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa`
+- `io.github.dokar3:quickjs-kt-jvm:1.0.18`: `b2267ce5e9186c5815747e3849af1bb9632d93c707100c963adf7653d24eb7d3`
+
+The diagnostic classpath task now rejects changes to these coordinates,
+duplicate or missing observed artifacts, and mismatching digests. These
+are trust-on-first-observation values, not independently authenticated
+publisher signatures. Direct retrieval of Maven Central checksum and
+signature files was unavailable through the review tool. No broader
+Gradle dependency-verification coverage is claimed.
+
+The locally rebuilt Android AAR hashes differed between DEV and TEST
+(`6d82f78460d4010f48bf8b68bd66479e9c627d09f7296e85602f244716ec403a`
+and `22dcfe7486beaf6a37541baa180c9d10ffddb0af546438fab20452a8ea84def1`).
+Do not pin either rebuilt archive globally: repeatable-build equivalence
+has not been established. The original AAR digest and exact candidate
+JNI verification remain mandatory. The cause of the observed difference
+has not been established by this review. Independent publisher
+authentication, wider transitive dependency review and the external-input
+release gate remain open. No runtime behavior or playback integration
+changes are made.
