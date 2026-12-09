@@ -43,6 +43,32 @@ tasks.register("verifyAndroidJsonRuntime") {
     }
 }
 
+// Check the actual selected artifacts, not just the dependency declarations.
+// Only ARM64 diagnostic CI calls this task; normal release builds never need
+// the locally generated experimental Maven repository.
+tasks.register("verifyQuickJsDiagnosticClasspath") {
+    doLast {
+        val androidCoordinate = "io.github.dokar3:quickjs-kt-android:1.0.18-capsule-source-only"
+        val jvmCoordinate = "io.github.dokar3:quickjs-kt-jvm:1.0.18"
+        val expected = mapOf(
+            "arm64DebugRuntimeClasspath" to setOf(androidCoordinate),
+            "arm64DevReleaseRuntimeClasspath" to setOf(androidCoordinate),
+            "arm64DebugUnitTestRuntimeClasspath" to setOf(jvmCoordinate),
+        )
+        for ((name, required) in expected) {
+            // Resolving artifacts also fails when a dependency cannot be resolved.
+            val selected = configurations.getByName(name)
+                .resolvedConfiguration.resolvedArtifacts.map { it.moduleVersion.id }
+                .filter { it.group == "io.github.dokar3" && it.name.startsWith("quickjs-kt") }
+                .map { "${it.group}:${it.name}:${it.version}" }.toSet()
+            check(selected == required) {
+                "Unexpected QuickJS artifacts in $name: $selected (expected $required)"
+            }
+            logger.lifecycle("QuickJS classpath verified: $name = $selected")
+        }
+    }
+}
+
 /**
  * The commit this APK was built from, or "unknown" outside a git checkout.
  *

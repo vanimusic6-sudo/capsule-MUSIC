@@ -83,7 +83,7 @@ jobs:
       - name: Verify audio preparation, bounded recovery and export safety
         shell: bash
         run: |
-          gradle :app:testArm64DebugUnitTest -PcapsuleCt2Enabled=true \
+          gradle :app:verifyQuickJsDiagnosticClasspath :app:testArm64DebugUnitTest -PcapsuleCt2Enabled=true \
             --tests 'com.nikhil.yt.playback.PlaybackFailureClassifierTest' \
             --tests 'com.nikhil.yt.playback.PlaybackRecoveryTransportTest' \
             --tests 'com.nikhil.yt.playback.audio.InnerTubeXTransportTest' \
