@@ -130,7 +130,7 @@ internal object QuickJsIsolatedProbe {
             // a claimed UID without comparing it with the Binder identity.
             val expectedType = if (watchdogTest) QuickJsProbeProtocol.WATCHDOG_ARMED else QuickJsProbeProtocol.RESPONSE
             val verifiedSender = response.what == expectedType &&
-                response.sendingUid == response.arg2 && response.arg2 > 0 && response.arg2 != Process.myUid()
+                QuickJsProbeProtocol.validReplySender(response.sendingUid, response.arg2, Process.myUid())
             if (workerBinder != null && verifiedSender && response.obj == null &&
                 response.replyTo == null && !answer.isCompleted
             ) {
@@ -145,9 +145,9 @@ internal object QuickJsIsolatedProbe {
                         return@runCatching null
                     }
                     val status = data.getInt(QuickJsProbeProtocol.ISOLATION_STATUS, QuickJsProbeProtocol.NOT_CHECKED)
-                    status to data.getLongArray(QuickJsProbeProtocol.METRICS)
+                    Triple(status, data.getLongArray(QuickJsProbeProtocol.METRICS), data.keySet().toSet())
                 }.getOrNull() ?: return@Handler true
-                val (isolationStatus, metrics) = payload
+                val (isolationStatus, metrics, keys) = payload
                 if (watchdogTest) {
                     if (armedAt == null && metrics == null &&
                         QuickJsProbeProtocol.validWatchdogReady(response.what, response.arg1, isolationStatus)
@@ -157,10 +157,10 @@ internal object QuickJsIsolatedProbe {
                     }
                     return@Handler true
                 }
-                val validMetrics = QuickJsProbeProtocol.validMetrics(metrics)
-                val passed = QuickJsProbeProtocol.validReply(
-                    response.what, response.arg1, response.arg2, Process.myUid(),
-                ) && validMetrics && QuickJsProbeProtocol.canaryDenied(isolationStatus)
+                val passed = QuickJsProbeProtocol.validDiagnosticResult(
+                    response.what, response.arg1, response.sendingUid, response.arg2, Process.myUid(),
+                    keys, isolationStatus, metrics,
+                )
                 answer.complete(Result(
                     passed,
                     response.arg1,

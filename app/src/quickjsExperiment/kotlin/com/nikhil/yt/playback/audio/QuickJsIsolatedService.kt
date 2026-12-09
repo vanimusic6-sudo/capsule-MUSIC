@@ -59,6 +59,14 @@ internal object QuickJsProbeProtocol {
 
     fun validRequestType(what: Int): Boolean = what == REQUEST || what == WATCHDOG_REQUEST
 
+    // Requests carry no scalar arguments; all input is the fixed canary schema.
+    fun validRequestHeader(what: Int, arg1: Int, arg2: Int): Boolean =
+        validRequestType(what) && arg1 == 0 && arg2 == 0
+
+    fun validReplySender(sendingUid: Int, claimedUid: Int, ownUid: Int): Boolean =
+        sendingUid == claimedUid && claimedUid > 0 && claimedUid != ownUid
+
+
     fun validWatchdogReady(what: Int, flags: Int, status: Int): Boolean =
         what == WATCHDOG_ARMED && flags == WATCHDOG_READY_FLAGS && canaryDenied(status)
 
@@ -92,6 +100,17 @@ internal object QuickJsProbeProtocol {
 
     fun validReply(what: Int, flags: Int, uid: Int, ownUid: Int): Boolean =
         what == RESPONSE && flags == EXPECTED && uid > 0 && uid != ownUid
+
+    // A successful diagnostic is a complete scalar record, not just a bitmask.
+    fun validDiagnosticResult(
+        what: Int, flags: Int, sendingUid: Int, claimedUid: Int, ownUid: Int,
+        keys: Set<String>, status: Int, metrics: LongArray?,
+    ): Boolean =
+        validReplySender(sendingUid, claimedUid, ownUid) &&
+            validReply(what, flags, claimedUid, ownUid) &&
+            keys == setOf(ISOLATION_STATUS, NONCE, METRICS) &&
+            canaryDenied(status) && validMetrics(metrics)
+
 }
 
 class QuickJsIsolatedService : Service() {
@@ -100,7 +119,7 @@ class QuickJsIsolatedService : Service() {
     private val receiver by lazy {
         Messenger(Handler(Looper.getMainLooper()) { message ->
             val reply = message.replyTo
-            if (!QuickJsProbeProtocol.validRequestType(message.what) || reply == null ||
+            if (!QuickJsProbeProtocol.validRequestHeader(message.what, message.arg1, message.arg2) || reply == null ||
                 message.obj != null || consumed || message.sendingUid != applicationInfo.uid ||
                 message.sendingUid == Process.myUid()
             ) return@Handler true

@@ -135,4 +135,45 @@ class QuickJsProbeProtocolTest {
         }
         assertFalse(p.matchesNonce(nonce, nonce.copyOf(p.NONCE_BYTES + 1)))
     }
+
+    @Test fun closedRequestHeaderRejectsUnusedArguments() {
+        val p = QuickJsProbeProtocol
+        for (type in listOf(p.REQUEST, p.WATCHDOG_REQUEST)) {
+            assertTrue(p.validRequestHeader(type, 0, 0))
+            for (value in listOf(-1, 1, Int.MIN_VALUE, Int.MAX_VALUE)) {
+                assertFalse(p.validRequestHeader(type, value, 0))
+                assertFalse(p.validRequestHeader(type, 0, value))
+            }
+        }
+        assertFalse(p.validRequestHeader(p.RESPONSE, 0, 0))
+        assertFalse(p.validRequestHeader(p.WATCHDOG_ARMED, 0, 0))
+    }
+
+    @Test fun successfulDiagnosticRequiresAllContractConditionsTogether() {
+        val p = QuickJsProbeProtocol
+        val fields = setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS)
+        val metrics = longArrayOf(1, 2, 3, 4, 5, 6, 7)
+        fun accepts(
+            what: Int = p.RESPONSE, flags: Int = p.EXPECTED,
+            sender: Int = 99001, claimed: Int = 99001,
+            keys: Set<String> = fields, status: Int = p.HIDDEN,
+            values: LongArray? = metrics,
+        ): Boolean = p.validDiagnosticResult(what, flags, sender, claimed, 10100, keys, status, values)
+        assertTrue(accepts())
+        assertTrue(accepts(status = p.ACCESS_DENIED))
+        assertFalse(accepts(what = p.WATCHDOG_ARMED))
+        assertFalse(accepts(flags = p.EXPECTED xor p.LOCAL_FIXTURES))
+        assertFalse(accepts(sender = 99002))
+        assertFalse(accepts(sender = 10100, claimed = 10100))
+        assertFalse(accepts(sender = 0, claimed = 0))
+        for (field in fields) assertFalse(accepts(keys = fields - field))
+        assertFalse(accepts(keys = fields + "extra"))
+        assertFalse(accepts(status = p.NOT_CHECKED))
+        assertFalse(accepts(status = p.UNEXPECTED_ACCESS))
+        assertFalse(accepts(values = null))
+        assertFalse(accepts(values = LongArray(8)))
+        for (index in metrics.indices) {
+            assertFalse(accepts(values = metrics.copyOf().apply { this[index] = -1 }))
+        }
+    }
 }
