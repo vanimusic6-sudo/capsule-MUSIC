@@ -1,5 +1,12 @@
 package com.nikhil.yt.playback.audio
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -175,5 +182,47 @@ class QuickJsProbeProtocolTest {
         for (index in metrics.indices) {
             assertFalse(accepts(values = metrics.copyOf().apply { this[index] = -1 }))
         }
+    }
+
+    @Test fun concurrentDiagnosticsRejectWhileOccupiedAndRecoverAfterCancellation() = runBlocking {
+        withTimeout(10_000L) {
+            val gate = QuickJsDiagnosticAdmission()
+            val entered = CompletableDeferred<Unit>()
+            val hold = CompletableDeferred<Unit>()
+            val owner = async(Dispatchers.Default) {
+                gate.tryRun {
+                    entered.complete(Unit)
+                    hold.await()
+                }
+            }
+            try {
+                entered.await()
+                val contenders = List(16) {
+                    async(Dispatchers.Default) {
+                        gate.tryRun { error("Concurrent diagnostic was admitted") }
+                    }
+                }
+                assertTrue(contenders.awaitAll().all { !it })
+            } finally {
+                owner.cancelAndJoin()
+            }
+            var enteredAgain = false
+            assertTrue(gate.tryRun { enteredAgain = true })
+            assertTrue(enteredAgain)
+        }
+    }
+
+    @Test fun diagnosticAdmissionReleasesAfterFailure() = runBlocking {
+        val gate = QuickJsDiagnosticAdmission()
+        val failure = IllegalStateException("local diagnostic failure")
+        var observed = false
+        try {
+            gate.tryRun { throw failure }
+        } catch (error: IllegalStateException) {
+            assertTrue(error === failure)
+            observed = true
+        }
+        assertTrue(observed)
+        assertTrue(gate.tryRun { })
     }
 }

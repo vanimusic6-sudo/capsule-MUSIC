@@ -24,15 +24,39 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
+// Shared, non-queuing admission for the three local diagnostics only.
+internal class QuickJsDiagnosticAdmission {
+    private val mutex = Mutex()
+
+    suspend fun tryRun(block: suspend () -> Unit): Boolean {
+        if (!mutex.tryLock()) return false
+        try {
+            currentCoroutineContext().ensureActive()
+            block()
+            return true
+        } finally {
+            mutex.unlock()
+        }
+    }
+}
+
 internal object QuickJsIsolatedProbe {
     const val AVAILABLE = true
     private const val BIND_TIMEOUT_MS = 12_000L
-    private val diagnosticsMutex = Mutex()
+    private val diagnosticsAdmission = QuickJsDiagnosticAdmission()
+
+    private suspend fun runExclusive(busyMessage: String, block: suspend () -> Unit) {
+        if (!diagnosticsAdmission.tryRun(block)) {
+            Timber.tag("AudioConfig").i(busyMessage)
+        }
+    }
 
     internal enum class Failure {
         NONE, UNSUPPORTED_DEVICE, MANIFEST_INVALID, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
@@ -232,11 +256,7 @@ internal object QuickJsIsolatedProbe {
         runDiagnostics(context, watchdogRegression = true)
 
     // Bounded manual diagnostic only. No playback, external input or startup work.
-    internal suspend fun logLifecycleStress(context: Context) {
-        if (!diagnosticsMutex.tryLock()) {
-            Timber.tag("AudioConfig").i("quickjs-stress skipped reason=busy")
-            return
-        }
+    internal suspend fun logLifecycleStress(context: Context) = runExclusive("quickjs-stress skipped reason=busy") {
         val cycles = 12
         var completed = 0
         val started = SystemClock.elapsedRealtime()
@@ -277,53 +297,46 @@ internal object QuickJsIsolatedProbe {
             throw cancelled
         } catch (error: Exception) {
             Timber.tag("AudioConfig").w("quickjs-stress-failed completed=%d type=%s", completed, error.javaClass.simpleName)
-        } finally {
-            diagnosticsMutex.unlock()
         }
     }
 
-    private suspend fun runDiagnostics(context: Context, watchdogRegression: Boolean) {
-        if (!diagnosticsMutex.tryLock()) {
-            Timber.tag("AudioConfig").i("quickjs-diagnostics skipped reason=busy")
-            return
+    private suspend fun runDiagnostics(context: Context, watchdogRegression: Boolean) =
+        runExclusive("quickjs-diagnostics skipped reason=busy") {
+            try {
+                val appContext = context.applicationContext
+                if (watchdogRegression) {
+                    val started = System.nanoTime()
+                    val watchdog = selfTest(appContext, watchdogTest = true)
+                    Timber.tag("AudioConfig").i(
+                        "quickjs-watchdog-death passed=%s elapsedMs=%d canaryStatus=%d reason=%s",
+                        watchdog.passed, (System.nanoTime() - started) / 1_000_000L,
+                        watchdog.isolationStatus, watchdog.failure.name,
+                    )
+                    if (!watchdog.passed) return@runExclusive
+                }
+                val restartStarted = System.nanoTime()
+                val result = selfTest(appContext)
+                if (watchdogRegression) {
+                    Timber.tag("AudioConfig").i(
+                        "quickjs-watchdog-recovery passed=%s elapsedMs=%d",
+                        result.passed, (System.nanoTime() - restartStarted) / 1_000_000L,
+                    )
+                }
+                Timber.tag("AudioConfig").i(
+                    "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d canaryStatus=%d reason=%s",
+                    result.passed, result.flags, QuickJsProbeProtocol.EXPECTED,
+                    (System.nanoTime() - restartStarted) / 1_000_000L, result.isolationStatus, result.failure.name,
+                )
+                result.metrics?.let { m ->
+                    Timber.tag("AudioConfig").i(
+                        "quickjs-metrics-v1 warmRuntimeInitNs=%d eval10Ns=%d processCpuMs=%d pssBeforeKiB=%d pssAfterKiB=%d nativeBeforeBytes=%d nativeAfterBytes=%d",
+                        m[0], m[1], m[2], m[3], m[4], m[5], m[6],
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.tag("AudioConfig").w("quickjs-isolated-probe failed type=%s", error.javaClass.simpleName)
+            }
         }
-        try {
-            val appContext = context.applicationContext
-            if (watchdogRegression) {
-                val started = System.nanoTime()
-                val watchdog = selfTest(appContext, watchdogTest = true)
-                Timber.tag("AudioConfig").i(
-                    "quickjs-watchdog-death passed=%s elapsedMs=%d canaryStatus=%d reason=%s",
-                    watchdog.passed, (System.nanoTime() - started) / 1_000_000L,
-                    watchdog.isolationStatus, watchdog.failure.name,
-                )
-                if (!watchdog.passed) return
-            }
-            val restartStarted = System.nanoTime()
-            val result = selfTest(appContext)
-            if (watchdogRegression) {
-                Timber.tag("AudioConfig").i(
-                    "quickjs-watchdog-recovery passed=%s elapsedMs=%d",
-                    result.passed, (System.nanoTime() - restartStarted) / 1_000_000L,
-                )
-            }
-            Timber.tag("AudioConfig").i(
-                "quickjs-isolated-probe passed=%s flags=%d expected=%d elapsedMs=%d canaryStatus=%d reason=%s",
-                result.passed, result.flags, QuickJsProbeProtocol.EXPECTED,
-                (System.nanoTime() - restartStarted) / 1_000_000L, result.isolationStatus, result.failure.name,
-            )
-            result.metrics?.let { m ->
-                Timber.tag("AudioConfig").i(
-                    "quickjs-metrics-v1 warmRuntimeInitNs=%d eval10Ns=%d processCpuMs=%d pssBeforeKiB=%d pssAfterKiB=%d nativeBeforeBytes=%d nativeAfterBytes=%d",
-                    m[0], m[1], m[2], m[3], m[4], m[5], m[6],
-                )
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Timber.tag("AudioConfig").w("quickjs-isolated-probe failed type=%s", error.javaClass.simpleName)
-        } finally {
-            diagnosticsMutex.unlock()
-        }
-    }
 }
