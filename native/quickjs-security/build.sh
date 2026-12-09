@@ -10,6 +10,21 @@ export GIT_NO_REPLACE_OBJECTS=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${ANDROID_NDK_HOME:?Set the pinned Android NDK path}"
+# Check the installed revision, not just the directory name supplied by CI.
+NDK_REVISION=29.0.14206865
+if ! awk -F= -v expected="$NDK_REVISION" '
+    $1 ~ /^[[:space:]]*Pkg[.]Revision[[:space:]]*$/ {
+      count++
+      version=$2
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", version)
+      if (NF != 2 || version != expected) invalid=1
+    }
+    END { exit !(count == 1 && !invalid) }
+  ' "$ANDROID_NDK_HOME/source.properties"; then
+  echo 'Unexpected or missing Android NDK revision; manual review required' >&2
+  exit 1
+fi
+printf 'Verified Android NDK revision: %s\n' "$NDK_REVISION"
 WRAPPER=673a6df92081f53adfb45567d8f38de310ca097a
 ENGINE=04be246001599f5995fa2f2d8c91a0f198d3f34c
 VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6
