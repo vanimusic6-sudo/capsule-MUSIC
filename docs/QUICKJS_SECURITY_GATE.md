@@ -183,3 +183,26 @@ gate remain unchanged.
 
 No external script execution, resolver integration, credentials, network
 capability or other access-control changes are authorized by this record.
+
+## Revision-specific advisory review (2026-12-09)
+
+All three workflows at `404b483` succeeded (DEV 48315512705, TEST
+48315512691, native 48315512846). Both APK jobs ran 15 packaging tests,
+including the exact source revision manifest regression, and verified the
+packaged JNI bytes. The native lifecycle checks passed in both policy modes.
+
+The following published fixes are ancestors of the pinned engine
+`04be246001599f5995fa2f2d8c91a0f198d3f34c`, as verified using GitHub's
+compare API (fix as merge base, zero commits behind):
+
+- CVE-2025-69653: https://nvd.nist.gov/vuln/detail/CVE-2025-69653 ;
+  fix `1dbba8a88eaa40d15a8a9b70bb1a0b8fb5b552e6`, pin 57 commits ahead.
+- CVE-2025-12745: https://nvd.nist.gov/vuln/detail/CVE-2025-12745 ;
+  fix `c6fe5a98fd3ef3b7064e6e0145dfebfe12449fea`, pin 78 commits ahead.
+
+Ancestry confirms inclusion of those commits, not absence of subsequent
+regressions. CVE-2026-88378 explicitly names the pinned revision; the existing
+source-only and JNI bytecode denial restrictions must remain enabled.
+The external-input release gate remains closed. This is a limited advisory
+review, not a complete vulnerability inventory. Independent publisher
+authentication of the AAR and source equivalence remain unverified.
