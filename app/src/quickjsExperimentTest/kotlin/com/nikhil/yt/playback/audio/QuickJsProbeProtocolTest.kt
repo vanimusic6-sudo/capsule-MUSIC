@@ -87,4 +87,52 @@ class QuickJsProbeProtocolTest {
         assertFalse(p.validMetrics(LongArray(8)))
         assertFalse(p.validMetrics(longArrayOf(1, 2, -1, 4, 5, 6, 7)))
     }
+
+    @Test fun watchdogTimingAcceptsOnlyTheInclusiveWindow() {
+        val p = QuickJsProbeProtocol
+        val armedAt = 100_000L
+        val earliest = armedAt + p.WATCHDOG_MS - 2_000L
+        val latest = armedAt + p.WATCHDOG_MS + 3_000L
+        assertFalse(p.watchdogDeathInWindow(armedAt, earliest - 1))
+        assertTrue(p.watchdogDeathInWindow(armedAt, earliest))
+        assertTrue(p.watchdogDeathInWindow(armedAt, latest))
+        assertFalse(p.watchdogDeathInWindow(armedAt, latest + 1))
+        assertFalse(p.watchdogDeathInWindow(-1L, 8_000L))
+        assertFalse(p.watchdogDeathInWindow(armedAt, Long.MAX_VALUE))
+        assertFalse(p.watchdogDeathInWindow(Long.MAX_VALUE, Long.MIN_VALUE))
+    }
+
+    @Test fun allPartialDiagnosticMasksAreRejected() {
+        val p = QuickJsProbeProtocol
+        for (flags in 0..p.EXPECTED) {
+            if (flags == p.EXPECTED) {
+                assertTrue(p.validReply(p.RESPONSE, flags, 99001, 10100))
+            } else {
+                assertFalse(p.validReply(p.RESPONSE, flags, 99001, 10100))
+            }
+            assertFalse(p.validReply(p.RESPONSE, flags, 10100, 10100))
+        }
+        assertFalse(p.validReply(p.RESPONSE, -1, 99001, 10100))
+        assertFalse(p.validReply(p.RESPONSE, p.EXPECTED, 0, 10100))
+    }
+
+    @Test fun everyRequiredIpcFieldAndNonceByteMatters() {
+        val p = QuickJsProbeProtocol
+        val request = setOf(p.CANARY_NAME, p.DIRECTORY_ID, p.NONCE)
+        val reply = setOf(p.ISOLATION_STATUS, p.NONCE)
+        for (key in request) {
+            assertFalse(p.validRequestKeys(request - key))
+        }
+        for (key in reply) {
+            assertFalse(p.validReplyKeys(reply - key))
+            assertFalse(p.validReplyKeys((reply + p.METRICS) - key))
+        }
+        val nonce = ByteArray(p.NONCE_BYTES) { it.toByte() }
+        for (i in nonce.indices) {
+            val changed = nonce.copyOf()
+            changed[i] = (changed[i].toInt() xor 1).toByte()
+            assertFalse(p.matchesNonce(nonce, changed))
+        }
+        assertFalse(p.matchesNonce(nonce, nonce.copyOf(p.NONCE_BYTES + 1)))
+    }
 }
