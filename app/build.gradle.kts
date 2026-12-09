@@ -1,6 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 import java.security.MessageDigest
+import java.nio.file.Files
 import com.android.build.api.variant.ResValue
 
 plugins {
@@ -51,6 +52,11 @@ tasks.register("verifyQuickJsDiagnosticClasspath") {
     doLast {
         val androidCoordinate = "io.github.dokar3:quickjs-kt-android:1.0.18-capsule-source-only"
         val jvmCoordinate = "io.github.dokar3:quickjs-kt-jvm:1.0.18"
+        val preparedAar = rootProject.file(
+            "build/quickjs-source-only/maven/io/github/dokar3/quickjs-kt-android/" +
+                "1.0.18-capsule-source-only/quickjs-kt-android-1.0.18-capsule-source-only.aar"
+        )
+        check(preparedAar.isFile) { "Prepared QuickJS Android AAR is missing" }
         // Trust on first observation: DEV 48348531406 and TEST 48348531379
         // recorded identical bytes. This detects drift, not publisher authenticity.
         val observedHashes = mapOf(
@@ -111,7 +117,12 @@ tasks.register("verifyQuickJsDiagnosticClasspath") {
                 }
                 val id = artifact.moduleVersion.id
                 val coordinate = "${id.group}:${id.name}:${id.version}"
-                if (coordinate != androidCoordinate) {
+                if (coordinate == androidCoordinate) {
+                    check(Files.mismatch(artifact.file.toPath(), preparedAar.toPath()) == -1L) {
+                        "Resolved QuickJS Android AAR differs from this build's prepared artifact in $name"
+                    }
+                    logger.lifecycle("QuickJS prepared AAR bytes verified: $name")
+                } else {
                     val expectedHash = observedHashes.getValue(coordinate)
                     check(hash == expectedHash) {
                         "Diagnostic dependency digest changed in $name: $coordinate; review required"

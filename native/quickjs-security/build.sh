@@ -30,6 +30,8 @@ ENGINE=04be246001599f5995fa2f2d8c91a0f198d3f34c
 VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+# Normalize the actual temporary directory path used by CMake.
+WORK="$(cd "$WORK" && pwd -P)"
 OUT="${1:?Output directory required}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -125,12 +127,15 @@ ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 echo "Bounded compile-only parser fuzz: PASS" | tee -a "$OUT/parser-fuzz.txt"
 
 # No Gradle plugin or publication script from the upstream repository is run.
+# Random checkout paths can enter __FILE__ strings or debug information and
+# affect the linker build ID. Normalize that input without removing symbols
+# or disabling any of the binary hardening checks.
 cmake -S "$NATIVE" -B "$WORK/android" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
   -DTARGET_PLATFORM=android -DLIBRARY_TYPE=shared -DBUILD_WITH_JNI=ON \
   -DCMAKE_BUILD_TYPE=MinSizeRel \
-  -DCMAKE_C_FLAGS="-DCAPSULE_SOURCE_ONLY=1 -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fvisibility=hidden" \
+  -DCMAKE_C_FLAGS="-DCAPSULE_SOURCE_ONLY=1 -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fvisibility=hidden \"-ffile-prefix-map=$WORK=/capsule/quickjs-build\"" \
   -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,relro,-z,now"
 cmake --build "$WORK/android" --parallel 2
 LIB="$WORK/android/libquickjs.so"

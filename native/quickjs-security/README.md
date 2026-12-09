@@ -20,11 +20,15 @@ source-only rejection), then builds a separate Android ARM64 JNI candidate.
 It records source identities, license files, patch, ELF inventory and SHA-256
 checksums. These checksums describe a particular build, not an independently
 trusted signature or a proven reproducible build. The compiler/runner image
-is not completely pinned. The candidate is not automatically inserted into APKs.
+is not completely pinned. The temporary native source/build path is normalized
+with Clang's file-prefix map to reduce build-path-dependent differences;
+cross-run equality must still be demonstrated by CI.
 
-Remaining gates: actual successful CI results, independent review of native
-security fixes, expanded sanitizer regression/fuzz coverage, exact ABI/JNI
-compatibility including on-device tests, reviewed artifact pinning, and
-independent watchdog/IPC tests. The existing application still uses its
-quarantined Maven binary in DEV/TEST until a validated replacement is explicitly
-wired into the build. Production and transport are unchanged.
+DEV and TEST prepare the local source-only Android AAR with the pinned original
+wrapper and freshly rebuilt ARM64 JNI library. The diagnostic classpath check
+compares the resolved AAR to the local prepared archive, while the final APK
+check requires exact candidate JNI bytes. These checks do not authenticate the
+publisher or a compromised build environment.
+
+See docs/QUICKJS_SECURITY_GATE.md for current evidence and remaining gates.
+Production and transport are unchanged. External input is still disabled.
