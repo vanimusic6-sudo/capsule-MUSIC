@@ -70,6 +70,17 @@ internal object QuickJsProbeProtocol {
     fun validWatchdogReady(what: Int, flags: Int, status: Int): Boolean =
         what == WATCHDOG_ARMED && flags == WATCHDOG_READY_FLAGS && canaryDenied(status)
 
+    // Only the closed failure envelope emitted by the worker before completing
+    // watchdog execution is accepted here. Identity and nonce are checked by
+    // the receiver first. This helper cannot confer a passing verdict.
+    fun validWatchdogRejection(
+        what: Int, flags: Int, status: Int, keys: Set<String>, metrics: LongArray?,
+    ): Boolean =
+        what == RESPONSE && metrics == null &&
+            keys == setOf(ISOLATION_STATUS, NONCE) &&
+            flags in setOf(0, ISOLATED or NO_INTERNET, WATCHDOG_READY_FLAGS) &&
+            status in NOT_CHECKED..OTHER_ERROR
+
     // The acknowledgement is sent just after scheduling the watchdog. A small
     // allowance covers IPC scheduling, but immediate deaths are not a pass.
     fun watchdogDeathInWindow(armedAt: Long?, observedAt: Long): Boolean =

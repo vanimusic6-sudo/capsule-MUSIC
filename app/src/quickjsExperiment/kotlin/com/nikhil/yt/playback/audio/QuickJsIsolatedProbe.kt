@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -61,7 +62,7 @@ internal object QuickJsIsolatedProbe {
     internal enum class Failure {
         NONE, UNSUPPORTED_DEVICE, MANIFEST_INVALID, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
         SEND_FAILED, WORKER_DIED, DISCONNECTED, BINDING_DIED, NULL_BINDING, TIMEOUT,
-        INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED
+        INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED, WATCHDOG_REJECTED
     }
 
     internal data class Result(
@@ -153,8 +154,11 @@ internal object QuickJsIsolatedProbe {
         val callback = Messenger(Handler(Looper.getMainLooper()) { response ->
             // Android supplies sendingUid for Messenger messages. Do not trust
             // a claimed UID without comparing it with the Binder identity.
-            val expectedType = if (watchdogTest) QuickJsProbeProtocol.WATCHDOG_ARMED else QuickJsProbeProtocol.RESPONSE
-            val verifiedSender = response.what == expectedType &&
+            val expectedType = if (watchdogTest) {
+                response.what == QuickJsProbeProtocol.WATCHDOG_ARMED ||
+                    response.what == QuickJsProbeProtocol.RESPONSE
+            } else response.what == QuickJsProbeProtocol.RESPONSE
+            val verifiedSender = expectedType &&
                 QuickJsProbeProtocol.validReplySender(response.sendingUid, response.arg2, Process.myUid())
             if (workerBinder != null && verifiedSender && response.obj == null &&
                 response.replyTo == null && !answer.isCompleted
@@ -174,6 +178,18 @@ internal object QuickJsIsolatedProbe {
                 }.getOrNull() ?: return@Handler true
                 val (isolationStatus, metrics, keys) = payload
                 if (watchdogTest) {
+                    // An authenticated, nonce-matched failure is terminal, never
+                    // watchdog success. Do not wait for a death that was not armed.
+                    if (QuickJsProbeProtocol.validWatchdogRejection(
+                            response.what, response.arg1, isolationStatus, keys, metrics,
+                        )
+                    ) {
+                        answer.complete(Result(
+                            false, isolationStatus = isolationStatus,
+                            failure = Failure.WATCHDOG_REJECTED,
+                        ))
+                        return@Handler true
+                    }
                     if (armedAt == null && metrics == null &&
                         QuickJsProbeProtocol.validWatchdogReady(response.what, response.arg1, isolationStatus)
                     ) {
@@ -211,6 +227,8 @@ internal object QuickJsIsolatedProbe {
                             putByteArray(QuickJsProbeProtocol.NONCE, nonce)
                         }
                     })
+                } catch (_: DeadObjectException) {
+                    answer.complete(Result(false, failure = Failure.WORKER_DIED))
                 } catch (_: Exception) {
                     answer.complete(Result(false, failure = Failure.SEND_FAILED))
                 }

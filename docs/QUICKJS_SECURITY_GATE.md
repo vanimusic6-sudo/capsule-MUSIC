@@ -315,3 +315,16 @@ test, not evidence of immediate Android native cancellation or Binder death.
 No new fixture source, request fields, external input or resolver capability
 is introduced. The isolated worker watchdog and all resource limits remain
 unchanged.
+
+## Diagnostic worker rejection handling (pending CI)
+
+The watchdog receiver now recognizes the worker's existing closed failure
+envelope after the same sender, challenge and payload checks. Explicit
+rejection completes the diagnostic as failed instead of waiting for a
+watchdog death that might never occur. DeadObjectException during Binder
+link/send is classified as worker death, never as watchdog success.
+The readiness mask, death window, ordinary diagnostic pass conditions,
+request schema, watchdog deadline and worker isolation are unchanged.
+The added JVM test checks the failure-envelope classification; real
+Android Binder scheduling and the new rejection path remain untested on
+a device. No new worker command or external input is introduced.

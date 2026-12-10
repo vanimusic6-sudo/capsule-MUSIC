@@ -43,6 +43,28 @@ class QuickJsProbeProtocolTest {
         assertFalse(p.watchdogDeathInWindow(1000, 999))
     }
 
+    @Test fun watchdogFailureEnvelopeCannotBeAcceptedAsReadinessOrSuccess() {
+        val p = QuickJsProbeProtocol
+        val keys = setOf(p.ISOLATION_STATUS, p.NONCE)
+        val validFlags = setOf(0, p.ISOLATED or p.NO_INTERNET, p.WATCHDOG_READY_FLAGS)
+        for (flags in 0..p.EXPECTED) {
+            for (status in p.NOT_CHECKED..p.OTHER_ERROR) {
+                val rejected = p.validWatchdogRejection(p.RESPONSE, flags, status, keys, null)
+                assertTrue(rejected == (flags in validFlags))
+                assertFalse(p.validWatchdogRejection(p.WATCHDOG_ARMED, flags, status, keys, null))
+                if (rejected) {
+                    assertFalse(p.validWatchdogReady(p.RESPONSE, flags, status))
+                    assertFalse(p.validReply(p.RESPONSE, flags, 99001, 10100))
+                }
+            }
+        }
+        assertFalse(p.validWatchdogRejection(p.RESPONSE, 0, -1, keys, null))
+        assertFalse(p.validWatchdogRejection(p.RESPONSE, 0, p.OTHER_ERROR + 1, keys, null))
+        assertFalse(p.validWatchdogRejection(p.RESPONSE, 0, p.NOT_CHECKED, keys - p.NONCE, null))
+        assertFalse(p.validWatchdogRejection(p.RESPONSE, 0, p.NOT_CHECKED, keys + p.METRICS, null))
+        assertFalse(p.validWatchdogRejection(p.RESPONSE, 0, p.NOT_CHECKED, keys, LongArray(7)))
+    }
+
     @Test fun canaryNamesCannotSelectArbitraryPaths() {
         val p = QuickJsProbeProtocol
         assertTrue(p.validCanaryName("capsule-quickjs-probe-123.tmp"))
