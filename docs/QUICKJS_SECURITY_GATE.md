@@ -234,3 +234,28 @@ has not been established by this review. Independent publisher
 authentication, wider transitive dependency review and the external-input
 release gate remain open. No runtime behavior or playback integration
 changes are made.
+
+## Publisher evidence and repeat-build observation (2026-12-10)
+
+DEV 48358409555 and TEST 48358409415 at `bbf2899` reported identical
+rebuilt AAR SHA-256 `5756093311dc85c0782eafd9f81b7b6bda4e18f7ef1495833e0b04f13c146a91`
+and JNI SHA-256 `fccbff2b62edcd04dfc5e85524c2740a8543db66f97fa756242e64448fb02494`.
+Both confirmed exact prepared AAR resolution and final APK JNI bytes.
+This is a successful two-build comparison, not universal reproducibility.
+
+The isolated publisher evidence run 48366605418 at `e8d3f1a` retrieved
+the detached AAR signature; the .sha256 sidecar returned HTTP 404.
+The downloaded signature matches the report's evidence SHA-256
+`b1bd1255a5e1b1cab7d6565eb5708f19dd389b251a44691d6064d8bd4ef207f3`.
+Local GnuPG packet inspection found a version 4 RSA signature, SHA-512
+digest algorithm and claimed issuer key ID `7774684F6ED0BF89`.
+There is no issuer fingerprint subpacket. The evidence collector now
+records claimed key IDs separately from fingerprints.
+
+A short or long key ID is not proof of key ownership. The GitHub
+release commit uses GitHub's web signing key; that signature cannot
+authenticate a different Maven signing key. No independently authenticated
+publisher fingerprint or public key has been established in this review.
+The detached signature has not been cryptographically verified against
+the actual AAR. No new trust anchor is installed, and the original digest
+pin and external-input release gate remain unchanged.

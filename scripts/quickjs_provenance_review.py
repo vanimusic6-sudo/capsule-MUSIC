@@ -78,6 +78,15 @@ def main(destination):
                             rb"issuer fpr v[456] ([0-9A-Fa-f]{40,64})(?![0-9A-Fa-f])",
                             result.stdout,
                         )
+                        # Older signatures can omit the full issuer fingerprint.
+                        # A claimed 64-bit key ID is only a lookup hint, never a trust root.
+                        key_ids = re.findall(
+                            rb"issuer key ID ([0-9A-Fa-f]{16})(?![0-9A-Fa-f])",
+                            result.stdout,
+                        )
+                        report["claimed_issuer_key_ids"] = sorted({
+                            k.decode("ascii").upper() for k in key_ids
+                        })
                         report["claimed_issuer_fingerprints"] = sorted({
                             f.decode("ascii").upper() for f in fingerprints
                             if len(f) in (40, 64)
