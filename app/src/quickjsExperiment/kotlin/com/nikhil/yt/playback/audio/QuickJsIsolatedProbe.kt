@@ -48,6 +48,32 @@ internal class QuickJsDiagnosticAdmission {
     }
 }
 
+// A bind attempt owns a connection even when Android returns false or throws
+// SecurityException. Release exactly once, including on coroutine cancellation.
+// This helper runs on the caller's dispatcher; release must not suspend.
+internal suspend fun <T> withQuickJsDiagnosticBinding(
+    bind: () -> Boolean,
+    release: () -> Unit,
+    onReleaseFailure: (Exception) -> Unit,
+    block: suspend (Boolean) -> T,
+): T {
+    currentCoroutineContext().ensureActive()
+    try {
+        val bound = try {
+            bind()
+        } catch (_: SecurityException) {
+            false
+        }
+        return block(bound)
+    } finally {
+        try {
+            release()
+        } catch (error: Exception) {
+            onReleaseFailure(error)
+        }
+    }
+}
+
 internal object QuickJsIsolatedProbe {
     const val AVAILABLE = true
     private const val BIND_TIMEOUT_MS = 12_000L
@@ -62,7 +88,7 @@ internal object QuickJsIsolatedProbe {
     internal enum class Failure {
         NONE, UNSUPPORTED_DEVICE, MANIFEST_INVALID, CANARY_INVALID, CANARY_CHANGED, BIND_FAILED,
         SEND_FAILED, WORKER_DIED, DISCONNECTED, BINDING_DIED, NULL_BINDING, TIMEOUT,
-        INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED, WATCHDOG_REJECTED
+        INCOMPLETE_GATE, WATCHDOG_NOT_CONFIRMED, WATCHDOG_REJECTED, CLEANUP_FAILED
     }
 
     internal data class Result(
@@ -129,6 +155,7 @@ internal object QuickJsIsolatedProbe {
         val answer = CompletableDeferred<Result>()
         val mainHandler = Handler(Looper.getMainLooper())
         var workerBinder: IBinder? = null
+        var deathLinked = false
         var armedAt: Long? = null
         var armedStatus = QuickJsProbeProtocol.NOT_CHECKED
         // Only the death of the actual bound Binder can satisfy the watchdog
@@ -218,6 +245,7 @@ internal object QuickJsIsolatedProbe {
                 try {
                     // Observe unexpected worker death during ordinary probes as well.
                     service.linkToDeath(deathRecipient, 0)
+                    deathLinked = true
                     val requestType = if (watchdogTest) QuickJsProbeProtocol.WATCHDOG_REQUEST else QuickJsProbeProtocol.REQUEST
                     Messenger(service).send(Message.obtain(null, requestType).apply {
                         replyTo = callback
@@ -244,25 +272,37 @@ internal object QuickJsIsolatedProbe {
                 answer.complete(Result(false, failure = Failure.NULL_BINDING))
             }
         }
-        var bound = false
-        try {
-            bound = try {
+        var cleanupFailed = false
+        val result = withQuickJsDiagnosticBinding(
+            bind = {
                 context.bindService(
                     Intent(context, QuickJsIsolatedService::class.java),
                     connection, Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND,
                 )
-            } catch (_: SecurityException) {
-                false
-            }
+            },
+            release = {
+                answer.cancel()
+                try {
+                    if (deathLinked) workerBinder?.unlinkToDeath(deathRecipient, 0)
+                } finally {
+                    // Even an unlink failure must not prevent releasing the connection.
+                    context.unbindService(connection)
+                }
+            },
+            onReleaseFailure = {
+                cleanupFailed = true
+                Timber.tag("AudioConfig").w("quickjs-binding-cleanup-failed")
+            },
+        ) { bound ->
             if (bound) {
                 withTimeoutOrNull(BIND_TIMEOUT_MS) { answer.await() }
                     ?: Result(false, failure = Failure.TIMEOUT)
             } else Result(false, failure = Failure.BIND_FAILED)
-        } finally {
-            answer.cancel()
-            runCatching { workerBinder?.unlinkToDeath(deathRecipient, 0) }
-            if (bound) runCatching { context.unbindService(connection) }
         }
+        // Cleanup failures must never produce a passing diagnostic. Preserve
+        // the original failure if the operation had already failed.
+        if (cleanupFailed && result.passed) Result(false, failure = Failure.CLEANUP_FAILED)
+        else result
     }
 
     // Startup no longer deliberately kills a worker. The actual hard deadline

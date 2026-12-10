@@ -328,3 +328,17 @@ request schema, watchdog deadline and worker isolation are unchanged.
 The added JVM test checks the failure-envelope classification; real
 Android Binder scheduling and the new rejection path remain untested on
 a device. No new worker command or external input is introduced.
+
+## Diagnostic connection cleanup (pending CI)
+
+Android Context.bindService documentation requires unbinding after an
+attempt even on false or SecurityException. The diagnostic client now
+releases every attempted connection exactly once, including cancellation
+and operation failure. It unlinks a registered death recipient before
+unbinding; an unlink exception cannot skip unbinding. Cleanup exceptions
+are reported without raw exception details, and a completed successful
+diagnostic is downgraded to CLEANUP_FAILED if cleanup fails. Earlier
+failures and caller cancellation are preserved. The JVM regressions cover
+the cleanup helper, not real Android service release or process death.
+No worker commands, external inputs, runtime limits or playback
+integration are changed.

@@ -1,6 +1,9 @@
 package com.nikhil.yt.playback.audio
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -232,6 +235,80 @@ class QuickJsProbeProtocolTest {
             assertTrue(gate.tryRun { enteredAgain = true })
             assertTrue(enteredAgain)
         }
+    }
+
+    @Test fun everyBindAttemptReleasesExactlyOnce() = runBlocking {
+        for (bindResult in listOf(true, false, null)) {
+            var attempts = 0
+            var releases = 0
+            val result = withQuickJsDiagnosticBinding(
+                bind = {
+                    attempts++
+                    bindResult ?: throw SecurityException("local bind rejection")
+                },
+                release = { releases++ },
+                onReleaseFailure = { error("Unexpected cleanup failure") },
+            ) { bound -> bound }
+            assertEquals(bindResult == true, result)
+            assertEquals(1, attempts)
+            assertEquals(1, releases)
+        }
+    }
+
+    @Test fun bindingReleaseRunsOnCancellationAndOperationFailure() = runBlocking {
+        withTimeout(10_000L) {
+            var releases = 0
+            val entered = CompletableDeferred<Unit>()
+            val pending = CompletableDeferred<Unit>()
+            val caller = launch {
+                withQuickJsDiagnosticBinding(
+                    bind = { true },
+                    release = { releases++ },
+                    onReleaseFailure = { error("Unexpected cleanup failure") },
+                ) {
+                    entered.complete(Unit)
+                    pending.await()
+                }
+            }
+            entered.await()
+            caller.cancelAndJoin()
+            assertTrue(caller.isCancelled)
+            assertEquals(1, releases)
+            val failure = IllegalStateException("local operation failure")
+            var observed = false
+            try {
+                withQuickJsDiagnosticBinding(
+                    bind = { true },
+                    release = { releases++ },
+                    onReleaseFailure = { error("Unexpected cleanup failure") },
+                ) { throw failure }
+            } catch (error: IllegalStateException) {
+                assertTrue(error === failure)
+                observed = true
+            }
+            assertTrue(observed)
+            assertEquals(2, releases)
+        }
+    }
+
+    @Test fun cleanupErrorIsReportedWithoutReplacingCancellation() = runBlocking {
+        val failure = IllegalStateException("local cleanup failure")
+        var reported = 0
+        var cancelled = false
+        try {
+            withQuickJsDiagnosticBinding(
+                bind = { true },
+                release = { throw failure },
+                onReleaseFailure = {
+                    assertTrue(it === failure)
+                    reported++
+                },
+            ) { throw CancellationException("local cancellation") }
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(1, reported)
     }
 
     @Test fun diagnosticAdmissionReleasesAfterFailure() = runBlocking {
