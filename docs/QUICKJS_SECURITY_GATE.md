@@ -300,3 +300,18 @@ failures and cancellation propagate, and every evaluation uses the
 existing bounded fresh-runtime helper. No playback integration or
 external-input gate change is authorized. The new typed contract
 requires its own CI verification.
+
+## Closed diagnostic outcomes (pending CI)
+
+The existing immutable fixture API now returns a typed success or a closed
+engine failure (interrupted or engine error). Native handles, error messages
+and stack traces are not returned. Caller cancellation, coroutine deadlines
+and unexpected failures still propagate. An activity check before evaluation,
+after evaluation and before mapping an engine error prevents a cancelled
+caller from treating an ordinary return as a usable result. The existing
+fixed interruption and exception-recovery probes exercise the failure mapping.
+The regression for a cancelled caller and subsequent fresh request is a JVM
+test, not evidence of immediate Android native cancellation or Binder death.
+No new fixture source, request fields, external input or resolver capability
+is introduced. The isolated worker watchdog and all resource limits remain
+unchanged.

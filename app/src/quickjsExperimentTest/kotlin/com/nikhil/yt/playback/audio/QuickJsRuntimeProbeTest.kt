@@ -1,6 +1,9 @@
 package com.nikhil.yt.playback.audio
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -39,8 +42,26 @@ class QuickJsRuntimeProbeTest {
         )
         assertEquals(QuickJsRuntimeProbe.LocalFixture.entries.toSet(), expected.keys)
         for ((fixture, value) in expected) {
-            assertEquals(value, QuickJsRuntimeProbe.evaluateLocalFixture(fixture))
+            assertEquals(QuickJsRuntimeProbe.LocalOutcome.Success(value), QuickJsRuntimeProbe.runLocalFixture(fixture))
         }
+    }
+
+    @Test fun cancelledCallerDoesNotReceiveDiagnosticSuccessAndFreshCallWorks() = runBlocking {
+        val cancelled = Job(coroutineContext[Job])
+        cancelled.cancel()
+        var propagated = false
+        try {
+            withContext(cancelled) {
+                QuickJsRuntimeProbe.runLocalFixture(QuickJsRuntimeProbe.LocalFixture.INTEGER)
+            }
+        } catch (_: CancellationException) {
+            propagated = true
+        }
+        assertTrue("Caller cancellation must propagate", propagated)
+        assertEquals(
+            QuickJsRuntimeProbe.LocalOutcome.Success(QuickJsRuntimeProbe.LocalValue.Integer(6)),
+            QuickJsRuntimeProbe.runLocalFixture(QuickJsRuntimeProbe.LocalFixture.INTEGER),
+        )
     }
 
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {

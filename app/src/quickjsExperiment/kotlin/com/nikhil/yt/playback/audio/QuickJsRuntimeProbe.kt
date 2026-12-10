@@ -4,7 +4,10 @@ package com.nikhil.yt.playback.audio
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -37,6 +40,29 @@ internal object QuickJsRuntimeProbe {
         data class Text(val value: String) : LocalValue
     }
 
+    // No error message, stack trace or native object crosses this contract.
+    internal sealed interface LocalOutcome {
+        data class Success(val value: LocalValue) : LocalOutcome
+        enum class Failure : LocalOutcome { INTERRUPTED, ENGINE_ERROR }
+    }
+
+    private suspend fun captureLocalOutcome(block: suspend () -> LocalValue): LocalOutcome {
+        currentCoroutineContext().ensureActive()
+        return try {
+            val value = block()
+            currentCoroutineContext().ensureActive()
+            LocalOutcome.Success(value)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: QuickJsInterruptedException) {
+            currentCoroutineContext().ensureActive()
+            LocalOutcome.Failure.INTERRUPTED
+        } catch (_: QuickJsException) {
+            currentCoroutineContext().ensureActive()
+            LocalOutcome.Failure.ENGINE_ERROR
+        }
+    }
+
     private suspend fun <T> withRuntime(block: suspend (QuickJs) -> T): T =
         withContext(Dispatchers.Default) {
             val runtime = QuickJs.create(Dispatchers.Default)
@@ -57,12 +83,10 @@ internal object QuickJsRuntimeProbe {
     }
 
     internal suspend fun deadlineStopsLoop(): Boolean = withRuntime { runtime ->
-        try {
+        captureLocalOutcome {
             runtime.evaluate<Unit>("while (true) {}")
-            false
-        } catch (_: QuickJsInterruptedException) {
-            true
-        }
+            LocalValue.BooleanValue(false)
+        } == LocalOutcome.Failure.INTERRUPTED
     }
 
     internal suspend fun memoryLimitRejectsAllocation(): Boolean = withRuntime { runtime ->
@@ -100,14 +124,10 @@ internal object QuickJsRuntimeProbe {
                 if (runtime.evaluate<Int>("globalThis.capsuleLocalMarker = 42; 42") != 42) {
                     return@withRuntime false
                 }
-                val rejected = try {
+                val rejected = captureLocalOutcome {
                     runtime.evaluate<Unit>("throw new Error('capsule-local-fixture')")
-                    false
-                } catch (_: QuickJsInterruptedException) {
-                    false
-                } catch (_: QuickJsException) {
-                    true
-                }
+                    LocalValue.BooleanValue(false)
+                } == LocalOutcome.Failure.ENGINE_ERROR
                 rejected && runtime.evaluate<Int>("globalThis.capsuleLocalMarker + 1") == 43
             }
             if (!recovered) return false
@@ -150,7 +170,7 @@ internal object QuickJsRuntimeProbe {
 
     // No input string or bytecode parameter. Cancellation and runtime failures
     // propagate rather than being mistaken for a successful scalar result.
-    internal suspend fun evaluateLocalFixture(fixture: LocalFixture): LocalValue =
+    private suspend fun evaluateLocalFixture(fixture: LocalFixture): LocalValue =
         withRuntime { runtime ->
             when (fixture) {
                 LocalFixture.INTEGER -> LocalValue.Integer(runtime.evaluate<Int>("[1,2,3].reduce((a,b)=>a+b,0)"))
@@ -161,6 +181,9 @@ internal object QuickJsRuntimeProbe {
             }
         }
 
+    internal suspend fun runLocalFixture(fixture: LocalFixture): LocalOutcome =
+        captureLocalOutcome { evaluateLocalFixture(fixture) }
+
     internal suspend fun verifyLocalFixture(fixture: LocalFixture): Boolean {
         val expected = when (fixture) {
             LocalFixture.INTEGER -> LocalValue.Integer(6)
@@ -169,7 +192,7 @@ internal object QuickJsRuntimeProbe {
             LocalFixture.UNICODE -> LocalValue.Text("Привет 🌍")
             LocalFixture.EMBEDDED_NUL -> LocalValue.Text("a\u0000b")
         }
-        return evaluateLocalFixture(fixture) == expected
+        return runLocalFixture(fixture) == LocalOutcome.Success(expected)
     }
 
     internal suspend fun localFixtureContract(): Boolean {
