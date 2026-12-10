@@ -29,6 +29,14 @@ internal object QuickJsRuntimeProbe {
         INTEGER, BOOLEAN, TEMPLATE, UNICODE, EMBEDDED_NUL
     }
 
+    // Results cross the local diagnostic API only as closed scalar types.
+    // Do not expose QuickJs, native pointers, host objects or arbitrary scripts.
+    internal sealed interface LocalValue {
+        data class Integer(val value: Int) : LocalValue
+        data class BooleanValue(val value: Boolean) : LocalValue
+        data class Text(val value: String) : LocalValue
+    }
+
     private suspend fun <T> withRuntime(block: suspend (QuickJs) -> T): T =
         withContext(Dispatchers.Default) {
             val runtime = QuickJs.create(Dispatchers.Default)
@@ -140,16 +148,29 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    internal suspend fun verifyLocalFixture(fixture: LocalFixture): Boolean =
+    // No input string or bytecode parameter. Cancellation and runtime failures
+    // propagate rather than being mistaken for a successful scalar result.
+    internal suspend fun evaluateLocalFixture(fixture: LocalFixture): LocalValue =
         withRuntime { runtime ->
             when (fixture) {
-                LocalFixture.INTEGER -> runtime.evaluate<Int>("[1,2,3].reduce((a,b)=>a+b,0)") == 6
-                LocalFixture.BOOLEAN -> runtime.evaluate<Boolean>("Object.is(2+2,4)")
-                LocalFixture.TEMPLATE -> runtime.evaluate<String>("`local-\${2+3}`") == "local-5"
-                LocalFixture.UNICODE -> runtime.evaluate<String>("'Привет 🌍'") == "Привет 🌍"
-                LocalFixture.EMBEDDED_NUL -> runtime.evaluate<String>("'a\\u0000b'") == "a\u0000b"
+                LocalFixture.INTEGER -> LocalValue.Integer(runtime.evaluate<Int>("[1,2,3].reduce((a,b)=>a+b,0)"))
+                LocalFixture.BOOLEAN -> LocalValue.BooleanValue(runtime.evaluate<Boolean>("Object.is(2+2,4)"))
+                LocalFixture.TEMPLATE -> LocalValue.Text(runtime.evaluate<String>("`local-\${2+3}`"))
+                LocalFixture.UNICODE -> LocalValue.Text(runtime.evaluate<String>("'Привет 🌍'"))
+                LocalFixture.EMBEDDED_NUL -> LocalValue.Text(runtime.evaluate<String>("'a\\u0000b'"))
             }
         }
+
+    internal suspend fun verifyLocalFixture(fixture: LocalFixture): Boolean {
+        val expected = when (fixture) {
+            LocalFixture.INTEGER -> LocalValue.Integer(6)
+            LocalFixture.BOOLEAN -> LocalValue.BooleanValue(true)
+            LocalFixture.TEMPLATE -> LocalValue.Text("local-5")
+            LocalFixture.UNICODE -> LocalValue.Text("Привет 🌍")
+            LocalFixture.EMBEDDED_NUL -> LocalValue.Text("a\u0000b")
+        }
+        return evaluateLocalFixture(fixture) == expected
+    }
 
     internal suspend fun localFixtureContract(): Boolean {
         for (fixture in LocalFixture.entries) {

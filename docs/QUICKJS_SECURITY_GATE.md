@@ -278,3 +278,25 @@ are still part of the trust chain. The new path requires successful
 compilation, R8, APK CI and a fresh on-device diagnostic run before it can
 be described as validated. No external script execution or resolver
 integration is enabled.
+
+## Source-built wrapper device validation (2026-12-10)
+
+At `e379792`, DEV 48529022256, TEST 48529022486 and native 48529022268
+succeeded. Both APK jobs ran 16 packaging tests and reported identical
+source-built Kotlin classes, AAR and JNI SHA-256. The packaged JNI and
+resolved local AAR checks passed.
+
+Device log from ARM64 Android SDK 37, exported 18:11:21 on 2026-12-10:
+ordinary and post-watchdog probes both reported flags 1023/1023;
+watchdog death was confirmed in 8210 ms, recovery in 1074 ms. A full
+12-cycle stress run passed in 20177 ms. Post-cycle PSS ranged from
+19707 to 19767 KiB. This is evidence for these fixed diagnostics,
+not a proof of arbitrary-input safety or persistent-process leak freedom.
+
+The next local diagnostic contract exposes only closed scalar results
+for the existing enum of bundled fixtures. It does not accept scripts,
+bytecode, host objects, credentials, URLs or native handles. Runtime
+failures and cancellation propagate, and every evaluation uses the
+existing bounded fresh-runtime helper. No playback integration or
+external-input gate change is authorized. The new typed contract
+requires its own CI verification.

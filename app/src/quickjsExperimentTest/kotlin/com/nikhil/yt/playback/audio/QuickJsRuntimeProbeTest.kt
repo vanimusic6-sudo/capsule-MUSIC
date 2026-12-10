@@ -3,6 +3,7 @@ package com.nikhil.yt.playback.audio
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QuickJsRuntimeProbeTest {
@@ -26,6 +27,20 @@ class QuickJsRuntimeProbeTest {
 
     @Test fun closedLocalFixtureContractPreservesScalarTypesAndUnicode() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.localFixtureContract())
+    }
+
+    @Test fun typedLocalResultsAreExactAndNotCoerced() = runBlocking {
+        val expected = mapOf(
+            QuickJsRuntimeProbe.LocalFixture.INTEGER to QuickJsRuntimeProbe.LocalValue.Integer(6),
+            QuickJsRuntimeProbe.LocalFixture.BOOLEAN to QuickJsRuntimeProbe.LocalValue.BooleanValue(true),
+            QuickJsRuntimeProbe.LocalFixture.TEMPLATE to QuickJsRuntimeProbe.LocalValue.Text("local-5"),
+            QuickJsRuntimeProbe.LocalFixture.UNICODE to QuickJsRuntimeProbe.LocalValue.Text("Привет 🌍"),
+            QuickJsRuntimeProbe.LocalFixture.EMBEDDED_NUL to QuickJsRuntimeProbe.LocalValue.Text("a\u0000b"),
+        )
+        assertEquals(QuickJsRuntimeProbe.LocalFixture.entries.toSet(), expected.keys)
+        for ((fixture, value) in expected) {
+            assertEquals(value, QuickJsRuntimeProbe.evaluateLocalFixture(fixture))
+        }
     }
 
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
