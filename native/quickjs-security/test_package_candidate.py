@@ -118,6 +118,33 @@ class PackagingTest(unittest.TestCase):
             self.assertIsNone(root.find(p.NS + tag))
         self.assertEqual(p.local_pom(), p.local_pom())
 
+    def test_source_aar_is_minimal_and_deterministic(self):
+        classes = self.archive([
+            ("com/dokar/quickjs/QuickJs.class", b"synthetic class"),
+            ("com/dokar/quickjs/NativeLibraryLoader.class", b"synthetic loader"),
+        ])
+        aar = p.source_aar(classes, b"synthetic rules", b"synthetic JNI")
+        self.assertEqual(aar, p.source_aar(classes, b"synthetic rules", b"synthetic JNI"))
+        with zipfile.ZipFile(io.BytesIO(aar)) as z:
+            self.assertEqual(set(z.namelist()), {"AndroidManifest.xml", "classes.jar", "proguard.txt", p.JNI})
+            self.assertEqual(z.read("classes.jar"), classes)
+            self.assertEqual(z.read(p.JNI), b"synthetic JNI")
+            import xml.etree.ElementTree as ET
+            manifest = ET.fromstring(z.read("AndroidManifest.xml"))
+            self.assertEqual(manifest.attrib["package"], "com.dokar.quickjs")
+            self.assertEqual(manifest.find("uses-sdk").attrib[
+                "{http://schemas.android.com/apk/res/android}minSdkVersion"], "26")
+        for name in ("unrelated/Other.class", "com/dokar/quickjs/payload.so", "../outside"):
+            bad = self.archive([
+                ("com/dokar/quickjs/QuickJs.class", b"x"),
+                ("com/dokar/quickjs/NativeLibraryLoader.class", b"x"),
+                (name, b"x"),
+            ])
+            with self.assertRaises(SystemExit):
+                p.source_aar(bad, b"rules", b"JNI")
+        with self.assertRaises(SystemExit):
+            p.source_aar(self.archive([("com/dokar/quickjs/QuickJs.class", b"x")]), b"rules", b"JNI")
+
     def test_replacement_entry_is_deterministic(self):
         raw = self.archive([("classes.jar", b"classes"), (p.JNI, b"old")])
         first = p.rewrite_aar(raw, b"candidate")

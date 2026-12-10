@@ -67,10 +67,10 @@ jobs:
         run: |
           set -euo pipefail
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
-            bash native/quickjs-security/build.sh "$RUNNER_TEMP/quickjs-candidate"
+            bash native/quickjs-security/build.sh "$RUNNER_TEMP/quickjs-candidate" "$RUNNER_TEMP/quickjs-wrapper"
           python3 native/quickjs-security/test_package_candidate.py
-          python3 native/quickjs-security/package_candidate.py prepare \
-            "$RUNNER_TEMP/quickjs-candidate" build/quickjs-source-only/maven
+          python3 native/quickjs-security/package_candidate.py prepare-source \
+            "$RUNNER_TEMP/quickjs-candidate" "$RUNNER_TEMP/quickjs-wrapper" build/quickjs-source-only/maven
 
       - name: Ensure production signing key is not present
         shell: bash

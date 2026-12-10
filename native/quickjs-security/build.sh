@@ -176,3 +176,21 @@ cp "$LIB" "$OUT/libquickjs.so"
     quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \
     sanitizer-reader.txt sanitizer-source-only.txt elf-header.txt jni-symbols.txt \
     elf-program-headers.txt parser-fuzz.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+
+# APK jobs additionally compile the pinned Kotlin wrapper from the same checkout.
+# Native-only CI continues to produce the existing independent evidence bundle.
+if [[ $# -eq 2 ]]; then
+  WRAPPER_OUT="$2"
+  mkdir -p "$WRAPPER_OUT"
+  WRAPPER_OUT="$(cd "$WRAPPER_OUT" && pwd -P)"
+  test -z "$(ls -A "$WRAPPER_OUT")"
+  gradle -p "$ROOT/wrapper-gradle" --project-cache-dir "$WORK/wrapper-gradle-cache" \
+    -PquickjsReviewedSource="$WORK/wrapper/quickjs" \
+    -PquickjsWrapperOutput="$WRAPPER_OUT" \
+    jvmJar --no-daemon --no-build-cache --rerun-tasks --max-workers=2 --stacktrace
+  test -s "$WRAPPER_OUT/classes.jar"
+  cp "$WORK/wrapper/quickjs/consumer-rules.pro" "$WRAPPER_OUT/proguard.txt"
+  cp "$OUT/source-revisions.txt" "$WRAPPER_OUT/source-revisions.txt"
+  (cd "$WRAPPER_OUT" && sha256sum classes.jar proguard.txt source-revisions.txt > SHA256SUMS)
+  echo 'Compiled Android Kotlin wrapper from pinned source (no published Android AAR)'
+fi

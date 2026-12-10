@@ -259,3 +259,22 @@ publisher fingerprint or public key has been established in this review.
 The detached signature has not been cryptographically verified against
 the actual AAR. No new trust anchor is installed, and the original digest
 pin and external-input release gate remain unchanged.
+
+## Source-built Android wrapper (pending CI)
+
+The diagnostic APK jobs now compile the pinned QuickJS-KT common, JNI and
+Android Kotlin sources using a downstream minimal Kotlin Multiplatform JVM
+build with the Android loader, and combine its classes.jar and upstream
+consumer rules with the independently built ARM64 JNI. The upstream
+Gradle/publication scripts and published Android AAR are not used by the
+APK jobs. The local coordinate remains exclusive; there is no legacy
+prepare command or remote AAR fallback. Existing upstream licenses and
+attribution remain in the application assets. The desktop JVM artifact
+remains a separately hash-pinned unit-test dependency, not an APK input.
+
+Source identity, evidence hashes, archive shape, resolved AAR bytes and
+final JNI bytes are checked. The compiler, Gradle plugins and dependencies
+are still part of the trust chain. The new path requires successful
+compilation, R8, APK CI and a fresh on-device diagnostic run before it can
+be described as validated. No external script execution or resolver
+integration is enabled.

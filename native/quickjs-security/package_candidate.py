@@ -244,6 +244,68 @@ def verify_apk(directory, apk):
         require(archive.read(libs[0]) == lib, "APK contains wrong or modified QuickJS binary")
     print("APK source-only JNI verified SHA-256:", sha(lib))
 
+
+def source_aar(classes, rules, lib):
+    # A standalone, minimal AAR; never copy any part of the published AAR.
+    require(0 < len(classes) <= LIMIT and 0 < len(rules) <= 65536,
+            "Invalid compiled wrapper size")
+    with zipfile.ZipFile(io.BytesIO(classes)) as archive:
+        entries = checked_entries(archive)
+        names = {e.filename for e in entries}
+        require({"com/dokar/quickjs/QuickJs.class",
+                 "com/dokar/quickjs/NativeLibraryLoader.class"} <= names,
+                "Missing compiled wrapper classes")
+        require(all(e.is_dir() or (e.filename.startswith("com/dokar/quickjs/") and
+                    e.filename.endswith(".class")) or
+                    (e.filename.startswith("META-INF/") and
+                     (e.filename.endswith(".kotlin_module") or e.filename == "META-INF/MANIFEST.MF"))
+                    for e in entries), "Unexpected compiled wrapper entry")
+        require(archive.testzip() is None, "Invalid compiled wrapper ZIP")
+    manifest = b'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.dokar.quickjs"><uses-sdk android:minSdkVersion="26"/></manifest>'
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in (("AndroidManifest.xml", manifest), ("classes.jar", classes),
+                           ("proguard.txt", rules), (JNI, lib)):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
+    return output.getvalue()
+
+
+def prepare_source(directory, wrapper_directory, destination):
+    lib = candidate(directory)
+    wrapper = Path(wrapper_directory)
+    records = bounded_file(wrapper / "SHA256SUMS", 4096).decode("ascii").splitlines()
+    expected = {"classes.jar", "proguard.txt", "source-revisions.txt"}
+    digests = {}
+    for record in records:
+        match = re.fullmatch(r"([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)", record)
+        require(match is not None, "Invalid wrapper evidence record")
+        digest, name = match.groups()
+        require(name in expected and name not in digests, "Unexpected wrapper evidence")
+        digests[name] = digest
+    require(digests.keys() == expected, "Incomplete wrapper evidence")
+    data = {name: bounded_file(wrapper / name, LIMIT) for name in expected}
+    require(all(sha(data[name]) == digests[name] for name in expected),
+            "Compiled wrapper evidence checksum mismatch")
+    require(data["source-revisions.txt"] == EXPECTED_SOURCE_REVISIONS,
+            "Compiled wrapper source revisions differ from reviewed pins")
+    patched = source_aar(data["classes.jar"], data["proguard.txt"], lib)
+    out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
+    out.mkdir(parents=True, exist_ok=False)
+    local_stem = MODULE + "-" + LOCAL
+    (out / (local_stem + ".pom")).write_bytes(local_pom())
+    (out / (local_stem + ".aar")).write_bytes(patched)
+    print("Source-built Kotlin classes SHA-256:", sha(data["classes.jar"]))
+    print("Source-built Android AAR SHA-256:", sha(patched))
+    print("Verified source-only JNI SHA-256:", sha(lib))
+
 if __name__ == "__main__":
-    require(len(sys.argv) == 4 and sys.argv[1] in ("prepare", "verify-apk"), "Usage: prepare|verify-apk CANDIDATE PATH")
-    (prepare if sys.argv[1] == "prepare" else verify_apk)(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 5 and sys.argv[1] == "prepare-source":
+        prepare_source(sys.argv[2], sys.argv[3], sys.argv[4])
+    else:
+        require(len(sys.argv) == 4 and sys.argv[1] == "verify-apk",
+                "Usage: prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
+        verify_apk(sys.argv[2], sys.argv[3])
