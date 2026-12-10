@@ -16,19 +16,23 @@ kotlin {
         }
     }
     sourceSets {
-        commonMain {
+        val commonMain by getting {
             kotlin.setSrcDirs(listOf(reviewedSource.resolve("src/commonMain/kotlin")))
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             }
         }
-        jvmMain {
+        // Preserve upstream's expect/actual refinement: NativeLibraryLoader
+        // is declared in jniMain and implemented in the Android source set.
+        val jniMain by creating {
+            dependsOn(commonMain)
+            kotlin.setSrcDirs(listOf(reviewedSource.resolve("src/jniMain/kotlin")))
+        }
+        val jvmMain by getting {
+            dependsOn(jniMain)
             // Android implementation uses only Java/Kotlin APIs, not android.jar.
             // Never compile the desktop native library loader into the APK.
-            kotlin.setSrcDirs(listOf(
-                reviewedSource.resolve("src/jniMain/kotlin"),
-                reviewedSource.resolve("src/androidMain/kotlin"),
-            ))
+            kotlin.setSrcDirs(listOf(reviewedSource.resolve("src/androidMain/kotlin")))
         }
     }
 }
