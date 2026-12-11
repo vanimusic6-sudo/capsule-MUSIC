@@ -8,6 +8,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.awaitCancellation
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -68,7 +71,7 @@ class QuickJsRuntimeProbeTest {
     }
 
     @Test fun integrationCollectsCompleteTypedResultFromActualLocalRuntime() = runBlocking {
-        val result = QuickJsLocalIntegrationContract.collect(QuickJsRuntimeProbe::runLocalFixture)
+        val result = QuickJsLocalIntegrationContract.collect(evaluate = QuickJsRuntimeProbe::runLocalFixture)
         assertTrue(result is QuickJsLocalIntegrationContract.Outcome.Accepted)
         val accepted = result as QuickJsLocalIntegrationContract.Outcome.Accepted
         assertEquals(6, accepted.integer)
@@ -127,6 +130,57 @@ class QuickJsRuntimeProbeTest {
                 caller.cancelAndJoin()
             }
             assertTrue(caller.isCancelled)
+        }
+    }
+
+    @Test fun integrationDeadlineDiscardsPartialResultsAndFreshBatchWorks() = runBlocking {
+        var calls = 0
+        var waitingOperationCleanedUp = false
+        val result = QuickJsLocalIntegrationContract.collect(deadlineMs = 250L) { fixture ->
+            calls++
+            if (fixture == QuickJsRuntimeProbe.LocalFixture.INTEGER) {
+                QuickJsRuntimeProbe.LocalOutcome.Success(QuickJsRuntimeProbe.LocalValue.Integer(6))
+            } else {
+                try {
+                    awaitCancellation()
+                } finally {
+                    waitingOperationCleanedUp = true
+                }
+            }
+        }
+        assertEquals(QuickJsLocalIntegrationContract.Outcome.Rejected.DEADLINE, result)
+        assertEquals(2, calls)
+        assertTrue(waitingOperationCleanedUp)
+        val fresh = QuickJsLocalIntegrationContract.collect(evaluate = QuickJsRuntimeProbe::runLocalFixture)
+        assertTrue(fresh is QuickJsLocalIntegrationContract.Outcome.Accepted)
+    }
+
+    @Test fun integrationDoesNotConvertParentDeadlineToLocalRejection() = runBlocking {
+        var returnedOutcome = false
+        val result = withTimeoutOrNull(250L) {
+            QuickJsLocalIntegrationContract.collect {
+                awaitCancellation()
+            }
+            returnedOutcome = true
+        }
+        assertNull(result)
+        assertTrue("Parent cancellation must propagate through the local contract", !returnedOutcome)
+    }
+
+    @Test fun integrationCannotDisableOrExtendBatchDeadline() = runBlocking {
+        for (invalid in listOf(Long.MIN_VALUE, -1L, 0L, 10_001L, Long.MAX_VALUE)) {
+            var evaluated = false
+            var rejected = false
+            try {
+                QuickJsLocalIntegrationContract.collect(deadlineMs = invalid) {
+                    evaluated = true
+                    QuickJsRuntimeProbe.LocalOutcome.Failure.ENGINE_ERROR
+                }
+            } catch (_: IllegalArgumentException) {
+                rejected = true
+            }
+            assertTrue(rejected)
+            assertTrue(!evaluated)
         }
     }
 

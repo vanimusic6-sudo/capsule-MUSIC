@@ -408,3 +408,16 @@ The tests run through the existing QuickJsRuntimeProbeTest CI selection.
 The timeout branch itself and Android IPC integration require separate
 verification. The consumer is test-only and does not add worker commands,
 external JS, credentials, network access, or playback integration.
+
+## Local consumer deadline regression (pending CI)
+
+DEV 48782851793 and TEST 48782851606 at `066975d` succeeded.
+The consumer's JVM-only deadline may now be shortened for regression
+tests, but not disabled or increased beyond 10 seconds. Tests cover a
+suspended second operation timing out after a valid first result, cleanup
+of that suspended operation, recovery on a fresh fixed-runtime batch,
+propagation of an enclosing caller deadline, and rejection of invalid
+budget values before evaluation. These are coroutine tests, not evidence
+that a deadline forcibly interrupts native execution. The Android worker,
+runtime limits, IPC, external-input gate and production resolver are
+unchanged. No additional dependencies are introduced.

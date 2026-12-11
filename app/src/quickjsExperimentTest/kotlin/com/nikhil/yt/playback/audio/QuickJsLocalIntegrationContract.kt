@@ -29,10 +29,13 @@ internal object QuickJsLocalIntegrationContract {
 
     // Test injection is deliberately confined to the JVM test source set.
     suspend fun collect(
+        deadlineMs: Long = BATCH_DEADLINE_MS,
         evaluate: suspend (QuickJsRuntimeProbe.LocalFixture) -> QuickJsRuntimeProbe.LocalOutcome,
     ): Outcome {
+        // Tests can shorten the budget, but cannot extend or disable it.
+        require(deadlineMs in 1L..BATCH_DEADLINE_MS)
         val started = System.nanoTime()
-        return withTimeoutOrNull(BATCH_DEADLINE_MS) {
+        return withTimeoutOrNull(deadlineMs) {
             val values = mutableMapOf<QuickJsRuntimeProbe.LocalFixture, QuickJsRuntimeProbe.LocalValue>()
             for (fixture in QuickJsRuntimeProbe.LocalFixture.entries) {
                 currentCoroutineContext().ensureActive()
