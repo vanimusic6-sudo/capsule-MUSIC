@@ -79,6 +79,35 @@ class QuickJsProbeProtocolTest {
         assertFalse(p.directoryIdentity("/data/user/0/test").contentEquals(p.directoryIdentity("/data/user/1/test")))
     }
 
+    @Test fun canaryIdentityRequiresPrivateEmptyRegularSingleLinkFile() {
+        val original = QuickJsCanaryIdentity(1L, 2L, 10100, 0L, 1L, 384, true)
+        assertTrue(original.validFor(10100))
+        assertTrue(original.matches(original.copy(), 10100))
+        assertFalse(original.validFor(10101))
+        assertFalse(original.matches(null, 10100))
+        for (invalid in listOf(
+            original.copy(size = 1L),
+            original.copy(links = 0L),
+            original.copy(links = 2L),
+            original.copy(regular = false),
+            original.copy(uid = 10101),
+            original.copy(permissions = 420), // 0644
+            original.copy(permissions = 0),
+            original.copy(permissions = 384 or 2048), // setuid
+        )) {
+            assertFalse(invalid.validFor(10100))
+            assertFalse(original.matches(invalid, 10100))
+            assertFalse(invalid.matches(invalid, 10100))
+        }
+    }
+
+    @Test fun replacementCanaryCannotSatisfyOriginalIdentity() {
+        val original = QuickJsCanaryIdentity(1L, 2L, 10100, 0L, 1L, 384, true)
+        assertFalse(original.matches(original.copy(device = 2L), 10100))
+        assertFalse(original.matches(original.copy(inode = 3L), 10100))
+        assertFalse(original.matches(original, 10101))
+    }
+
     @Test fun onlyDenialOrNamespaceHidingIsAccepted() {
         val p = QuickJsProbeProtocol
         assertTrue(p.canaryDenied(p.ACCESS_DENIED))

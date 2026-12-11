@@ -342,3 +342,18 @@ failures and caller cancellation are preserved. The JVM regressions cover
 the cleanup helper, not real Android service release or process death.
 No worker commands, external inputs, runtime limits or playback
 integration are changed.
+
+## Canary identity and cleanup checks (pending CI)
+
+The normal app now opens its generated empty diagnostic canary without
+following symbolic links, applies permissions to its open descriptor,
+and verifies regular-file type, owner, size, one link and exact 0600
+permissions. The original descriptor remains open through the probe.
+Both descriptor and pathname metadata must match the initial snapshot
+after the reply. A missing or replaced canary fails the diagnostic.
+A close or deletion failure downgrades a passing result and is logged
+without raw paths or exception data. These are endpoint checks, not
+proof that no transient modification happened between samples.
+The JVM tests exercise metadata comparison; actual Android filesystem
+operations require device validation. The worker request and runtime
+remain unchanged, and the external-input gate remains closed.

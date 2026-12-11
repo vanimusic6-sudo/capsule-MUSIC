@@ -17,9 +17,12 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Process
 import android.os.SystemClock
+import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructStat
 import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -74,6 +77,19 @@ internal suspend fun <T> withQuickJsDiagnosticBinding(
     }
 }
 
+// A snapshot contains only metadata of the locally generated empty canary.
+internal data class QuickJsCanaryIdentity(
+    val device: Long, val inode: Long, val uid: Int, val size: Long,
+    val links: Long, val permissions: Int, val regular: Boolean,
+) {
+    fun validFor(owner: Int): Boolean =
+        uid == owner && size == 0L && links == 1L &&
+            permissions == 384 && regular // 0600, no special permission bits
+
+    fun matches(other: QuickJsCanaryIdentity?, owner: Int): Boolean =
+        validFor(owner) && other == this
+}
+
 internal object QuickJsIsolatedProbe {
     const val AVAILABLE = true
     private const val BIND_TIMEOUT_MS = 12_000L
@@ -115,6 +131,22 @@ internal object QuickJsIsolatedProbe {
         }
     }
 
+    private fun canaryIdentity(stat: StructStat): QuickJsCanaryIdentity =
+        QuickJsCanaryIdentity(
+            stat.st_dev, stat.st_ino, stat.st_uid, stat.st_size, stat.st_nlink,
+            stat.st_mode and 0xfff, OsConstants.S_ISREG(stat.st_mode),
+        )
+
+    private fun canaryAtPath(file: File): QuickJsCanaryIdentity? =
+        try {
+            // Do not follow a replacement symbolic link.
+            canaryIdentity(Os.lstat(file.path))
+        } catch (_: ErrnoException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+
     private suspend fun selfTest(context: Context, watchdogTest: Boolean = false): Result = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return@withContext Result(false, failure = Failure.UNSUPPORTED_DEVICE)
@@ -124,28 +156,81 @@ internal object QuickJsIsolatedProbe {
         }
         val root = context.applicationInfo.dataDir
             ?: return@withContext Result(false, failure = Failure.CANARY_INVALID)
-        val canary = File.createTempFile(QuickJsProbeProtocol.CANARY_PREFIX, ".tmp", File(root))
-        try {
-            if (!QuickJsProbeProtocol.validCanaryName(canary.name)) {
-                return@withContext Result(false, failure = Failure.CANARY_INVALID)
-            }
-            Os.chmod(canary.path, 384) // 0600: only the app UID can read the empty file.
-            val fd = Os.open(canary.path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
-            val before = try { Os.fstat(fd) } finally { Os.close(fd) }
-            if (before.st_size != 0L || before.st_uid != Process.myUid()) {
-                return@withContext Result(false, failure = Failure.CANARY_INVALID)
-            }
-            val nonce = ByteArray(QuickJsProbeProtocol.NONCE_BYTES).also { SecureRandom().nextBytes(it) }
-            val result = bindAndProbe(context, canary.name, QuickJsProbeProtocol.directoryIdentity(root), nonce, watchdogTest)
-            val after = Os.stat(canary.path)
-            // ENOENT in the worker is evidence only when the same canary
-            // remains present in the normal app namespace throughout the test.
-            if (after.st_dev != before.st_dev || after.st_ino != before.st_ino ||
-                after.st_size != 0L || after.st_uid != before.st_uid
-            ) Result(false, failure = Failure.CANARY_CHANGED) else result
-        } finally {
-            if (!canary.delete()) Timber.tag("AudioConfig").w("quickjs-canary-cleanup-failed")
+        val canary = try {
+            File.createTempFile(QuickJsProbeProtocol.CANARY_PREFIX, ".tmp", File(root))
+        } catch (_: IOException) {
+            return@withContext Result(false, failure = Failure.CANARY_INVALID)
+        } catch (_: SecurityException) {
+            return@withContext Result(false, failure = Failure.CANARY_INVALID)
         }
+        var cleanupFailed = false
+        fun markCleanupFailure() {
+            cleanupFailed = true
+            Timber.tag("AudioConfig").w("quickjs-canary-cleanup-failed")
+        }
+        suspend fun inspectAndProbe(): Result {
+            if (!QuickJsProbeProtocol.validCanaryName(canary.name)) {
+                return Result(false, failure = Failure.CANARY_INVALID)
+            }
+            val fd = try {
+                Os.open(canary.path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC or
+                    OsConstants.O_NOFOLLOW or OsConstants.O_NONBLOCK, 0)
+            } catch (_: ErrnoException) {
+                return Result(false, failure = Failure.CANARY_INVALID)
+            } catch (_: SecurityException) {
+                return Result(false, failure = Failure.CANARY_INVALID)
+            }
+            try {
+                val owner = Process.myUid()
+                val before = try {
+                    // Refuse unexpected file types or ownership before changing permissions.
+                    val initial = canaryIdentity(Os.fstat(fd))
+                    if (!initial.regular || initial.uid != owner ||
+                        initial.size != 0L || initial.links != 1L
+                    ) return Result(false, failure = Failure.CANARY_INVALID)
+                    Os.fchmod(fd, 384)
+                    canaryIdentity(Os.fstat(fd))
+                } catch (_: ErrnoException) {
+                    return Result(false, failure = Failure.CANARY_INVALID)
+                } catch (_: SecurityException) {
+                    return Result(false, failure = Failure.CANARY_INVALID)
+                }
+                if (!before.matches(canaryAtPath(canary), owner)) {
+                    return Result(false, failure = Failure.CANARY_INVALID)
+                }
+                val nonce = ByteArray(QuickJsProbeProtocol.NONCE_BYTES).also { SecureRandom().nextBytes(it) }
+                val result = bindAndProbe(context, canary.name, QuickJsProbeProtocol.directoryIdentity(root), nonce, watchdogTest)
+                // Keep the original descriptor open until after the reply so its
+                // inode cannot be recycled during the probe. Check metadata, not content.
+                val descriptorAfter = try {
+                    canaryIdentity(Os.fstat(fd))
+                } catch (_: ErrnoException) {
+                    null
+                } catch (_: SecurityException) {
+                    null
+                }
+                return if (!before.matches(descriptorAfter, owner) ||
+                    !before.matches(canaryAtPath(canary), owner)
+                ) Result(false, failure = Failure.CANARY_CHANGED) else result
+            } finally {
+                try {
+                    Os.close(fd)
+                } catch (_: ErrnoException) {
+                    markCleanupFailure()
+                }
+            }
+        }
+        val result = try {
+            inspectAndProbe()
+        } finally {
+            try {
+                if (!canary.delete()) markCleanupFailure()
+            } catch (_: SecurityException) {
+                markCleanupFailure()
+            }
+        }
+        if (cleanupFailed && result.passed) Result(false, failure = Failure.CLEANUP_FAILED)
+        else result
     }
 
     private suspend fun bindAndProbe(
