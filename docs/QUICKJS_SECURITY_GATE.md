@@ -357,3 +357,33 @@ proof that no transient modification happened between samples.
 The JVM tests exercise metadata comparison; actual Android filesystem
 operations require device validation. The worker request and runtime
 remain unchanged, and the external-input gate remains closed.
+
+## Diagnostic baseline checkpoint (2026-12-11)
+
+The final local diagnostic candidate is `378a9e2` (DEV Unstable 2464).
+DEV 48742096881 and TEST 48742096818 completed successfully. Both jobs
+reported 16 packaging tests, two 32/32 native lifecycle runs, matching
+source-built classes/AAR/JNI digests and verified APK JNI bytes. The DEV
+job also confirmed the production runtime has no QuickJS-KT dependency.
+This closes the CI-pending status of the preceding diagnostic changes.
+
+Device evidence: `capsule-logs-2026-12-11_15-50-36.txt`, ARM64 SDK 37,
+build `378a9e2`. Startup self-test passed with 1023/1023 in 1146 ms.
+Watchdog death was confirmed in 8177 ms and the fresh recovery succeeded
+in 1026 ms. Post-watchdog self-test passed with 1023/1023. Manual stress
+completed 12/12 cycles in 19872 ms, reason NONE. Post-cycle PSS ranged
+19735–19801 KiB (66 KiB spread). Median warm runtime creation was
+0.826 ms; median ten fixed evaluations was 3.124 ms. No diagnostic
+cleanup failure was reported in this log.
+
+Decision: retain this candidate as the validated local diagnostic baseline
+and stop adding incremental diagnostic features without a demonstrated
+defect or a new test requirement. The successful ordinary lifecycle and
+watchdog recovery do not prove the actual Android rejection, failed-bind,
+filesystem replacement, or cancellation-race paths on this version.
+The memory samples are not a persistent-process leak test or peak usage
+measurement. Publisher authentication and arbitrary-input safety are not
+established. No remote script, playback resolver, client configuration,
+or external-input release gate is enabled. Future authorized integration
+work should have a separate contract and acceptance criteria; the local
+diagnostic baseline is not a production extractor.
