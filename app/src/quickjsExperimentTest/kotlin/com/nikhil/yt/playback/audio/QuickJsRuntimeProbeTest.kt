@@ -1,6 +1,9 @@
 package com.nikhil.yt.playback.audio
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -62,6 +65,69 @@ class QuickJsRuntimeProbeTest {
             QuickJsRuntimeProbe.LocalOutcome.Success(QuickJsRuntimeProbe.LocalValue.Integer(6)),
             QuickJsRuntimeProbe.runLocalFixture(QuickJsRuntimeProbe.LocalFixture.INTEGER),
         )
+    }
+
+    @Test fun integrationCollectsCompleteTypedResultFromActualLocalRuntime() = runBlocking {
+        val result = QuickJsLocalIntegrationContract.collect(QuickJsRuntimeProbe::runLocalFixture)
+        assertTrue(result is QuickJsLocalIntegrationContract.Outcome.Accepted)
+        val accepted = result as QuickJsLocalIntegrationContract.Outcome.Accepted
+        assertEquals(6, accepted.integer)
+        assertTrue(accepted.boolean)
+        assertEquals("local-5", accepted.template)
+        assertEquals("Привет 🌍", accepted.unicode)
+        assertEquals("a\u0000b", accepted.embeddedNul)
+        assertTrue(accepted.elapsedNs >= 0L)
+    }
+
+    @Test fun integrationRejectsWrongTypeOrValueWithoutFurtherEvaluation() = runBlocking {
+        for (invalid in listOf(
+            QuickJsRuntimeProbe.LocalValue.BooleanValue(true),
+            QuickJsRuntimeProbe.LocalValue.Integer(7),
+        )) {
+            var calls = 0
+            val result = QuickJsLocalIntegrationContract.collect {
+                calls++
+                QuickJsRuntimeProbe.LocalOutcome.Success(invalid)
+            }
+            assertEquals(QuickJsLocalIntegrationContract.Outcome.Rejected.INVALID_RESULT, result)
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun integrationDoesNotPublishPartialResultsAfterEngineFailure() = runBlocking {
+        for ((failure, expected) in listOf(
+            QuickJsRuntimeProbe.LocalOutcome.Failure.INTERRUPTED to QuickJsLocalIntegrationContract.Outcome.Rejected.INTERRUPTED,
+            QuickJsRuntimeProbe.LocalOutcome.Failure.ENGINE_ERROR to QuickJsLocalIntegrationContract.Outcome.Rejected.ENGINE_ERROR,
+        )) {
+            var calls = 0
+            val result = QuickJsLocalIntegrationContract.collect { fixture ->
+                calls++
+                if (fixture == QuickJsRuntimeProbe.LocalFixture.INTEGER) {
+                    QuickJsRuntimeProbe.LocalOutcome.Success(QuickJsRuntimeProbe.LocalValue.Integer(6))
+                } else failure
+            }
+            assertEquals(expected, result)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun integrationPropagatesCallerCancellation() = runBlocking {
+        withTimeout(5_000L) {
+            val entered = CompletableDeferred<Unit>()
+            val pending = CompletableDeferred<QuickJsRuntimeProbe.LocalOutcome>()
+            val caller = async {
+                QuickJsLocalIntegrationContract.collect {
+                    entered.complete(Unit)
+                    pending.await()
+                }
+            }
+            try {
+                entered.await()
+            } finally {
+                caller.cancelAndJoin()
+            }
+            assertTrue(caller.isCancelled)
+        }
     }
 
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {

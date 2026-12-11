@@ -387,3 +387,24 @@ established. No remote script, playback resolver, client configuration,
 or external-input release gate is enabled. Future authorized integration
 work should have a separate contract and acceptance criteria; the local
 diagnostic baseline is not a production extractor.
+
+## Local integration consumer acceptance contract (pending CI)
+
+The next phase starts in the JVM test source set only. The validated
+Android diagnostic implementation and production resolver are unchanged.
+A separate consumer collects the existing five fixed local operations,
+checks each exact typed result, and publishes one complete immutable
+record only after all five pass. Engine errors and interruptions are
+distinct closed failures; invalid results fail immediately. A 10-second
+coroutine deadline bounds the batch at suspension points, not a native
+hard deadline. Caller cancellation propagates. The elapsed time records
+the whole local batch, including wrapper initialization, and is not a
+playback performance measurement.
+
+Acceptance criteria for this step: real fixed local runtime completes the
+full typed record, wrong types/values fail closed, engine failures discard
+partial results, and caller cancellation does not publish success.
+The tests run through the existing QuickJsRuntimeProbeTest CI selection.
+The timeout branch itself and Android IPC integration require separate
+verification. The consumer is test-only and does not add worker commands,
+external JS, credentials, network access, or playback integration.
