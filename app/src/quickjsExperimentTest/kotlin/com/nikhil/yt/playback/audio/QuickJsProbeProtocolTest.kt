@@ -126,6 +126,8 @@ class QuickJsProbeProtocolTest {
         val response = setOf(p.ISOLATION_STATUS, p.NONCE)
         assertTrue(p.validReplyKeys(response))
         assertTrue(p.validReplyKeys(response + p.METRICS))
+        assertTrue(p.validReplyKeys(response + p.METRICS + p.LOCAL_RECORD))
+        assertFalse(p.validReplyKeys(response + p.LOCAL_RECORD))
         assertFalse(p.validReplyKeys(response + "url"))
         assertFalse(p.validReplyKeys(response - p.NONCE))
     }
@@ -212,14 +214,15 @@ class QuickJsProbeProtocolTest {
 
     @Test fun successfulDiagnosticRequiresAllContractConditionsTogether() {
         val p = QuickJsProbeProtocol
-        val fields = setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS)
+        val fields = setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS, p.LOCAL_RECORD)
         val metrics = longArrayOf(1, 2, 3, 4, 5, 6, 7)
+        val record = QuickJsRuntimeProbe.LocalFixtureRecord(6, true, "local-5", "Привет 🌍", "a\u0000b").wireBytes()
         fun accepts(
             what: Int = p.RESPONSE, flags: Int = p.EXPECTED,
             sender: Int = 99001, claimed: Int = 99001,
             keys: Set<String> = fields, status: Int = p.HIDDEN,
-            values: LongArray? = metrics,
-        ): Boolean = p.validDiagnosticResult(what, flags, sender, claimed, 10100, keys, status, values)
+            values: LongArray? = metrics, localRecord: ByteArray? = record,
+        ): Boolean = p.validDiagnosticResult(what, flags, sender, claimed, 10100, keys, status, values, localRecord)
         assertTrue(accepts())
         assertTrue(accepts(status = p.ACCESS_DENIED))
         assertFalse(accepts(what = p.WATCHDOG_ARMED))
@@ -233,9 +236,29 @@ class QuickJsProbeProtocolTest {
         assertFalse(accepts(status = p.UNEXPECTED_ACCESS))
         assertFalse(accepts(values = null))
         assertFalse(accepts(values = LongArray(8)))
+        assertFalse(accepts(localRecord = null))
+        assertFalse(accepts(localRecord = record.copyOf(record.size - 1)))
+        assertFalse(accepts(localRecord = record.copyOf(record.size + 1)))
+        for (index in record.indices) {
+            assertFalse(accepts(localRecord = record.copyOf().apply {
+                this[index] = (this[index].toInt() xor 1).toByte()
+            }))
+        }
         for (index in metrics.indices) {
             assertFalse(accepts(values = metrics.copyOf().apply { this[index] = -1 }))
         }
+    }
+
+    @Test fun localRecordPreservesExactTypedWireSchema() {
+        val record = QuickJsRuntimeProbe.LocalFixtureRecord(6, true, "local-5", "Привет 🌍", "a\u0000b")
+        // Fixed expected bytes independently specify the big-endian scalar
+        // fields and modified UTF-8 encoding, including surrogate pair and NUL.
+        val expected = "000000060100076c6f63616c2d350013d09fd180d0b8d0b2d0b5d18220eda0bcedbc8d000461c08062"
+        val actual = record.wireBytes().joinToString("") { "%02x".format(it.toInt() and 255) }
+        assertEquals(expected, actual)
+        assertTrue(QuickJsProbeProtocol.validLocalRecord(record.wireBytes()))
+        assertFalse(QuickJsProbeProtocol.validLocalRecord(record.copy(boolean = false).wireBytes()))
+        assertFalse(QuickJsProbeProtocol.validLocalRecord(record.copy(embeddedNul = "ab").wireBytes()))
     }
 
     @Test fun concurrentDiagnosticsRejectWhileOccupiedAndRecoverAfterCancellation() = runBlocking {

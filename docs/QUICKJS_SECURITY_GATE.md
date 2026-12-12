@@ -421,3 +421,21 @@ budget values before evaluation. These are coroutine tests, not evidence
 that a deadline forcibly interrupts native execution. The Android worker,
 runtime limits, IPC, external-input gate and production resolver are
 unchanged. No additional dependencies are introduced.
+
+## Fixed local IPC result evidence (pending CI)
+
+DEV 48787688952 and TEST 48787688936 at `c8f2f26` succeeded.
+The ordinary isolated self-test now transfers the exact five existing
+local fixture results as a small versioned primitive byte array. The
+worker collects actual typed results from the unchanged fixture source,
+publishes the record only after all values pass, and includes it only
+in a complete successful response. The parent compares the whole record
+against the fixed expected encoding without decoding arbitrary values.
+The previous ordinary success envelope is no longer sufficient for
+success; the request schema, watchdog readiness/rejection envelopes,
+sender/nonce checks, metrics, hard deadline and canary checks are
+unchanged. No additional evaluation or worker request is introduced.
+JVM regressions cover exact encoding, missing/short/long records and
+single-byte mutations. CI and actual Android Binder transport of this
+new success envelope remain to be verified. No remote script execution
+or playback resolver integration is enabled.

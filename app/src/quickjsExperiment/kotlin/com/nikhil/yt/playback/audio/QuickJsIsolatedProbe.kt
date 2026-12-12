@@ -233,6 +233,11 @@ internal object QuickJsIsolatedProbe {
         else result
     }
 
+    private data class ReplyPayload(
+        val isolationStatus: Int, val metrics: LongArray?, val keys: Set<String>,
+        val localRecord: ByteArray?,
+    )
+
     private suspend fun bindAndProbe(
         context: Context, canaryName: String, directoryId: ByteArray, nonce: ByteArray,
         watchdogTest: Boolean,
@@ -286,9 +291,12 @@ internal object QuickJsIsolatedProbe {
                         return@runCatching null
                     }
                     val status = data.getInt(QuickJsProbeProtocol.ISOLATION_STATUS, QuickJsProbeProtocol.NOT_CHECKED)
-                    Triple(status, data.getLongArray(QuickJsProbeProtocol.METRICS), data.keySet().toSet())
+                    ReplyPayload(
+                        status, data.getLongArray(QuickJsProbeProtocol.METRICS), data.keySet().toSet(),
+                        data.getByteArray(QuickJsProbeProtocol.LOCAL_RECORD),
+                    )
                 }.getOrNull() ?: return@Handler true
-                val (isolationStatus, metrics, keys) = payload
+                val (isolationStatus, metrics, keys, localRecord) = payload
                 if (watchdogTest) {
                     // An authenticated, nonce-matched failure is terminal, never
                     // watchdog success. Do not wait for a death that was not armed.
@@ -312,7 +320,7 @@ internal object QuickJsIsolatedProbe {
                 }
                 val passed = QuickJsProbeProtocol.validDiagnosticResult(
                     response.what, response.arg1, response.sendingUid, response.arg2, Process.myUid(),
-                    keys, isolationStatus, metrics,
+                    keys, isolationStatus, metrics, localRecord,
                 )
                 answer.complete(Result(
                     passed,

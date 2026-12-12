@@ -4,6 +4,8 @@ package com.nikhil.yt.playback.audio
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -184,25 +186,56 @@ internal object QuickJsRuntimeProbe {
     internal suspend fun runLocalFixture(fixture: LocalFixture): LocalOutcome =
         captureLocalOutcome { evaluateLocalFixture(fixture) }
 
-    internal suspend fun verifyLocalFixture(fixture: LocalFixture): Boolean {
-        val expected = when (fixture) {
+    private fun expectedLocalValue(fixture: LocalFixture): LocalValue =
+        when (fixture) {
             LocalFixture.INTEGER -> LocalValue.Integer(6)
             LocalFixture.BOOLEAN -> LocalValue.BooleanValue(true)
             LocalFixture.TEMPLATE -> LocalValue.Text("local-5")
             LocalFixture.UNICODE -> LocalValue.Text("Привет 🌍")
             LocalFixture.EMBEDDED_NUL -> LocalValue.Text("a\u0000b")
         }
-        return runLocalFixture(fixture) == LocalOutcome.Success(expected)
-    }
+    internal suspend fun verifyLocalFixture(fixture: LocalFixture): Boolean =
+        runLocalFixture(fixture) == LocalOutcome.Success(expectedLocalValue(fixture))
 
-    internal suspend fun localFixtureContract(): Boolean {
-        for (fixture in LocalFixture.entries) {
-            if (!verifyLocalFixture(fixture)) return false
+    // Fixed local output only. No decoder for arbitrary records is exposed.
+    // DataOutputStream's fixed-width scalars and modified UTF preserve the NUL.
+    internal data class LocalFixtureRecord(
+        val integer: Int, val boolean: Boolean, val template: String,
+        val unicode: String, val embeddedNul: String,
+    ) {
+        fun wireBytes(): ByteArray {
+            val output = ByteArrayOutputStream()
+            DataOutputStream(output).use {
+                it.writeInt(integer)
+                it.writeBoolean(boolean)
+                it.writeUTF(template)
+                it.writeUTF(unicode)
+                it.writeUTF(embeddedNul)
+            }
+            return output.toByteArray()
         }
-        return true
     }
 
-    internal suspend fun runSelfTest(): Int {
+    private suspend fun collectLocalFixtureRecord(): LocalFixtureRecord? {
+        val values = mutableMapOf<LocalFixture, LocalValue>()
+        for (fixture in LocalFixture.entries) {
+            val outcome = runLocalFixture(fixture)
+            if (outcome !is LocalOutcome.Success || outcome.value != expectedLocalValue(fixture)) return null
+            values[fixture] = outcome.value
+        }
+        currentCoroutineContext().ensureActive()
+        return LocalFixtureRecord(
+            (values.getValue(LocalFixture.INTEGER) as LocalValue.Integer).value,
+            (values.getValue(LocalFixture.BOOLEAN) as LocalValue.BooleanValue).value,
+            (values.getValue(LocalFixture.TEMPLATE) as LocalValue.Text).value,
+            (values.getValue(LocalFixture.UNICODE) as LocalValue.Text).value,
+            (values.getValue(LocalFixture.EMBEDDED_NUL) as LocalValue.Text).value,
+        )
+    }
+
+    internal suspend fun localFixtureContract(): Boolean = collectLocalFixtureRecord() != null
+
+    internal suspend fun runSelfTest(onLocalRecord: (LocalFixtureRecord) -> Unit = {}): Int {
         var flags = 0
         // Fail closed: don't perform further JNI operations after a failed gate.
         if (!syntaxAndHostBindings()) return flags
@@ -215,7 +248,8 @@ internal object QuickJsRuntimeProbe {
         flags = flags or QuickJsProbeProtocol.MEMORY
         if (!recoveryAndFreshContexts()) return flags
         flags = flags or QuickJsProbeProtocol.RECOVERY
-        if (!localFixtureContract()) return flags
+        val record = collectLocalFixtureRecord() ?: return flags
+        onLocalRecord(record)
         flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES
         return flags
     }

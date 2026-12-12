@@ -49,6 +49,15 @@ internal object QuickJsProbeProtocol {
     const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY or RECOVERY or LOCAL_FIXTURES
     const val EXPECTED = RUNTIME_REQUIRED or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
+    const val LOCAL_RECORD = "local_fixture_record_v1"
+    // The expected bytes are from the fixed schema, not from a worker response.
+    private val expectedLocalRecord = QuickJsRuntimeProbe.LocalFixtureRecord(
+        6, true, "local-5", "Привет 🌍", "a\u0000b",
+    ).wireBytes()
+
+    fun validLocalRecord(bytes: ByteArray?): Boolean =
+        bytes != null && bytes.size == expectedLocalRecord.size &&
+            MessageDigest.isEqual(bytes, expectedLocalRecord)
     const val CANARY_NAME = "canary_name_v1"
     const val DIRECTORY_ID = "directory_id_v1"
     const val ISOLATION_STATUS = "canary_status_v1"
@@ -89,7 +98,9 @@ internal object QuickJsProbeProtocol {
     fun validRequestKeys(keys: Set<String>): Boolean =
         keys == setOf(CANARY_NAME, DIRECTORY_ID, NONCE)
     fun validReplyKeys(keys: Set<String>): Boolean =
-        keys == setOf(ISOLATION_STATUS, NONCE) || keys == setOf(ISOLATION_STATUS, NONCE, METRICS)
+        keys == setOf(ISOLATION_STATUS, NONCE) ||
+            keys == setOf(ISOLATION_STATUS, NONCE, METRICS) ||
+            keys == setOf(ISOLATION_STATUS, NONCE, METRICS, LOCAL_RECORD)
     fun matchesNonce(expected: ByteArray, actual: ByteArray?): Boolean =
         expected.size == NONCE_BYTES && actual?.size == NONCE_BYTES && MessageDigest.isEqual(expected, actual)
     const val CANARY_PREFIX = "capsule-quickjs-probe-"
@@ -115,12 +126,12 @@ internal object QuickJsProbeProtocol {
     // A successful diagnostic is a complete scalar record, not just a bitmask.
     fun validDiagnosticResult(
         what: Int, flags: Int, sendingUid: Int, claimedUid: Int, ownUid: Int,
-        keys: Set<String>, status: Int, metrics: LongArray?,
+        keys: Set<String>, status: Int, metrics: LongArray?, localRecord: ByteArray?,
     ): Boolean =
         validReplySender(sendingUid, claimedUid, ownUid) &&
             validReply(what, flags, claimedUid, ownUid) &&
-            keys == setOf(ISOLATION_STATUS, NONCE, METRICS) &&
-            canaryDenied(status) && validMetrics(metrics)
+            keys == setOf(ISOLATION_STATUS, NONCE, METRICS, LOCAL_RECORD) &&
+            canaryDenied(status) && validMetrics(metrics) && validLocalRecord(localRecord)
 
 }
 
@@ -152,6 +163,7 @@ class QuickJsIsolatedService : Service() {
             scope.launch {
                 var flags = 0
                 var metrics: LongArray? = null
+                var localRecord: ByteArray? = null
                 var isolationStatus = QuickJsProbeProtocol.NOT_CHECKED
                 try {
                     val isolated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
@@ -178,7 +190,9 @@ class QuickJsIsolatedService : Service() {
                                 }
                                 val before = memorySample()
                                 val cpuStart = Process.getElapsedCpuTime()
-                                val runtimeFlags = QuickJsRuntimeProbe.runSelfTest()
+                                val runtimeFlags = QuickJsRuntimeProbe.runSelfTest { record ->
+                                    localRecord = record.wireBytes()
+                                }
                                 if (runtimeFlags != QuickJsProbeProtocol.RUNTIME_REQUIRED) {
                                     runtimeFlags to null
                                 } else {
@@ -193,7 +207,9 @@ class QuickJsIsolatedService : Service() {
                             }
                             flags = flags or report.first
                             metrics = report.second
-                            if (QuickJsProbeProtocol.validMetrics(metrics)) {
+                            if (QuickJsProbeProtocol.validMetrics(metrics) &&
+                                QuickJsProbeProtocol.validLocalRecord(localRecord)
+                            ) {
                                 flags = flags or QuickJsProbeProtocol.BENCHMARK
                             }
                         }
@@ -211,6 +227,9 @@ class QuickJsIsolatedService : Service() {
                             putInt(QuickJsProbeProtocol.ISOLATION_STATUS, isolationStatus)
                             putByteArray(QuickJsProbeProtocol.NONCE, nonce)
                             metrics?.let { putLongArray(QuickJsProbeProtocol.METRICS, it) }
+                            if (flags == QuickJsProbeProtocol.EXPECTED) {
+                                localRecord?.let { putByteArray(QuickJsProbeProtocol.LOCAL_RECORD, it) }
+                            }
                         }
                     })
                 }
