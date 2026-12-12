@@ -501,3 +501,28 @@ pairs and has regressions for text bounds, duration bounds, wrong JSON types,
 record field order and the full versioned envelope. No new dependencies.
 The production resolver remains untouched and the external-input release
 gate remains closed. Device transport and performance require fresh evidence.
+
+## Experimental Android integration contracts (pending CI/device validation)
+
+Both APK workflows at `dfea3f3` succeeded (DEV #2471, TEST #2548).
+Device log exported 2026-12-12 21:49:49 (ARM64 SDK 37) recorded
+1023/1023 on startup and after watchdog death (8164 ms), recovery in
+1090 ms, and 12/12 stress cycles (20995 ms). Post-cycle PSS was
+20112–20451 KiB. The existing v2 exact-record check passed on device.
+This establishes synthetic diagnostic transport only.
+
+The scalar consumer previously present only in JVM tests is now shared
+with the experimental Android worker. A separate closed metadata batch
+consumer distinguishes invalid results, engine errors, interruption and
+its own coroutine deadline internally. Both batches discard partial
+records, require active callers and exact expected results; metadata
+also requires successful fresh recovery. Scalar worker batch budget
+is 3000 ms; metadata batch budget is 4000 ms. These are suspension-point
+deadlines, not replacement native interrupts. The independent 8000 ms
+worker watchdog, per-runtime CPU/memory bounds and existing v2 wire
+record and bitmask are unchanged. No additional runtime evaluations,
+dependencies, external input or production resolver capability.
+Five new JVM regressions cover unexpected failures, failed recovery,
+deadline cleanup, parent cancellation and invalid budgets. The
+external-input release gate remains closed; device timing, source
+provenance and native audit limitations remain.

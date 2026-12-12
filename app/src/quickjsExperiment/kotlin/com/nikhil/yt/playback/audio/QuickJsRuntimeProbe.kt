@@ -189,7 +189,7 @@ internal object QuickJsRuntimeProbe {
     internal suspend fun runLocalFixture(fixture: LocalFixture): LocalOutcome =
         captureLocalOutcome { evaluateLocalFixture(fixture) }
 
-    private fun expectedLocalValue(fixture: LocalFixture): LocalValue =
+    internal fun expectedLocalValue(fixture: LocalFixture): LocalValue =
         when (fixture) {
             LocalFixture.INTEGER -> LocalValue.Integer(6)
             LocalFixture.BOOLEAN -> LocalValue.BooleanValue(true)
@@ -219,22 +219,15 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    private suspend fun collectLocalFixtureRecord(): LocalFixtureRecord? {
-        val values = mutableMapOf<LocalFixture, LocalValue>()
-        for (fixture in LocalFixture.entries) {
-            val outcome = runLocalFixture(fixture)
-            if (outcome !is LocalOutcome.Success || outcome.value != expectedLocalValue(fixture)) return null
-            values[fixture] = outcome.value
+    private suspend fun collectLocalFixtureRecord(): LocalFixtureRecord? =
+        when (val result = QuickJsLocalIntegrationContract.collect(
+            deadlineMs = 3_000L, evaluate = ::runLocalFixture,
+        )) {
+            is QuickJsLocalIntegrationContract.Outcome.Accepted -> LocalFixtureRecord(
+                result.integer, result.boolean, result.template, result.unicode, result.embeddedNul,
+            )
+            is QuickJsLocalIntegrationContract.Outcome.Rejected -> null
         }
-        currentCoroutineContext().ensureActive()
-        return LocalFixtureRecord(
-            (values.getValue(LocalFixture.INTEGER) as LocalValue.Integer).value,
-            (values.getValue(LocalFixture.BOOLEAN) as LocalValue.BooleanValue).value,
-            (values.getValue(LocalFixture.TEMPLATE) as LocalValue.Text).value,
-            (values.getValue(LocalFixture.UNICODE) as LocalValue.Text).value,
-            (values.getValue(LocalFixture.EMBEDDED_NUL) as LocalValue.Text).value,
-        )
-    }
 
     internal suspend fun localFixtureContract(): Boolean = collectLocalFixtureRecord() != null
 
@@ -320,8 +313,8 @@ internal object QuickJsRuntimeProbe {
     }
 
     // Android self-test uses only the same immutable local fixture catalogue.
-    // No metadata or new request fields cross Binder; publish the existing
-    // scalar record only after this complete metadata check succeeds.
+    // Only the fixed synthetic record crosses Binder after all checks succeed.
+    // No new request fields or external metadata are accepted.
     internal data class MetadataFixtureRecord(
         val valid: LocalMetadata, val unicode: LocalMetadata,
     )
@@ -345,40 +338,11 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    internal suspend fun collectLocalMetadataRecord(): MetadataFixtureRecord? {
-        var valid: LocalMetadata? = null
-        var unicode: LocalMetadata? = null
-        for (fixture in MetadataFixture.entries) {
-            val expected: MetadataOutcome = when (fixture) {
-                MetadataFixture.VALID -> MetadataOutcome.Accepted(
-                    LocalMetadata("Local track", "Local artist", 180000),
-                )
-                MetadataFixture.UNICODE -> MetadataOutcome.Accepted(
-                    LocalMetadata("Музыка 🌍", "Исполнитель", 1),
-                )
-                MetadataFixture.MALFORMED_JSON -> MetadataOutcome.Rejected.ENGINE_ERROR
-                MetadataFixture.MISSING_FIELD, MetadataFixture.EXTRA_FIELD,
-                MetadataFixture.WRONG_TYPE, MetadataFixture.INVALID_DURATION,
-                MetadataFixture.EMPTY_TITLE, MetadataFixture.CONTROL_CHARACTER ->
-                    MetadataOutcome.Rejected.INVALID_METADATA
-            }
-            val actual = readLocalMetadata(fixture)
-            if (actual != expected) return null
-            if (actual is MetadataOutcome.Accepted) {
-                when (fixture) {
-                    MetadataFixture.VALID -> valid = actual.metadata
-                    MetadataFixture.UNICODE -> unicode = actual.metadata
-                    else -> return null
-                }
-            }
+    internal suspend fun collectLocalMetadataRecord(): MetadataFixtureRecord? =
+        when (val result = QuickJsLocalMetadataContract.collect(evaluate = ::readLocalMetadata)) {
+            is QuickJsLocalMetadataContract.Outcome.Accepted -> result.record
+            is QuickJsLocalMetadataContract.Outcome.Rejected -> null
         }
-        // Verify a fresh successful evaluation after the rejected documents.
-        val recovered = readLocalMetadata(MetadataFixture.VALID) ==
-            MetadataOutcome.Accepted(LocalMetadata("Local track", "Local artist", 180000))
-        currentCoroutineContext().ensureActive()
-        if (!recovered) return null
-        return MetadataFixtureRecord(valid ?: return null, unicode ?: return null)
-    }
 
     internal suspend fun localMetadataContract(): Boolean = collectLocalMetadataRecord() != null
 

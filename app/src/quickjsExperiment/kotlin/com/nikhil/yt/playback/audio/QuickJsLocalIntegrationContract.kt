@@ -6,8 +6,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * JVM-only consumer contract for the existing immutable local fixtures.
- * Not an Android worker, remote-script interface, or playback resolver.
+ * Experimental consumer contract for the existing immutable local fixtures.
+ * Used by the isolated diagnostic worker; never a remote-script or playback API.
  */
 internal object QuickJsLocalIntegrationContract {
     private const val BATCH_DEADLINE_MS = 10_000L
@@ -27,7 +27,7 @@ internal object QuickJsLocalIntegrationContract {
         }
     }
 
-    // Test injection is deliberately confined to the JVM test source set.
+    // The evaluator accepts only a closed fixture identifier, never source text.
     suspend fun collect(
         deadlineMs: Long = BATCH_DEADLINE_MS,
         evaluate: suspend (QuickJsRuntimeProbe.LocalFixture) -> QuickJsRuntimeProbe.LocalOutcome,
@@ -47,7 +47,7 @@ internal object QuickJsLocalIntegrationContract {
                     QuickJsRuntimeProbe.LocalOutcome.Failure.ENGINE_ERROR ->
                         return@withTimeoutOrNull Outcome.Rejected.ENGINE_ERROR
                     is QuickJsRuntimeProbe.LocalOutcome.Success -> {
-                        if (outcome.value != expected(fixture)) {
+                        if (outcome.value != QuickJsRuntimeProbe.expectedLocalValue(fixture)) {
                             return@withTimeoutOrNull Outcome.Rejected.INVALID_RESULT
                         }
                         values[fixture] = outcome.value
@@ -67,12 +67,4 @@ internal object QuickJsLocalIntegrationContract {
         } ?: Outcome.Rejected.DEADLINE
     }
 
-    private fun expected(fixture: QuickJsRuntimeProbe.LocalFixture): QuickJsRuntimeProbe.LocalValue =
-        when (fixture) {
-            QuickJsRuntimeProbe.LocalFixture.INTEGER -> QuickJsRuntimeProbe.LocalValue.Integer(6)
-            QuickJsRuntimeProbe.LocalFixture.BOOLEAN -> QuickJsRuntimeProbe.LocalValue.BooleanValue(true)
-            QuickJsRuntimeProbe.LocalFixture.TEMPLATE -> QuickJsRuntimeProbe.LocalValue.Text("local-5")
-            QuickJsRuntimeProbe.LocalFixture.UNICODE -> QuickJsRuntimeProbe.LocalValue.Text("Привет 🌍")
-            QuickJsRuntimeProbe.LocalFixture.EMBEDDED_NUL -> QuickJsRuntimeProbe.LocalValue.Text("a\u0000b")
-        }
 }

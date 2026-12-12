@@ -274,6 +274,81 @@ class QuickJsRuntimeProbeTest {
         assertNull(p.validateLocalMetadata(document("bad\\u0000title")))
     }
 
+    @Test fun metadataConsumerRejectsUnexpectedOutcomesWithoutPartialPublication() = runBlocking {
+        val p = QuickJsRuntimeProbe
+        for ((failure, expected) in listOf(
+            QuickJsRuntimeProbe.MetadataOutcome.Rejected.INTERRUPTED to QuickJsLocalMetadataContract.Outcome.Rejected.INTERRUPTED,
+            QuickJsRuntimeProbe.MetadataOutcome.Rejected.ENGINE_ERROR to QuickJsLocalMetadataContract.Outcome.Rejected.ENGINE_ERROR,
+            QuickJsRuntimeProbe.MetadataOutcome.Rejected.INVALID_METADATA to QuickJsLocalMetadataContract.Outcome.Rejected.INVALID_RESULT,
+        )) {
+            var calls = 0
+            val result = QuickJsLocalMetadataContract.collect { fixture ->
+                calls++
+                if (fixture == QuickJsRuntimeProbe.MetadataFixture.VALID) p.readLocalMetadata(fixture) else failure
+            }
+            assertEquals(expected, result)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun metadataConsumerRejectsFailedRecoveryAfterCompleteBatch() = runBlocking {
+        var calls = 0
+        val p = QuickJsRuntimeProbe
+        val result = QuickJsLocalMetadataContract.collect { fixture ->
+            calls++
+            if (calls > QuickJsRuntimeProbe.MetadataFixture.entries.size)
+                QuickJsRuntimeProbe.MetadataOutcome.Rejected.INTERRUPTED
+            else p.readLocalMetadata(fixture)
+        }
+        assertEquals(QuickJsLocalMetadataContract.Outcome.Rejected.INTERRUPTED, result)
+        assertEquals(QuickJsRuntimeProbe.MetadataFixture.entries.size + 1, calls)
+    }
+
+    @Test fun metadataConsumerDeadlineDiscardsPartialResultsAndRecovers() = runBlocking {
+        var cleaned = false
+        val result = QuickJsLocalMetadataContract.collect(deadlineMs = 250L) { fixture ->
+            if (fixture == QuickJsRuntimeProbe.MetadataFixture.VALID)
+                QuickJsRuntimeProbe.MetadataOutcome.Accepted(
+                    QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
+                )
+            else try {
+                awaitCancellation()
+            } finally {
+                cleaned = true
+            }
+        }
+        assertEquals(QuickJsLocalMetadataContract.Outcome.Rejected.DEADLINE, result)
+        assertTrue(cleaned)
+        assertTrue(QuickJsLocalMetadataContract.collect(evaluate = QuickJsRuntimeProbe::readLocalMetadata)
+            is QuickJsLocalMetadataContract.Outcome.Accepted)
+    }
+
+    @Test fun metadataConsumerDoesNotSwallowParentDeadline() = runBlocking {
+        var published = false
+        val result = withTimeoutOrNull(250L) {
+            QuickJsLocalMetadataContract.collect { awaitCancellation() }
+            published = true
+        }
+        assertNull(result)
+        assertTrue(!published)
+    }
+
+    @Test fun metadataConsumerRejectsInvalidBudgetsBeforeEvaluation() = runBlocking {
+        for (invalid in listOf(Long.MIN_VALUE, -1L, 0L, 4001L, Long.MAX_VALUE)) {
+            var evaluated = false
+            var rejected = false
+            try {
+                QuickJsLocalMetadataContract.collect(deadlineMs = invalid) {
+                    evaluated = true
+                    QuickJsRuntimeProbe.MetadataOutcome.Rejected.ENGINE_ERROR
+                }
+            } catch (_: IllegalArgumentException) {
+                rejected = true
+            }
+            assertTrue(rejected && !evaluated)
+        }
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }
