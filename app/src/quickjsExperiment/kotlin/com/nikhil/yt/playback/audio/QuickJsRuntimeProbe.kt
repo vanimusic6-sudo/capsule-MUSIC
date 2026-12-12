@@ -378,6 +378,26 @@ internal object QuickJsRuntimeProbe {
 
     internal suspend fun localMetadataContract(): Boolean = collectLocalMetadataRecord() != null
 
+    internal suspend fun readLocalTrack(fixture: QuickJsLocalTrackContract.Fixture): QuickJsLocalTrackContract.Outcome {
+        val outcome = captureLocalOutcome {
+            withRuntime { runtime ->
+                LocalValue.Text(runtime.evaluate<String>(QuickJsLocalTrackContract.source(fixture)))
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        return when (outcome) {
+            LocalOutcome.Failure.INTERRUPTED -> QuickJsLocalTrackContract.Outcome.Rejected.INTERRUPTED
+            LocalOutcome.Failure.ENGINE_ERROR -> QuickJsLocalTrackContract.Outcome.Rejected.ENGINE_ERROR
+            is LocalOutcome.Success -> {
+                val track = (outcome.value as? LocalValue.Text)?.let {
+                    QuickJsLocalTrackContract.validate(it.value)
+                }
+                if (track == null) QuickJsLocalTrackContract.Outcome.Rejected.INVALID_TRACK
+                else QuickJsLocalTrackContract.Outcome.Accepted(track)
+            }
+        }
+    }
+
     internal suspend fun runSelfTest(onLocalRecord: (DiagnosticRecord) -> Unit = {}): Int {
         var flags = 0
         // Fail closed: don't perform further JNI operations after a failed gate.
@@ -393,6 +413,8 @@ internal object QuickJsRuntimeProbe {
         flags = flags or QuickJsProbeProtocol.RECOVERY
         val record = collectLocalFixtureRecord() ?: return flags
         val metadata = collectLocalMetadataRecord() ?: return flags
+        if (QuickJsLocalTrackContract.collect(evaluate = ::readLocalTrack)
+            !is QuickJsLocalTrackContract.Batch.Accepted) return flags
         currentCoroutineContext().ensureActive()
         onLocalRecord(DiagnosticRecord(record, metadata))
         flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES

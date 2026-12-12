@@ -379,6 +379,74 @@ class QuickJsRuntimeProbeTest {
         assertTrue(p.localMetadataContract())
     }
 
+    @Test fun localAudioAndVideoDescriptionsMatchTypedReference() = runBlocking {
+        val c = QuickJsLocalTrackContract
+        for (fixture in QuickJsLocalTrackContract.Fixture.entries) {
+            assertEquals(fixture.name, c.expected(fixture), c.reference(fixture))
+            assertEquals(fixture.name, c.expected(fixture), QuickJsRuntimeProbe.readLocalTrack(fixture))
+        }
+        assertEquals(
+            QuickJsLocalTrackContract.Batch.Accepted(
+                QuickJsLocalTrackContract.Track.Audio(QuickJsLocalTrackContract.Codec.OPUS, 128000, 48000, 2),
+                QuickJsLocalTrackContract.Track.Video(QuickJsLocalTrackContract.Codec.VP9, 2000000, 1280, 720, 30),
+            ),
+            c.collect(evaluate = QuickJsRuntimeProbe::readLocalTrack),
+        )
+    }
+
+    @Test fun localTrackBatchNeverPublishesPartialOrMismatchedResults() = runBlocking {
+        val c = QuickJsLocalTrackContract
+        var calls = 0
+        val result = c.collect { fixture ->
+            calls++
+            if (fixture == QuickJsLocalTrackContract.Fixture.VIDEO)
+                c.expected(QuickJsLocalTrackContract.Fixture.AUDIO)
+            else c.expected(fixture)
+        }
+        assertEquals(QuickJsLocalTrackContract.Batch.Rejected.MISMATCH, result)
+        assertEquals(2, calls)
+        var recoveryCalls = 0
+        val failedRecovery = c.collect { fixture ->
+            recoveryCalls++
+            if (recoveryCalls > QuickJsLocalTrackContract.Fixture.entries.size)
+                QuickJsLocalTrackContract.Outcome.Rejected.INTERRUPTED
+            else c.expected(fixture)
+        }
+        assertEquals(QuickJsLocalTrackContract.Batch.Rejected.INTERRUPTED, failedRecovery)
+    }
+
+    @Test fun localTrackBatchDeadlineAndParentCancellationStayDistinct() = runBlocking {
+        val c = QuickJsLocalTrackContract
+        var cleaned = false
+        val timed = c.collect(deadlineMs = 250L) { fixture ->
+            if (fixture == QuickJsLocalTrackContract.Fixture.AUDIO) c.expected(fixture)
+            else try { awaitCancellation() } finally { cleaned = true }
+        }
+        assertEquals(QuickJsLocalTrackContract.Batch.Rejected.DEADLINE, timed)
+        assertTrue(cleaned)
+        var returned = false
+        val cancelled = withTimeoutOrNull(250L) {
+            c.collect { awaitCancellation() }
+            returned = true
+        }
+        assertNull(cancelled)
+        assertTrue(!returned)
+    }
+
+    @Test fun localTrackValidationRejectsUnexpectedShapesAndNumericBounds() {
+        val c = QuickJsLocalTrackContract
+        fun audio(rate: String, channels: String, bitrate: String) =
+            """{"kind":"audio","codec":"opus","bitrate":$bitrate,"sampleRate":$rate,"channels":$channels}"""
+        assertNull(c.validate(audio("48000", "0", "128000")))
+        assertNull(c.validate(audio("48000", "9", "128000")))
+        assertNull(c.validate(audio("192001", "2", "128000")))
+        assertNull(c.validate(audio("48000", "2", "100000001")))
+        assertNull(c.validate(audio("48000", "2", "1.5")))
+        assertNull(c.validate(audio("48000", "2", "true")))
+        assertNull(c.validate("[]"))
+        assertNull(c.validate(" ".repeat(1025)))
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

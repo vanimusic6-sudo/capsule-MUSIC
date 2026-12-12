@@ -547,3 +547,26 @@ deadline must be rechecked. The v2 IPC payload and expected mask are
 unchanged. No external documents or executable input, stream URLs,
 credentials, new IPC requests, dependency changes or resolver integration
 are introduced. The external-input release gate remains closed.
+
+## Closed synthetic track descriptions (pending CI/device validation)
+
+At `f8bcce2` both DEV #2473 (48990494512) and TEST #2550
+(48990494457) succeeded. The isolated diagnostic now includes a
+separate typed track-description batch, using immutable synthetic
+audio (Opus) and video (VP9) descriptions. The exact schema includes
+bitrate, sample rate/channel count or dimensions/frame rate, with
+closed fixture-specific codec and numeric bounds. The Kotlin and
+QuickJS paths must match fixed expected values; wrong types, extra
+fields, invalid bounds, unknown codecs, malformed documents and failed
+fresh recovery reject the batch. The shared validation and the small
+fixture catalogue do not establish production format support.
+
+The batch has a 2000 ms coroutine deadline and adds nine fresh runtime
+evaluations including recovery; the existing 8000 ms independent
+worker watchdog and runtime limits are unchanged. The v2 diagnostic
+wire record is unchanged: track results are checked within the worker,
+not transported as separate evidence. Four new JVM regression tests
+cover typed results, mismatches, recovery, cancellation and bounds.
+No new dependencies, external input, URL resolution, playback or
+credential access is introduced. Device timing and the existing
+external-input security release gate remain open.
