@@ -310,6 +310,33 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
+    // Android self-test uses only the same immutable local fixture catalogue.
+    // No metadata or new request fields cross Binder; publish the existing
+    // scalar record only after this complete metadata check succeeds.
+    internal suspend fun localMetadataContract(): Boolean {
+        for (fixture in MetadataFixture.entries) {
+            val expected: MetadataOutcome = when (fixture) {
+                MetadataFixture.VALID -> MetadataOutcome.Accepted(
+                    LocalMetadata("Local track", "Local artist", 180000),
+                )
+                MetadataFixture.UNICODE -> MetadataOutcome.Accepted(
+                    LocalMetadata("Музыка 🌍", "Исполнитель", 1),
+                )
+                MetadataFixture.MALFORMED_JSON -> MetadataOutcome.Rejected.ENGINE_ERROR
+                MetadataFixture.MISSING_FIELD, MetadataFixture.EXTRA_FIELD,
+                MetadataFixture.WRONG_TYPE, MetadataFixture.INVALID_DURATION,
+                MetadataFixture.EMPTY_TITLE, MetadataFixture.CONTROL_CHARACTER ->
+                    MetadataOutcome.Rejected.INVALID_METADATA
+            }
+            if (readLocalMetadata(fixture) != expected) return false
+        }
+        // Verify a fresh successful evaluation after the rejected documents.
+        val recovered = readLocalMetadata(MetadataFixture.VALID) ==
+            MetadataOutcome.Accepted(LocalMetadata("Local track", "Local artist", 180000))
+        currentCoroutineContext().ensureActive()
+        return recovered
+    }
+
     internal suspend fun runSelfTest(onLocalRecord: (LocalFixtureRecord) -> Unit = {}): Int {
         var flags = 0
         // Fail closed: don't perform further JNI operations after a failed gate.
@@ -324,6 +351,8 @@ internal object QuickJsRuntimeProbe {
         if (!recoveryAndFreshContexts()) return flags
         flags = flags or QuickJsProbeProtocol.RECOVERY
         val record = collectLocalFixtureRecord() ?: return flags
+        if (!localMetadataContract()) return flags
+        currentCoroutineContext().ensureActive()
         onLocalRecord(record)
         flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES
         return flags

@@ -219,6 +219,23 @@ class QuickJsRuntimeProbeTest {
             is QuickJsRuntimeProbe.MetadataOutcome.Accepted)
     }
 
+    @Test fun isolatedSelfTestMetadataGateChecksAllLocalFixturesAndRecovery() = runBlocking {
+        assertTrue(QuickJsRuntimeProbe.localMetadataContract())
+    }
+
+    @Test fun metadataGatePropagatesCancellationAndFreshGateWorks() = runBlocking {
+        val cancelled = Job(coroutineContext[Job])
+        cancelled.cancel()
+        var propagated = false
+        try {
+            withContext(cancelled) { QuickJsRuntimeProbe.localMetadataContract() }
+        } catch (_: CancellationException) {
+            propagated = true
+        }
+        assertTrue("Cancellation must not publish metadata gate success", propagated)
+        assertTrue(QuickJsRuntimeProbe.localMetadataContract())
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

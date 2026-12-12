@@ -463,3 +463,20 @@ No existing self-test, startup, IPC, worker commands or playback
 resolver is changed. The new operation is not called by the Android
 worker and has no external data or script entrypoint. This is a local
 metadata prototype, not a production stream extractor.
+
+## Isolated worker metadata gate (pending CI and device validation)
+
+DEV 48942033496 (#2469) and TEST 48942033498 (#2546) at `bca6e3b`
+completed successfully. The ordinary isolated self-test now checks all nine
+fixed metadata documents and repeats a valid document after the rejected
+cases. The existing LOCAL_FIXTURES flag and scalar record are published
+only when both fixed scalar and metadata checks succeed. No protocol
+fields, accepted request types, expected bitmask or watchdog deadlines
+change. The metadata remains inside the isolated worker; no actual media
+records, external documents, credentials, URLs or scripts enter this path.
+The JVM regression exercises the same gate and verifies propagation of
+caller cancellation and fresh recovery. It does not establish Android
+native cancellation behavior. Ten additional fresh runtime evaluations
+increase diagnostic-only work; verify elapsed time and PSS on the physical
+device before accepting the change. Production playback, dependencies and
+the external-input release gate remain unchanged.
