@@ -184,6 +184,41 @@ class QuickJsRuntimeProbeTest {
         }
     }
 
+    @Test fun localMetadataExtractionProducesBoundedTypedFields() = runBlocking {
+        val p = QuickJsRuntimeProbe
+        assertEquals(
+            QuickJsRuntimeProbe.MetadataOutcome.Accepted(
+                QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
+            ),
+            p.readLocalMetadata(QuickJsRuntimeProbe.MetadataFixture.VALID),
+        )
+        assertEquals(
+            QuickJsRuntimeProbe.MetadataOutcome.Accepted(
+                QuickJsRuntimeProbe.LocalMetadata("Музыка 🌍", "Исполнитель", 1),
+            ),
+            p.readLocalMetadata(QuickJsRuntimeProbe.MetadataFixture.UNICODE),
+        )
+    }
+
+    @Test fun localMetadataRejectsInvalidSchemaAndRecoversAfterMalformedJson() = runBlocking {
+        val p = QuickJsRuntimeProbe
+        for (fixture in listOf(
+            QuickJsRuntimeProbe.MetadataFixture.MISSING_FIELD,
+            QuickJsRuntimeProbe.MetadataFixture.EXTRA_FIELD,
+            QuickJsRuntimeProbe.MetadataFixture.WRONG_TYPE,
+            QuickJsRuntimeProbe.MetadataFixture.INVALID_DURATION,
+            QuickJsRuntimeProbe.MetadataFixture.EMPTY_TITLE,
+            QuickJsRuntimeProbe.MetadataFixture.CONTROL_CHARACTER,
+        )) {
+            assertEquals(fixture.name, QuickJsRuntimeProbe.MetadataOutcome.Rejected.INVALID_METADATA,
+                p.readLocalMetadata(fixture))
+        }
+        assertEquals(QuickJsRuntimeProbe.MetadataOutcome.Rejected.ENGINE_ERROR,
+            p.readLocalMetadata(QuickJsRuntimeProbe.MetadataFixture.MALFORMED_JSON))
+        assertTrue(p.readLocalMetadata(QuickJsRuntimeProbe.MetadataFixture.VALID)
+            is QuickJsRuntimeProbe.MetadataOutcome.Accepted)
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

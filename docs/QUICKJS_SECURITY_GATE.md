@@ -439,3 +439,27 @@ JVM regressions cover exact encoding, missing/short/long records and
 single-byte mutations. CI and actual Android Binder transport of this
 new success envelope remain to be verified. No remote script execution
 or playback resolver integration is enabled.
+
+## Local IPC checkpoint and bounded metadata experiment (pending CI)
+
+DEV 48936961775 and TEST 48936961787 at `86830ed` completed
+successfully (DEV 2468). ARM64 SDK 37 device log exported
+2026-12-12 13:27:31: startup flags 1023/1023, watchdog death 8223 ms,
+recovery 1155 ms, post-watchdog flags 1023/1023, stress 12/12 in
+20343 ms. Post-cycle PSS 19872–19947 KiB. Successful diagnostic
+responses require the fixed typed record, so this validates its
+ordinary Android transport. It does not establish arbitrary-input
+safety, all failure paths, peak usage or persistent-process leak freedom.
+
+A separate experimental metadata operation accepts only an enum of
+bundled synthetic JSON documents. QuickJS parses the fixed documents;
+the Kotlin consumer accepts only bounded title, artist and integer
+duration fields with an exact schema, rejects control characters,
+empty text and invalid types, and trims accepted text. Malformed JSON
+returns a closed engine failure; cancellation propagates. The existing
+JSON serialization dependency is reused. The JVM regressions cover
+valid and Unicode metadata, schema errors, malformed JSON and recovery.
+No existing self-test, startup, IPC, worker commands or playback
+resolver is changed. The new operation is not called by the Android
+worker and has no external data or script entrypoint. This is a local
+metadata prototype, not a production stream extractor.

@@ -12,6 +12,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Experimental compatibility probe: only immutable, bundled synthetic fixtures.
@@ -234,6 +237,78 @@ internal object QuickJsRuntimeProbe {
     }
 
     internal suspend fun localFixtureContract(): Boolean = collectLocalFixtureRecord() != null
+
+    // Separate experimental metadata operation: only these bundled documents.
+    // No script, URL, credential, playback identifier or arbitrary JSON argument.
+    internal enum class MetadataFixture {
+        VALID, UNICODE, MISSING_FIELD, EXTRA_FIELD, WRONG_TYPE,
+        INVALID_DURATION, EMPTY_TITLE, CONTROL_CHARACTER, MALFORMED_JSON
+    }
+
+    internal data class LocalMetadata(
+        val title: String, val artist: String, val durationMs: Int,
+    )
+
+    internal sealed interface MetadataOutcome {
+        data class Accepted(val metadata: LocalMetadata) : MetadataOutcome
+        enum class Rejected : MetadataOutcome { INVALID_METADATA, ENGINE_ERROR, INTERRUPTED }
+    }
+
+    private fun metadataSource(fixture: MetadataFixture): String = when (fixture) {
+        MetadataFixture.VALID -> """JSON.stringify(JSON.parse('{"title":"  Local track  ","artist":"Local artist","durationMs":180000}'))"""
+        MetadataFixture.UNICODE -> """JSON.stringify(JSON.parse('{"title":"Музыка 🌍","artist":"Исполнитель","durationMs":1}'))"""
+        MetadataFixture.MISSING_FIELD -> """JSON.stringify(JSON.parse('{"title":"Local track","durationMs":180000}'))"""
+        MetadataFixture.EXTRA_FIELD -> """JSON.stringify(JSON.parse('{"title":"Local track","artist":"Local artist","durationMs":180000,"extra":true}'))"""
+        MetadataFixture.WRONG_TYPE -> """JSON.stringify(JSON.parse('{"title":"Local track","artist":"Local artist","durationMs":"180000"}'))"""
+        MetadataFixture.INVALID_DURATION -> """JSON.stringify(JSON.parse('{"title":"Local track","artist":"Local artist","durationMs":-1}'))"""
+        MetadataFixture.EMPTY_TITLE -> """JSON.stringify(JSON.parse('{"title":"   ","artist":"Local artist","durationMs":180000}'))"""
+        MetadataFixture.CONTROL_CHARACTER -> """JSON.stringify(JSON.parse('{"title":"bad\\u0000title","artist":"Local artist","durationMs":180000}'))"""
+        MetadataFixture.MALFORMED_JSON -> """JSON.stringify(JSON.parse('{"title":'))"""
+    }
+
+    // Only the exact bounded scalar schema is accepted; no coercion of strings,
+    // numbers or objects. This function consumes local synthetic output only.
+    private fun validateLocalMetadata(output: String): LocalMetadata? {
+        if (output.length !in 1..2048) return null
+        val data = try {
+            Json.parseToJsonElement(output) as? JsonObject ?: return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (data.keys != setOf("title", "artist", "durationMs")) return null
+        fun textField(name: String): String? {
+            val value = data[name] as? JsonPrimitive ?: return null
+            if (!value.isString) return null
+            val raw = value.content
+            if (raw.length !in 1..128 || raw.any { it.isISOControl() }) return null
+            return raw.trim().takeIf { it.isNotEmpty() }
+        }
+        val title = textField("title") ?: return null
+        val artist = textField("artist") ?: return null
+        val duration = data["durationMs"] as? JsonPrimitive ?: return null
+        if (duration.isString) return null
+        val durationMs = duration.content.toIntOrNull()?.takeIf { it in 1..86_400_000 } ?: return null
+        return LocalMetadata(title, artist, durationMs)
+    }
+
+    internal suspend fun readLocalMetadata(fixture: MetadataFixture): MetadataOutcome {
+        val outcome = captureLocalOutcome {
+            withRuntime { runtime ->
+                LocalValue.Text(runtime.evaluate<String>(metadataSource(fixture)))
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        return when (outcome) {
+            LocalOutcome.Failure.INTERRUPTED -> MetadataOutcome.Rejected.INTERRUPTED
+            LocalOutcome.Failure.ENGINE_ERROR -> MetadataOutcome.Rejected.ENGINE_ERROR
+            is LocalOutcome.Success -> {
+                val text = outcome.value as? LocalValue.Text
+                val metadata = text?.let { validateLocalMetadata(it.value) }
+                if (metadata == null) MetadataOutcome.Rejected.INVALID_METADATA
+                else MetadataOutcome.Accepted(metadata)
+            }
+        }
+    }
 
     internal suspend fun runSelfTest(onLocalRecord: (LocalFixtureRecord) -> Unit = {}): Int {
         var flags = 0
