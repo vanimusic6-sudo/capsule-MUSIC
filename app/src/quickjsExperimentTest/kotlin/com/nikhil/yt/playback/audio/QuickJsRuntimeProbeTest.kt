@@ -209,6 +209,11 @@ class QuickJsRuntimeProbeTest {
             QuickJsRuntimeProbe.MetadataFixture.INVALID_DURATION,
             QuickJsRuntimeProbe.MetadataFixture.EMPTY_TITLE,
             QuickJsRuntimeProbe.MetadataFixture.CONTROL_CHARACTER,
+            QuickJsRuntimeProbe.MetadataFixture.NON_OBJECT,
+            QuickJsRuntimeProbe.MetadataFixture.NULL_FIELD,
+            QuickJsRuntimeProbe.MetadataFixture.FRACTIONAL_DURATION,
+            QuickJsRuntimeProbe.MetadataFixture.OVERSIZE_TITLE,
+            QuickJsRuntimeProbe.MetadataFixture.NESTED_FIELD,
         )) {
             assertEquals(fixture.name, QuickJsRuntimeProbe.MetadataOutcome.Rejected.INVALID_METADATA,
                 p.readLocalMetadata(fixture))
@@ -347,6 +352,31 @@ class QuickJsRuntimeProbeTest {
             }
             assertTrue(rejected && !evaluated)
         }
+    }
+
+    @Test fun fixedMetadataParsersMatchIndependentExpectedOutcomes() = runBlocking {
+        val p = QuickJsRuntimeProbe
+        for (fixture in QuickJsRuntimeProbe.MetadataFixture.entries) {
+            val reference = p.referenceLocalMetadata(fixture)
+            assertTrue(fixture.name, QuickJsLocalMetadataContract.referenceMatches(fixture, reference))
+            assertEquals(fixture.name, reference, p.readLocalMetadata(fixture))
+        }
+    }
+
+    @Test fun shadowComparisonRejectsAnIncorrectButWellTypedValue() = runBlocking {
+        val p = QuickJsRuntimeProbe
+        var calls = 0
+        val wrong = QuickJsRuntimeProbe.MetadataOutcome.Accepted(
+            QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180001),
+        )
+        assertTrue(!QuickJsLocalMetadataContract.referenceMatches(QuickJsRuntimeProbe.MetadataFixture.VALID, wrong))
+        val result = QuickJsLocalMetadataContract.collect {
+            calls++
+            wrong
+        }
+        assertEquals(QuickJsLocalMetadataContract.Outcome.Rejected.INVALID_RESULT, result)
+        assertEquals(1, calls)
+        assertTrue(p.localMetadataContract())
     }
 
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {

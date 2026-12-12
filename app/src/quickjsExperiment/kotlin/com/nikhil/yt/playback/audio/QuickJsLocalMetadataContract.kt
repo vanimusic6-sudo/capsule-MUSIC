@@ -16,7 +16,7 @@ internal object QuickJsLocalMetadataContract {
     sealed interface Outcome {
         data class Accepted(val record: MetadataFixtureRecord) : Outcome
         enum class Rejected : Outcome {
-            INTERRUPTED, ENGINE_ERROR, INVALID_RESULT, DEADLINE
+            INTERRUPTED, ENGINE_ERROR, INVALID_RESULT, DEADLINE, REFERENCE_MISMATCH
         }
     }
 
@@ -26,9 +26,15 @@ internal object QuickJsLocalMetadataContract {
         MetadataFixture.MALFORMED_JSON -> MetadataOutcome.Rejected.ENGINE_ERROR
         MetadataFixture.MISSING_FIELD, MetadataFixture.EXTRA_FIELD,
         MetadataFixture.WRONG_TYPE, MetadataFixture.INVALID_DURATION,
-        MetadataFixture.EMPTY_TITLE, MetadataFixture.CONTROL_CHARACTER ->
+        MetadataFixture.EMPTY_TITLE, MetadataFixture.CONTROL_CHARACTER,
+        MetadataFixture.NON_OBJECT, MetadataFixture.NULL_FIELD,
+        MetadataFixture.FRACTIONAL_DURATION, MetadataFixture.OVERSIZE_TITLE,
+        MetadataFixture.NESTED_FIELD ->
             MetadataOutcome.Rejected.INVALID_METADATA
     }
+
+    internal fun referenceMatches(fixture: MetadataFixture, actual: MetadataOutcome): Boolean =
+        actual == expected(fixture)
 
     private fun rejection(actual: MetadataOutcome): Outcome.Rejected = when (actual) {
         MetadataOutcome.Rejected.INTERRUPTED -> Outcome.Rejected.INTERRUPTED
@@ -49,9 +55,12 @@ internal object QuickJsLocalMetadataContract {
             var unicode: LocalMetadata? = null
             for (fixture in MetadataFixture.entries) {
                 currentCoroutineContext().ensureActive()
+                val reference = QuickJsRuntimeProbe.referenceLocalMetadata(fixture)
+                if (!referenceMatches(fixture, reference))
+                    return@withTimeoutOrNull Outcome.Rejected.REFERENCE_MISMATCH
                 val actual = evaluate(fixture)
                 currentCoroutineContext().ensureActive()
-                if (actual != expected(fixture)) return@withTimeoutOrNull rejection(actual)
+                if (actual != reference) return@withTimeoutOrNull rejection(actual)
                 if (actual is MetadataOutcome.Accepted) {
                     when (fixture) {
                         MetadataFixture.VALID -> valid = actual.metadata

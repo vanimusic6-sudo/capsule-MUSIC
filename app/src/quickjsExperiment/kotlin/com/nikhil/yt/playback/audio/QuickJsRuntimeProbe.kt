@@ -235,7 +235,8 @@ internal object QuickJsRuntimeProbe {
     // No script, URL, credential, playback identifier or arbitrary JSON argument.
     internal enum class MetadataFixture {
         VALID, UNICODE, MISSING_FIELD, EXTRA_FIELD, WRONG_TYPE,
-        INVALID_DURATION, EMPTY_TITLE, CONTROL_CHARACTER, MALFORMED_JSON
+        INVALID_DURATION, EMPTY_TITLE, CONTROL_CHARACTER, MALFORMED_JSON,
+        NON_OBJECT, NULL_FIELD, FRACTIONAL_DURATION, OVERSIZE_TITLE, NESTED_FIELD
     }
 
     internal data class LocalMetadata(
@@ -247,16 +248,43 @@ internal object QuickJsRuntimeProbe {
         enum class Rejected : MetadataOutcome { INVALID_METADATA, ENGINE_ERROR, INTERRUPTED }
     }
 
-    private fun metadataSource(fixture: MetadataFixture): String = when (fixture) {
-        MetadataFixture.VALID -> """JSON.stringify(JSON.parse('{"title":"  Local track  ","artist":"Local artist","durationMs":180000}'))"""
-        MetadataFixture.UNICODE -> """JSON.stringify(JSON.parse('{"title":"Музыка 🌍","artist":"Исполнитель","durationMs":1}'))"""
-        MetadataFixture.MISSING_FIELD -> """JSON.stringify(JSON.parse('{"title":"Local track","durationMs":180000}'))"""
-        MetadataFixture.EXTRA_FIELD -> """JSON.stringify(JSON.parse('{"title":"Local track","artist":"Local artist","durationMs":180000,"extra":true}'))"""
-        MetadataFixture.WRONG_TYPE -> """JSON.stringify(JSON.parse('{"title":"Local track","artist":"Local artist","durationMs":"180000"}'))"""
-        MetadataFixture.INVALID_DURATION -> """JSON.stringify(JSON.parse('{"title":"Local track","artist":"Local artist","durationMs":-1}'))"""
-        MetadataFixture.EMPTY_TITLE -> """JSON.stringify(JSON.parse('{"title":"   ","artist":"Local artist","durationMs":180000}'))"""
-        MetadataFixture.CONTROL_CHARACTER -> """JSON.stringify(JSON.parse('{"title":"bad\\u0000title","artist":"Local artist","durationMs":180000}'))"""
-        MetadataFixture.MALFORMED_JSON -> """JSON.stringify(JSON.parse('{"title":'))"""
+    // The only documents admitted to either parser are this closed local catalogue.
+    // These are synthetic data, not player scripts or network responses.
+    private fun metadataDocument(fixture: MetadataFixture): String = when (fixture) {
+        MetadataFixture.VALID -> """{"title":"  Local track  ","artist":"Local artist","durationMs":180000}"""
+        MetadataFixture.UNICODE -> """{"title":"Музыка 🌍","artist":"Исполнитель","durationMs":1}"""
+        MetadataFixture.MISSING_FIELD -> """{"title":"Local track","durationMs":180000}"""
+        MetadataFixture.EXTRA_FIELD -> """{"title":"Local track","artist":"Local artist","durationMs":180000,"extra":true}"""
+        MetadataFixture.WRONG_TYPE -> """{"title":"Local track","artist":"Local artist","durationMs":"180000"}"""
+        MetadataFixture.INVALID_DURATION -> """{"title":"Local track","artist":"Local artist","durationMs":-1}"""
+        MetadataFixture.EMPTY_TITLE -> """{"title":"   ","artist":"Local artist","durationMs":180000}"""
+        MetadataFixture.CONTROL_CHARACTER -> """{"title":"bad\u0000title","artist":"Local artist","durationMs":180000}"""
+        MetadataFixture.NON_OBJECT -> """[{"title":"Local track","artist":"Local artist","durationMs":180000}]"""
+        MetadataFixture.NULL_FIELD -> """{"title":null,"artist":"Local artist","durationMs":180000}"""
+        MetadataFixture.FRACTIONAL_DURATION -> """{"title":"Local track","artist":"Local artist","durationMs":1.5}"""
+        MetadataFixture.OVERSIZE_TITLE -> """{"title":"${"a".repeat(129)}","artist":"Local artist","durationMs":180000}"""
+        MetadataFixture.NESTED_FIELD -> """{"title":{"text":"Local track"},"artist":"Local artist","durationMs":180000}"""
+        MetadataFixture.MALFORMED_JSON -> """{"title":"""
+    }
+
+    private fun metadataSource(fixture: MetadataFixture): String {
+        // JSON string literal encoding preserves the exact fixed document.
+        // No API accepts arbitrary text to evaluate.
+        val literal = JsonPrimitive(metadataDocument(fixture)).toString()
+        return "JSON.stringify(JSON.parse($literal))"
+    }
+
+    // Kotlin's parser sees the original fixture, not the output of QuickJS.
+    // Both paths share the same strict scalar validation after parsing.
+    internal fun referenceLocalMetadata(fixture: MetadataFixture): MetadataOutcome {
+        val element = try {
+            Json.parseToJsonElement(metadataDocument(fixture))
+        } catch (_: IllegalArgumentException) {
+            return MetadataOutcome.Rejected.ENGINE_ERROR
+        }
+        val metadata = (element as? JsonObject)?.let(::validateMetadataObject)
+        return if (metadata == null) MetadataOutcome.Rejected.INVALID_METADATA
+        else MetadataOutcome.Accepted(metadata)
     }
 
     // Only the exact bounded scalar schema is accepted; no coercion of strings,
@@ -270,6 +298,10 @@ internal object QuickJsRuntimeProbe {
         } catch (_: IllegalArgumentException) {
             return null
         }
+        return validateMetadataObject(data)
+    }
+
+    private fun validateMetadataObject(data: JsonObject): LocalMetadata? {
         if (data.keys != setOf("title", "artist", "durationMs")) return null
         fun textField(name: String): String? {
             val value = data[name] as? JsonPrimitive ?: return null

@@ -526,3 +526,24 @@ Five new JVM regressions cover unexpected failures, failed recovery,
 deadline cleanup, parent cancellation and invalid budgets. The
 external-input release gate remains closed; device timing, source
 provenance and native audit limitations remain.
+
+## Local differential metadata verification (pending CI/device validation)
+
+At `0224ece`, DEV #2472 (48988610955) and TEST #2549 (48988610904)
+both succeeded. The experimental Android metadata batch now compares
+the QuickJS parse/serialize path to the Kotlin JSON parser on exactly
+the same closed synthetic fixture catalogue. The reference result must
+also match the existing independently specified typed expectation;
+an unexpected reference result fails the entire batch. The scalar schema
+validator is deliberately shared between both parser paths, so this is
+a differential JSON parsing check, not an independent validator or a
+comparison against the production extractor.
+
+Five additional rejected fixtures cover non-object roots, null fields,
+fractional duration, oversized title and nested fields. This increases
+the fixed diagnostic batch from 10 to 15 QuickJS evaluations (including
+fresh recovery); device latency/PSS and the existing four-second batch
+deadline must be rechecked. The v2 IPC payload and expected mask are
+unchanged. No external documents or executable input, stream URLs,
+credentials, new IPC requests, dependency changes or resolver integration
+are introduced. The external-input release gate remains closed.
