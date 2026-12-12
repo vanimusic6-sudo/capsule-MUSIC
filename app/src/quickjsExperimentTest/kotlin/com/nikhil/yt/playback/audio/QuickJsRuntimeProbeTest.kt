@@ -236,6 +236,44 @@ class QuickJsRuntimeProbeTest {
         assertTrue(QuickJsRuntimeProbe.localMetadataContract())
     }
 
+    @Test fun metadataRecordContainsActualAcceptedValues() = runBlocking {
+        val expected = QuickJsRuntimeProbe.MetadataFixtureRecord(
+            QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
+            QuickJsRuntimeProbe.LocalMetadata("Музыка 🌍", "Исполнитель", 1),
+        )
+        assertEquals(expected, QuickJsRuntimeProbe.collectLocalMetadataRecord())
+    }
+
+    @Test fun metadataValidationEnforcesTextAndDurationBoundaries() {
+        val p = QuickJsRuntimeProbe
+        fun document(title: String, duration: String, artist: String = "artist") =
+            """{"title":"$title","artist":"$artist","durationMs":$duration}"""
+        for (duration in listOf("1", "86400000")) {
+            assertEquals(duration.toInt(), p.validateLocalMetadata(document("a".repeat(128), duration))?.durationMs)
+        }
+        for (duration in listOf("0", "-1", "86400001", "2147483648", "1.5", "true", "null", "\"1\"")) {
+            assertNull(duration, p.validateLocalMetadata(document("title", duration)))
+        }
+        assertNull(p.validateLocalMetadata(document("a".repeat(129), "1")))
+        assertNull(p.validateLocalMetadata(document("title", "1", " ")))
+        assertNull(p.validateLocalMetadata(document("title", "1", "a".repeat(129))))
+        assertNull(p.validateLocalMetadata(document("a".repeat(2049), "1")))
+        assertNull(p.validateLocalMetadata("[]"))
+        assertNull(p.validateLocalMetadata("null"))
+        assertNull(p.validateLocalMetadata("""{"title":[],"artist":"artist","durationMs":1}"""))
+        assertNull(p.validateLocalMetadata("""{"title":"title","artist":{},"durationMs":1}"""))
+    }
+
+    @Test fun metadataValidationRejectsUnpairedSurrogatesAndPreservesPairs() {
+        val p = QuickJsRuntimeProbe
+        fun document(title: String) = """{"title":"$title","artist":"artist","durationMs":1}"""
+        for (invalid in listOf("\uD800", "\uDC00", "\uD800a", "a\uDC00")) {
+            assertNull(p.validateLocalMetadata(document(invalid)))
+        }
+        assertEquals("🌍", p.validateLocalMetadata(document("🌍"))?.title)
+        assertNull(p.validateLocalMetadata(document("bad\\u0000title")))
+    }
+
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.memoryLimitRejectsAllocation())
     }

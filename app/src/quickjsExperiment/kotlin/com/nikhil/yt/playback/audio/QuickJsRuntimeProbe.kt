@@ -268,7 +268,9 @@ internal object QuickJsRuntimeProbe {
 
     // Only the exact bounded scalar schema is accepted; no coercion of strings,
     // numbers or objects. This function consumes local synthetic output only.
-    private fun validateLocalMetadata(output: String): LocalMetadata? {
+    // Pure Kotlin validation, internal for synthetic boundary regressions.
+    // No caller-controlled text is passed to the JavaScript runtime.
+    internal fun validateLocalMetadata(output: String): LocalMetadata? {
         if (output.length !in 1..2048) return null
         val data = try {
             Json.parseToJsonElement(output) as? JsonObject ?: return null
@@ -281,6 +283,13 @@ internal object QuickJsRuntimeProbe {
             if (!value.isString) return null
             val raw = value.content
             if (raw.length !in 1..128 || raw.any { it.isISOControl() }) return null
+            var index = 0
+            while (index < raw.length) {
+                val ch = raw[index++]
+                if (Character.isHighSurrogate(ch)) {
+                    if (index >= raw.length || !Character.isLowSurrogate(raw[index++])) return null
+                } else if (Character.isLowSurrogate(ch)) return null
+            }
             return raw.trim().takeIf { it.isNotEmpty() }
         }
         val title = textField("title") ?: return null
@@ -313,7 +322,32 @@ internal object QuickJsRuntimeProbe {
     // Android self-test uses only the same immutable local fixture catalogue.
     // No metadata or new request fields cross Binder; publish the existing
     // scalar record only after this complete metadata check succeeds.
-    internal suspend fun localMetadataContract(): Boolean {
+    internal data class MetadataFixtureRecord(
+        val valid: LocalMetadata, val unicode: LocalMetadata,
+    )
+
+    // Fixed diagnostic wire format, never a generic serialization interface.
+    internal data class DiagnosticRecord(
+        val scalars: LocalFixtureRecord, val metadata: MetadataFixtureRecord,
+    ) {
+        fun wireBytes(): ByteArray {
+            val output = ByteArrayOutputStream()
+            DataOutputStream(output).use { stream ->
+                stream.writeInt(2)
+                stream.write(scalars.wireBytes())
+                for (value in listOf(metadata.valid, metadata.unicode)) {
+                    stream.writeUTF(value.title)
+                    stream.writeUTF(value.artist)
+                    stream.writeInt(value.durationMs)
+                }
+            }
+            return output.toByteArray()
+        }
+    }
+
+    internal suspend fun collectLocalMetadataRecord(): MetadataFixtureRecord? {
+        var valid: LocalMetadata? = null
+        var unicode: LocalMetadata? = null
         for (fixture in MetadataFixture.entries) {
             val expected: MetadataOutcome = when (fixture) {
                 MetadataFixture.VALID -> MetadataOutcome.Accepted(
@@ -328,16 +362,27 @@ internal object QuickJsRuntimeProbe {
                 MetadataFixture.EMPTY_TITLE, MetadataFixture.CONTROL_CHARACTER ->
                     MetadataOutcome.Rejected.INVALID_METADATA
             }
-            if (readLocalMetadata(fixture) != expected) return false
+            val actual = readLocalMetadata(fixture)
+            if (actual != expected) return null
+            if (actual is MetadataOutcome.Accepted) {
+                when (fixture) {
+                    MetadataFixture.VALID -> valid = actual.metadata
+                    MetadataFixture.UNICODE -> unicode = actual.metadata
+                    else -> return null
+                }
+            }
         }
         // Verify a fresh successful evaluation after the rejected documents.
         val recovered = readLocalMetadata(MetadataFixture.VALID) ==
             MetadataOutcome.Accepted(LocalMetadata("Local track", "Local artist", 180000))
         currentCoroutineContext().ensureActive()
-        return recovered
+        if (!recovered) return null
+        return MetadataFixtureRecord(valid ?: return null, unicode ?: return null)
     }
 
-    internal suspend fun runSelfTest(onLocalRecord: (LocalFixtureRecord) -> Unit = {}): Int {
+    internal suspend fun localMetadataContract(): Boolean = collectLocalMetadataRecord() != null
+
+    internal suspend fun runSelfTest(onLocalRecord: (DiagnosticRecord) -> Unit = {}): Int {
         var flags = 0
         // Fail closed: don't perform further JNI operations after a failed gate.
         if (!syntaxAndHostBindings()) return flags
@@ -351,9 +396,9 @@ internal object QuickJsRuntimeProbe {
         if (!recoveryAndFreshContexts()) return flags
         flags = flags or QuickJsProbeProtocol.RECOVERY
         val record = collectLocalFixtureRecord() ?: return flags
-        if (!localMetadataContract()) return flags
+        val metadata = collectLocalMetadataRecord() ?: return flags
         currentCoroutineContext().ensureActive()
-        onLocalRecord(record)
+        onLocalRecord(DiagnosticRecord(record, metadata))
         flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES
         return flags
     }

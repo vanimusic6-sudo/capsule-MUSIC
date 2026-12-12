@@ -480,3 +480,24 @@ native cancellation behavior. Ten additional fresh runtime evaluations
 increase diagnostic-only work; verify elapsed time and PSS on the physical
 device before accepting the change. Production playback, dependencies and
 the external-input release gate remain unchanged.
+
+## Versioned isolated metadata evidence (pending CI and device validation)
+
+DEV #2470 (48946086988) succeeded at `84395ec`; TEST #2547
+(48946087015) failed before application compilation because Gradle could
+not resolve the pinned Kotlin multiplatform plugin 2.4.21. The cause of
+the repository resolution failure is not established; no pin is changed.
+
+The worker now returns a version-2 fixed diagnostic record combining
+the previous five scalar results with the two actual accepted synthetic
+metadata records, only after all nine fixtures and fresh recovery pass.
+The parent validates exact expected bytes, the versioned Bundle key and
+the existing sender, nonce, status, mask and metrics checks. Old scalar-only
+records and malformed/truncated/modified records fail closed. No decoder,
+new command, external source, media identifier or credential is introduced.
+The runtime evaluation count, bitmask and watchdog limits remain unchanged.
+The pure Kotlin validator rejects unpaired UTF-16 surrogates, preserves valid
+pairs and has regressions for text bounds, duration bounds, wrong JSON types,
+record field order and the full versioned envelope. No new dependencies.
+The production resolver remains untouched and the external-input release
+gate remains closed. Device transport and performance require fresh evidence.

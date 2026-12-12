@@ -15,6 +15,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickJsProbeProtocolTest {
+    private fun diagnosticRecord() = QuickJsRuntimeProbe.DiagnosticRecord(
+        QuickJsRuntimeProbe.LocalFixtureRecord(6, true, "local-5", "Привет 🌍", "a\u0000b"),
+        QuickJsRuntimeProbe.MetadataFixtureRecord(
+            QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
+            QuickJsRuntimeProbe.LocalMetadata("Музыка 🌍", "Исполнитель", 1),
+        ),
+    )
     @Test fun onlyCompleteIsolatedResultIsAccepted() {
         val p = QuickJsProbeProtocol
         assertTrue(p.validReply(p.RESPONSE, p.EXPECTED, 99001, 10100))
@@ -216,7 +223,7 @@ class QuickJsProbeProtocolTest {
         val p = QuickJsProbeProtocol
         val fields = setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS, p.LOCAL_RECORD)
         val metrics = longArrayOf(1, 2, 3, 4, 5, 6, 7)
-        val record = QuickJsRuntimeProbe.LocalFixtureRecord(6, true, "local-5", "Привет 🌍", "a\u0000b").wireBytes()
+        val record = diagnosticRecord().wireBytes()
         fun accepts(
             what: Int = p.RESPONSE, flags: Int = p.EXPECTED,
             sender: Int = 99001, claimed: Int = 99001,
@@ -256,9 +263,38 @@ class QuickJsProbeProtocolTest {
         val expected = "000000060100076c6f63616c2d350013d09fd180d0b8d0b2d0b5d18220eda0bcedbc8d000461c08062"
         val actual = record.wireBytes().joinToString("") { "%02x".format(it.toInt() and 255) }
         assertEquals(expected, actual)
-        assertTrue(QuickJsProbeProtocol.validLocalRecord(record.wireBytes()))
-        assertFalse(QuickJsProbeProtocol.validLocalRecord(record.copy(boolean = false).wireBytes()))
-        assertFalse(QuickJsProbeProtocol.validLocalRecord(record.copy(embeddedNul = "ab").wireBytes()))
+        val p = QuickJsProbeProtocol
+        val complete = diagnosticRecord()
+        assertTrue(p.validLocalRecord(complete.wireBytes()))
+        assertFalse(p.validLocalRecord(record.wireBytes()))
+        assertFalse(p.validLocalRecord(complete.copy(scalars = record.copy(boolean = false)).wireBytes()))
+        assertFalse(p.validLocalRecord(complete.copy(scalars = record.copy(embeddedNul = "ab")).wireBytes()))
+        assertFalse(p.validLocalRecord(complete.copy(metadata = complete.metadata.copy(
+            valid = complete.metadata.valid.copy(durationMs = 180001),
+        )).wireBytes()))
+        assertFalse(p.validLocalRecord(complete.copy(metadata = complete.metadata.copy(
+            unicode = complete.metadata.unicode.copy(title = "Other"),
+        )).wireBytes()))
+        assertFalse(p.validReplyKeys(setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS, "local_fixture_record_v1")))
+    }
+
+    @Test fun versionedMetadataWireRecordHasExactFieldOrderAndNoTrailingData() {
+        val record = diagnosticRecord()
+        java.io.DataInputStream(java.io.ByteArrayInputStream(record.wireBytes())).use { input ->
+            assertEquals(2, input.readInt())
+            assertEquals(6, input.readInt())
+            assertTrue(input.readBoolean())
+            assertEquals("local-5", input.readUTF())
+            assertEquals("Привет 🌍", input.readUTF())
+            assertEquals("a\u0000b", input.readUTF())
+            assertEquals("Local track", input.readUTF())
+            assertEquals("Local artist", input.readUTF())
+            assertEquals(180000, input.readInt())
+            assertEquals("Музыка 🌍", input.readUTF())
+            assertEquals("Исполнитель", input.readUTF())
+            assertEquals(1, input.readInt())
+            assertEquals(-1, input.read())
+        }
     }
 
     @Test fun concurrentDiagnosticsRejectWhileOccupiedAndRecoverAfterCancellation() = runBlocking {

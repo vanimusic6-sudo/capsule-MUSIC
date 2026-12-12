@@ -49,10 +49,14 @@ internal object QuickJsProbeProtocol {
     const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY or RECOVERY or LOCAL_FIXTURES
     const val EXPECTED = RUNTIME_REQUIRED or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
-    const val LOCAL_RECORD = "local_fixture_record_v1"
+    const val LOCAL_RECORD = "local_fixture_record_v2"
     // The expected bytes are from the fixed schema, not from a worker response.
-    private val expectedLocalRecord = QuickJsRuntimeProbe.LocalFixtureRecord(
-        6, true, "local-5", "Привет 🌍", "a\u0000b",
+    private val expectedLocalRecord = QuickJsRuntimeProbe.DiagnosticRecord(
+        QuickJsRuntimeProbe.LocalFixtureRecord(6, true, "local-5", "Привет 🌍", "a\u0000b"),
+        QuickJsRuntimeProbe.MetadataFixtureRecord(
+            QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
+            QuickJsRuntimeProbe.LocalMetadata("Музыка 🌍", "Исполнитель", 1),
+        ),
     ).wireBytes()
 
     fun validLocalRecord(bytes: ByteArray?): Boolean =
