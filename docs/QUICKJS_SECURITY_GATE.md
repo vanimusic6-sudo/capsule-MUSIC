@@ -683,3 +683,31 @@ evidence hashes. These checks do not prove native memory safety,
 segment mapping correctness, publisher authenticity or the absence
 of all vulnerabilities. No app/runtime/IPC or network changes,
 new dependencies or authorization for external script execution.
+
+## Native host-capability denial (pending CI/device validation)
+
+At `03191c6`, DEV #2479 (49098573077), TEST #2556
+(49098573101) and Native Security #28 (49098573060) all passed.
+Review of the pinned wrapper's JNI entrypoints and Kotlin call sites
+showed that the no-host-bindings policy previously relied on the
+diagnostic caller never registering bindings or a module loader.
+The source-only overlay now rejects module-loader initialization
+before allocation of the JNI globals, rejects synchronous/asynchronous
+function and object registration before inspecting caller arguments,
+and rejects explicit module-mode source compilation and evaluation.
+Existing binary object denial remains intact. No JNI ABI changes.
+All new guards use exact, unique anchors in the pinned source.
+
+The on-device SOURCE_ONLY gate now requires explicit refusal of
+inert local binding canaries, module loader creation, module-mode
+operations and the existing locally generated benign bytecode,
+followed by proof that the canary globals are absent and ordinary
+scalar evaluation still works. The expected mask (1023) and wire v3
+are unchanged; a failed check prevents success and further tests.
+The desktop JVM still uses the upstream binary, so these new native
+negative checks must be verified on ARM64 Android. The extra fixed
+operations and one rejected initialization require fresh timing and
+lifecycle validation. No external code, network, real media data,
+resolver integration or new dependencies. These are defensive
+capability restrictions, not a comprehensive JNI memory safety audit.
+The external-input release gate remains closed.

@@ -4,6 +4,12 @@ package com.nikhil.yt.playback.audio
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
+import com.dokar.quickjs.ModuleLoader
+import com.dokar.quickjs.binding.FunctionBinding
+import com.dokar.quickjs.binding.AsyncFunctionBinding
+import com.dokar.quickjs.binding.ObjectBinding
+import com.dokar.quickjs.binding.JsProperty
+import com.dokar.quickjs.binding.JsFunction
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import kotlinx.coroutines.CancellationException
@@ -156,20 +162,66 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    // Device-only proof that the JNI binary rejects binary objects.
-    // The input is generated locally from a constant harmless expression.
-    // No external bytecode, and no arbitrary caller-provided input.
-    private suspend fun binaryObjectsDenied(): Boolean = withRuntime { runtime ->
-        val localFixture = runtime.compile("1 + 2")
-        try {
-            runtime.evaluate<Int>(localFixture)
+    // Device-only negative checks against the patched JNI library. Desktop
+    // tests deliberately use the upstream JVM binary and cannot prove these.
+    // All attempted registrations are inert local canaries with no host data.
+    private suspend fun nativeCapabilitiesDenied(): Boolean {
+        var loaderInvoked = false
+        val loaderRejected = try {
+            QuickJs.create(Dispatchers.Default, ModuleLoader {
+                loaderInvoked = true
+                null
+            }).close()
             false
-        } catch (_: QuickJsInterruptedException) {
-            false
-        } catch (error: QuickJsException) {
-            error.message?.contains("binary object loading disabled") == true
-        } finally {
-            localFixture.fill(0)
+        } catch (error: IllegalStateException) {
+            error.message == "module loading disabled"
+        }
+        if (!loaderRejected || loaderInvoked) return false
+        return withRuntime { runtime ->
+            suspend fun denied(message: String, block: suspend () -> Unit): Boolean {
+                currentCoroutineContext().ensureActive()
+                return try {
+                    block()
+                    false
+                } catch (_: QuickJsInterruptedException) {
+                    false
+                } catch (error: QuickJsException) {
+                    currentCoroutineContext().ensureActive()
+                    error.message?.contains(message) == true
+                }
+            }
+
+            val localFixture = runtime.compile("1 + 2")
+            val binaryRejected = try {
+                denied("binary object loading disabled") { runtime.evaluate<Int>(localFixture) }
+            } finally {
+                localFixture.fill(0)
+            }
+            if (!binaryRejected) return@withRuntime false
+            if (!denied("host bindings disabled") {
+                runtime.defineBinding("capsuleLocalSync", FunctionBinding { _: Array<Any?> -> 1 })
+            }) return@withRuntime false
+            if (!denied("host bindings disabled") {
+                runtime.defineBinding("capsuleLocalAsync", AsyncFunctionBinding { _: Array<Any?> -> 1 })
+            }) return@withRuntime false
+            if (!denied("host bindings disabled") {
+                runtime.defineBinding("capsuleLocalObject", object : ObjectBinding {
+                    override val properties: List<JsProperty> = emptyList()
+                    override val functions: List<JsFunction> = emptyList()
+                    override fun getter(name: String): Any? = null
+                    override fun setter(name: String, value: Any?) = Unit
+                    override fun invoke(name: String, args: Array<Any?>): Any? = null
+                })
+            }) return@withRuntime false
+            if (!denied("module evaluation disabled") {
+                runtime.compile("export const value = 1", asModule = true).fill(0)
+            }) return@withRuntime false
+            if (!denied("module evaluation disabled") {
+                runtime.evaluate<Unit>("export const value = 1", asModule = true)
+            }) return@withRuntime false
+            runtime.evaluate<Boolean>(
+                "['capsuleLocalSync','capsuleLocalAsync','capsuleLocalObject'].every(n=>typeof globalThis[n]==='undefined')"
+            ) && runtime.evaluate<Int>("6 * 7") == 42
         }
     }
 
@@ -418,7 +470,7 @@ internal object QuickJsRuntimeProbe {
         // Fail closed: don't perform further JNI operations after a failed gate.
         if (!syntaxAndHostBindings()) return flags
         flags = flags or QuickJsProbeProtocol.SYNTAX
-        if (!binaryObjectsDenied()) return flags
+        if (!nativeCapabilitiesDenied()) return flags
         flags = flags or QuickJsProbeProtocol.SOURCE_ONLY
         if (!deadlineStopsLoop()) return flags
         flags = flags or QuickJsProbeProtocol.DEADLINE
