@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 import io
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -73,6 +74,23 @@ class MetadataTest(unittest.TestCase):
         self.metadata["variants"][0]["files"][0]["sha256"] = "invalid"
         with self.assertRaises(SystemExit):
             self.check()
+
+def synthetic_elf():
+    """Minimal structural ELF fixture; not executable code."""
+    phnum = 5
+    offset = 64 + phnum * 56
+    ident = b"\x7fELF\x02\x01\x01" + bytes(9)
+    header = ident + struct.pack("<HHIQQQIHHHHHH",
+                                3, 183, 1, 0, 64, 0, 0, 64, 56, phnum, 0, 0, 0)
+    def ph(tag, flags, start, length, memory):
+        return struct.pack("<IIQQQQQQ", tag, flags, start, start, start,
+                           length, memory, 8)
+    return (header + ph(1, 5, 0, offset, offset) +
+            ph(1, 6, offset, 32, 32) + ph(0x6474E551, 6, 0, 0, 0) +
+            ph(0x6474E552, 4, offset, 32, 32) +
+            ph(2, 6, offset, 32, 32) +
+            struct.pack("<qQqQ", 24, 0, 0, 0))
+
 
 class PackagingTest(unittest.TestCase):
     def archive(self, entries):
@@ -180,10 +198,42 @@ class PackagingTest(unittest.TestCase):
             records.append(p.sha(data) + "  " + name)
         (directory / "SHA256SUMS").write_text("\n".join(records) + "\n", encoding="ascii")
 
+    def test_elf_protections_are_checked_from_binary(self):
+        valid = synthetic_elf()
+        p.verify_elf(valid)
+        # Each mutation retains the rest of the ELF metadata.
+        def edit(fmt, at, value):
+            changed = bytearray(valid)
+            struct.pack_into(fmt, changed, at, value)
+            return bytes(changed)
+
+        for invalid in (
+            valid[:64],
+            edit("<Q", 32, len(valid)),  # program header table outside file
+            edit("<H", 56, 65535),  # unbounded program header count
+            edit("<I", 64 + 4, 7),  # writable + executable LOAD
+            edit("<I", 64 + 2 * 56 + 4, 7),  # executable stack
+            edit("<I", 64 + 3 * 56, 0),  # missing RELRO
+            edit("<Q", 64 + 56 + 32, len(valid)),  # segment outside file
+            edit("<q", len(valid) - 32, 22),  # DT_TEXTREL
+            edit("<q", len(valid) - 32, 1),  # missing BIND_NOW
+            edit("<q", len(valid) - 16, 1),  # missing dynamic terminator
+        ):
+            with self.subTest(invalid=invalid[:64].hex()):
+                with self.assertRaises(SystemExit):
+                    p.verify_elf(invalid)
+
+    def test_candidate_rejects_bad_elf_even_with_matching_hashes(self):
+        binary = bytearray(synthetic_elf())
+        struct.pack_into("<I", binary, 64 + 4, 7)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.write_candidate(directory, bytes(binary))
+            with self.assertRaisesRegex(SystemExit, "Writable executable"):
+                p.candidate(directory)
+
     def test_candidate_requires_complete_unmodified_evidence(self):
-        binary = bytearray(64)
-        binary[:6] = b"\x7fELF\x02\x01"
-        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = synthetic_elf()
         binary = bytes(binary)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -216,9 +266,7 @@ class PackagingTest(unittest.TestCase):
                 p.candidate(directory)
 
     def test_candidate_rejects_wrong_revisions_even_with_matching_checksums(self):
-        binary = bytearray(64)
-        binary[:6] = b"\x7fELF\x02\x01"
-        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = synthetic_elf()
         binary = bytes(binary)
         expected = p.EXPECTED_SOURCE_REVISIONS
         lines = expected.splitlines(keepends=True)
@@ -242,9 +290,7 @@ class PackagingTest(unittest.TestCase):
                         p.candidate(directory)
 
     def test_source_packaging_requires_pinned_compile_dependency_evidence(self):
-        binary = bytearray(64)
-        binary[:6] = b"\x7fELF\x02\x01"
-        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = synthetic_elf()
         classes = self.archive([
             ("com/dokar/quickjs/QuickJs.class", b"synthetic class"),
             ("com/dokar/quickjs/NativeLibraryLoader.class", b"synthetic loader"),
@@ -295,9 +341,7 @@ class PackagingTest(unittest.TestCase):
                 p.prepare_source(candidate, wrapper, root / "tampered")
 
     def test_candidate_and_apk_exact_bytes(self):
-        binary = bytearray(64)
-        binary[:6] = b"\x7fELF\x02\x01"
-        binary[16:20] = b"\x03\x00\xb7\x00"
+        binary = synthetic_elf()
         binary = bytes(binary)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

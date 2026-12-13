@@ -6,6 +6,7 @@ import io
 import json
 import re
 import stat
+import struct
 import sys
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -70,6 +71,63 @@ def bounded_file(path, limit):
     require(0 < len(data) <= limit, "Invalid candidate file size: " + path.name)
     return data
 
+def verify_elf(lib):
+    """Check actual ELF64 program headers, not only a saved readelf report.
+
+    This is a bounded packaging policy, not a general ELF loader or a signature.
+    """
+    require(len(lib) >= 64 and lib[:7] == b"\x7fELF\x02\x01\x01",
+            "Not little-endian ELF64")
+    (kind, machine, version, _, phoff, _, _, ehsize, phentsize, phnum,
+     _, _, _) = struct.unpack_from("<HHIQQQIHHHHHH", lib, 16)
+    require(kind == 3 and machine == 183 and version == 1 and ehsize == 64,
+            "Not ARM64 shared ELF")
+    require(phentsize == 56 and 1 <= phnum <= 128 and
+            64 <= phoff <= len(lib) and phnum * phentsize <= len(lib) - phoff,
+            "Invalid ELF program header table")
+    stack_count = relro_count = 0
+    dynamic = None
+    executable_load = writable_load = False
+    for i in range(phnum):
+        tag, flags, offset, _, _, filesz, memsz, _ = struct.unpack_from(
+            "<IIQQQQQQ", lib, phoff + i * phentsize)
+        require(offset <= len(lib) and filesz <= len(lib) - offset,
+                "ELF segment exceeds file")
+        if tag == 1:  # PT_LOAD
+            require(filesz <= memsz, "Invalid ELF load segment size")
+            require(flags & 3 != 3, "Writable executable ELF load segment")
+            executable_load |= bool(flags & 1 and memsz)
+            writable_load |= bool(flags & 2 and memsz)
+        elif tag == 0x6474E551:  # PT_GNU_STACK
+            stack_count += 1
+            require(flags & 1 == 0, "Executable ELF stack")
+        elif tag == 0x6474E552:  # PT_GNU_RELRO
+            relro_count += 1
+            require(memsz > 0, "Empty ELF RELRO")
+        elif tag == 2:  # PT_DYNAMIC
+            require(dynamic is None and 16 <= filesz <= 1024 * 1024 and filesz % 16 == 0,
+                    "Invalid ELF dynamic table")
+            dynamic = (offset, filesz)
+        elif tag == 3:  # PT_INTERP is not needed by this shared JNI library
+            raise SystemExit("Unexpected ELF interpreter")
+    require(stack_count == 1 and relro_count == 1 and executable_load and writable_load,
+            "Missing required ELF segment protection")
+    require(dynamic is not None, "Missing ELF dynamic table")
+    offset, size = dynamic
+    now = terminated = False
+    for position in range(offset, offset + size, 16):
+        tag, value = struct.unpack_from("<qQ", lib, position)
+        if tag == 0:  # DT_NULL
+            terminated = True
+            break
+        require(tag != 22 and not (tag == 30 and value & 4),
+                "ELF text relocations")
+        # DT_BIND_NOW, DF_BIND_NOW, or DF_1_NOW.
+        now |= tag == 24 or (tag == 30 and bool(value & 8)) or (
+            tag == 0x6FFFFFFB and bool(value & 1))
+    require(terminated and now, "ELF dynamic table lacks immediate binding")
+
+
 def candidate(directory):
     directory = Path(directory)
     records = bounded_file(directory / "SHA256SUMS", 16384).decode("ascii").splitlines()
@@ -90,9 +148,7 @@ def candidate(directory):
                     "Candidate source revisions differ from reviewed pins")
         if name == "libquickjs.so":
             lib = data
-    require(len(lib) >= 64 and lib[:4] == b"\x7fELF" and lib[4:6] == b"\x02\x01"
-            and int.from_bytes(lib[16:18], "little") == 3
-            and int.from_bytes(lib[18:20], "little") == 183, "Not ARM64 shared ELF")
+    verify_elf(lib)
     return lib
 
 def checked_entries(archive):
@@ -313,9 +369,12 @@ def prepare_source(directory, wrapper_directory, destination):
     print("Verified source-only JNI SHA-256:", sha(lib))
 
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "prepare-source":
+    if len(sys.argv) == 3 and sys.argv[1] == "verify-elf":
+        verify_elf(bounded_file(Path(sys.argv[2]), LIMIT))
+        print("Binary ELF protection checks passed")
+    elif len(sys.argv) == 5 and sys.argv[1] == "prepare-source":
         prepare_source(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         require(len(sys.argv) == 4 and sys.argv[1] == "verify-apk",
-                "Usage: prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
+                "Usage: verify-elf ELF | prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
         verify_apk(sys.argv[2], sys.argv[3])

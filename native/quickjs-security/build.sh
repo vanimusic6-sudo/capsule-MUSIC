@@ -171,6 +171,8 @@ if grep -Eq '(^|[^[:alnum:]_])TEXTREL([^[:alnum:]_]|$)' "$OUT/elf-program-header
   exit 1
 fi
 echo 'ELF validation passed: no text relocations'
+# Independently inspect the actual binary before accepting it as a candidate.
+python3 "$ROOT/package_candidate.py" verify-elf "$LIB"
 cp "$LIB" "$OUT/libquickjs.so"
 (cd "$OUT" && sha256sum engine.patch jni.patch libquickjs.so source-revisions.txt ndk-source.properties \
     quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \

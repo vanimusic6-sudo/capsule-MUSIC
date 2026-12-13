@@ -657,3 +657,29 @@ remain open. The build evidence is not an attestation from an independent
 trusted builder. No dependencies, native engine revisions, playback
 logic, IPC or external-input release gate are changed. The new Gradle
 task and packaging flow need successful CI before claiming validation.
+
+## Independent binary protection validation (pending CI)
+
+At `3c49011`, DEV #2478 (49082239030) and Native Security #27
+(49082239017) passed. TEST #2555 (49082239005) failed resolving the
+Kotlin multiplatform plugin marker before wrapper compilation, not at
+the new dependency hash gate. The downstream wrapper settings now
+map exactly the existing pinned plugin ID/version to its Kotlin
+Gradle plugin module; no version change, new repository or fallback
+to a published Android wrapper is introduced. This is a targeted
+attempt to address marker resolution, not a guarantee of repository
+availability. Plugin artifact provenance remains open.
+
+The packaging code independently checks the actual ELF64 AArch64
+shared object's bounded program header table, load segment file
+bounds, non-W+X loads, non-executable stack, nonempty GNU_RELRO,
+dynamic termination, immediate binding and absence of text-relocation
+flags. It rejects a program interpreter in the JNI shared library.
+Native CI runs the binary check as well as the existing readelf checks;
+candidate validation repeats it before packaging and APK verification.
+Tests use non-executable synthetic ELF structures and reject corrupt
+headers, missing protections and modified binaries even with matching
+evidence hashes. These checks do not prove native memory safety,
+segment mapping correctness, publisher authenticity or the absence
+of all vulnerabilities. No app/runtime/IPC or network changes,
+new dependencies or authorization for external script execution.
