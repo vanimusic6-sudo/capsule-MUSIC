@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import android.os.PowerManager
 import android.os.SystemClock
 import android.system.ErrnoException
 import android.system.Os
@@ -89,6 +90,11 @@ internal data class QuickJsCanaryIdentity(
     fun matches(other: QuickJsCanaryIdentity?, owner: Int): Boolean =
         validFor(owner) && other == this
 }
+
+// Advisory thermal status is sampled only at explicit diagnostic boundaries.
+// Unknown status (older OS or unavailable service) does not assert a temperature.
+internal fun quickJsDiagnosticThermalAllows(status: Int?): Boolean =
+    status == null || status < PowerManager.THERMAL_STATUS_SEVERE
 
 internal object QuickJsIsolatedProbe {
     const val AVAILABLE = true
@@ -398,8 +404,26 @@ internal object QuickJsIsolatedProbe {
         else result
     }
 
-    // Startup no longer deliberately kills a worker. The actual hard deadline
-    // remains active inside the service for every diagnostic execution.
+    private fun thermalStatus(context: Context): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return try {
+            context.getSystemService(PowerManager::class.java)?.currentThermalStatus
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun thermalAllowsDiagnostic(context: Context, phase: String): Boolean {
+        val status = thermalStatus(context)
+        val allowed = quickJsDiagnosticThermalAllows(status)
+        Timber.tag("AudioConfig").i(
+            "quickjs-thermal phase=%s status=%s allowed=%s",
+            phase, status?.toString() ?: "unknown", allowed,
+        )
+        return allowed
+    }
+
+    // Explicit diagnostics only. The worker's independent hard deadline remains.
     suspend fun logSelfTest(context: Context) = runDiagnostics(context, watchdogRegression = false)
 
     // Explicit experimental test entrypoint, not called from application startup.
@@ -410,6 +434,7 @@ internal object QuickJsIsolatedProbe {
     internal suspend fun logLifecycleStress(context: Context) = runExclusive("quickjs-stress skipped reason=busy") {
         val cycles = 12
         var completed = 0
+        var thermalStopped = false
         val started = SystemClock.elapsedRealtime()
         try {
             val appContext = context.applicationContext
@@ -419,6 +444,11 @@ internal object QuickJsIsolatedProbe {
                     // Give Android time to release the previous binding. A reused
                     // consumed service cannot pass a new request; never retry it silently.
                     if (index != 0) delay(750L)
+                    currentCoroutineContext().ensureActive()
+                    if (!thermalAllowsDiagnostic(appContext, "stress-cycle")) {
+                        thermalStopped = true
+                        return@withTimeoutOrNull false
+                    }
                     val cycleStart = SystemClock.elapsedRealtime()
                     val result = selfTest(appContext)
                     val m = result.metrics
@@ -441,7 +471,12 @@ internal object QuickJsIsolatedProbe {
             Timber.tag("AudioConfig").i(
                 "quickjs-stress-end passed=%s completed=%d expected=%d elapsedMs=%d reason=%s",
                 finished == true, completed, cycles, SystemClock.elapsedRealtime() - started,
-                when (finished) { true -> "NONE"; false -> "CYCLE_FAILED"; null -> "TIMEOUT" },
+                when {
+                    thermalStopped -> "THERMAL_STOP"
+                    finished == true -> "NONE"
+                    finished == null -> "TIMEOUT"
+                    else -> "CYCLE_FAILED"
+                },
             )
         } catch (cancelled: CancellationException) {
             Timber.tag("AudioConfig").i("quickjs-stress-cancelled completed=%d expected=%d", completed, cycles)
@@ -455,6 +490,10 @@ internal object QuickJsIsolatedProbe {
         runExclusive("quickjs-diagnostics skipped reason=busy") {
             try {
                 val appContext = context.applicationContext
+                if (!thermalAllowsDiagnostic(appContext, "start")) {
+                    Timber.tag("AudioConfig").i("quickjs-diagnostics skipped reason=thermal")
+                    return@runExclusive
+                }
                 if (watchdogRegression) {
                     val started = System.nanoTime()
                     val watchdog = selfTest(appContext, watchdogTest = true)
@@ -464,6 +503,10 @@ internal object QuickJsIsolatedProbe {
                         watchdog.isolationStatus, watchdog.failure.name,
                     )
                     if (!watchdog.passed) return@runExclusive
+                    if (!thermalAllowsDiagnostic(appContext, "watchdog-recovery")) {
+                        Timber.tag("AudioConfig").i("quickjs-watchdog-recovery skipped reason=thermal")
+                        return@runExclusive
+                    }
                 }
                 val restartStarted = System.nanoTime()
                 val result = selfTest(appContext)

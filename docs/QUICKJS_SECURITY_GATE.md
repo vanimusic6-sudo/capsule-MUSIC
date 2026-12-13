@@ -610,3 +610,28 @@ English and Russian strings are supplied; other locales use default
 resources. This is presentation only: no alteration to access policy,
 retry eligibility, automatic queue navigation or network requests.
 No dependency or QuickJS runtime changes.
+
+## Diagnostic energy isolation (pending CI/device validation)
+
+At `5928089`, DEV #2476 (49076135643) and TEST #2553
+(49076135661) succeeded. The 2026-12-13 13:50:04 device log
+recorded 0 refusals in 47 audio CDN opens, 1023/1023 diagnostic
+flags, 12/12 stress cycles, and a 6450 ms video first frame.
+The automatic diagnostic overlapped initial audio preparation:
+2227 ms elapsed, 831 ms worker CPU. This is measured work,
+not proof of the cause of sustained heating.
+
+Enabling debug logging no longer starts a QuickJS worker during
+application initialization. All three diagnostics are now explicitly
+initiated from DebugSettings, including a new ordinary self-test
+button. Android thermal status (API 29+) is sampled at diagnostic
+entry, before watchdog recovery, and before each stress cycle.
+SEVERE or higher prevents further diagnostic work; a thermal-aborted
+stress batch is not recorded as success. Unknown status is logged
+as unknown, never as an actual temperature. No continuous polling,
+automatic restarts, new network activity or weakening of watchdog,
+IPC or runtime checks. Existing work may finish its bounded current
+cycle before the next thermal check. English/Russian labels and
+thermal/admission source regressions added. No new dependencies.
+The production playback path remains unchanged; external-input
+release gate and native audit remain open.

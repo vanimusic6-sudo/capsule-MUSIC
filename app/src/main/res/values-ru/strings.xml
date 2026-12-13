@@ -1053,4 +1053,9 @@
     <string name="error_playback_challenge_wait">Сервис требует проверку. Пройдите её в официальном сервисе или подождите перед повторной попыткой.</string>
     <string name="error_playback_access_paused">Воспроизведение остановлено из-за ограничения доступа. Проверьте доступ и повторите попытку, когда это будет разрешено.</string>
     <string name="error_playback_http_refused">Источник отклонил запрос. Это не обязательно означает, что трек недоступен.</string>
+    <string name="quickjs_diagnostic_check">QuickJS: обычная диагностика</string>
+    <string name="quickjs_diagnostic_watchdog">QuickJS: Watchdog и восстановление</string>
+    <string name="quickjs_diagnostic_stress">QuickJS: стресс-тест (12 циклов)</string>
+    <string name="quickjs_diagnostic_cancel">Отменить диагностику QuickJS</string>
+    <string name="quickjs_diagnostic_finished">Диагностика завершила работу. Экспортируйте лог для проверки результата. При сильном нагреве тест может остановиться.</string>
 </resources>

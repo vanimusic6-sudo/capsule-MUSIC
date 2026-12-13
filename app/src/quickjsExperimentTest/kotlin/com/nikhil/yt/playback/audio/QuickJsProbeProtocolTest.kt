@@ -26,6 +26,13 @@ class QuickJsProbeProtocolTest {
             QuickJsLocalTrackContract.Track.Video(QuickJsLocalTrackContract.Codec.VP9, 2000000, 1280, 720, 30),
         ),
     )
+    @Test fun diagnosticThermalPolicyStopsAtSevereAndAbove() {
+        assertTrue(quickJsDiagnosticThermalAllows(null))
+        for (status in 0..2) assertTrue(quickJsDiagnosticThermalAllows(status))
+        for (status in 3..6) assertFalse(quickJsDiagnosticThermalAllows(status))
+        assertFalse(quickJsDiagnosticThermalAllows(Int.MAX_VALUE))
+    }
+
     @Test fun onlyCompleteIsolatedResultIsAccepted() {
         val p = QuickJsProbeProtocol
         assertTrue(p.validReply(p.RESPONSE, p.EXPECTED, 99001, 10100))

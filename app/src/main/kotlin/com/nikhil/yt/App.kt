@@ -66,7 +66,6 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) { block() }
     @Volatile private var isInitialized = false
     private val didRunImageCacheTrim = AtomicBoolean(false)
-    private val didRunQuickJsProbe = AtomicBoolean(false)
     private var webRemixWarmupJob: Job? = null
 
     private fun currentProcessName(): String? {
@@ -177,14 +176,8 @@ class App : Application(), SingletonImageLoader.Factory {
                 .distinctUntilChanged()
                 .collect { enabled ->
                     DebugLoggingController.setEnabled(enabled)
-                    if (enabled && com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.AVAILABLE &&
-                        !Build.FINGERPRINT.startsWith("robolectric", ignoreCase = true) &&
-                        didRunQuickJsProbe.compareAndSet(false, true)
-                    ) {
-                        applicationScope.launch {
-                            com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logSelfTest(this@App)
-                        }
-                    }
+                    // Enabling logging must not start CPU-intensive diagnostics.
+                    // QuickJS tests are explicitly requested from DebugSettings.
                 }
         }
 

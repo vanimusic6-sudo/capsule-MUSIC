@@ -237,7 +237,7 @@ fun DebugSettings(
                 onCheckedChange = onForceSabrAudioChange
             )
 
-            // Explicit local diagnostics only; never run stress or watchdog on startup.
+            // All QuickJS diagnostics are explicit local operations, never startup work.
             if (com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.AVAILABLE && debugLoggingEnabled) {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
@@ -245,20 +245,16 @@ fun DebugSettings(
                 var finished by remember { mutableStateOf(false) }
                 var diagnosticJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-                fun launchDiagnostic(stress: Boolean) {
+                fun launchDiagnostic(mode: Int) {
                     if (running) return
                     running = true
                     finished = false
                     diagnosticJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                         try {
-                            if (stress) {
-                                com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logLifecycleStress(
-                                    context.applicationContext
-                                )
-                            } else {
-                                com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(
-                                    context.applicationContext
-                                )
+                            when (mode) {
+                                0 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logSelfTest(context.applicationContext)
+                                1 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(context.applicationContext)
+                                2 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logLifecycleStress(context.applicationContext)
                             }
                             finished = true
                         } finally {
@@ -268,30 +264,37 @@ fun DebugSettings(
                 }
 
                 FilledTonalButton(
-                    onClick = { launchDiagnostic(false) },
+                    onClick = { launchDiagnostic(0) },
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
-                    Text("QuickJS: watchdog & recovery")
+                    Text(stringResource(R.string.quickjs_diagnostic_check))
                 }
                 FilledTonalButton(
-                    onClick = { launchDiagnostic(true) },
+                    onClick = { launchDiagnostic(1) },
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
-                    Text("QuickJS: lifecycle stress (12 cycles)")
+                    Text(stringResource(R.string.quickjs_diagnostic_watchdog))
+                }
+                FilledTonalButton(
+                    onClick = { launchDiagnostic(2) },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(R.string.quickjs_diagnostic_stress))
                 }
                 if (running) {
                     FilledTonalButton(
                         onClick = { diagnosticJob?.cancel() },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     ) {
-                        Text("Cancel QuickJS diagnostic")
+                        Text(stringResource(R.string.quickjs_diagnostic_cancel))
                     }
                 }
                 if (finished) {
                     Text(
-                        "Diagnostic returned. Export logs to verify the result.",
+                        stringResource(R.string.quickjs_diagnostic_finished),
                         modifier = Modifier.padding(horizontal = 16.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )

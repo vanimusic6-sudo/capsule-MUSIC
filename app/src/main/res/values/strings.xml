@@ -1119,4 +1119,9 @@ Capsule will only extract your token, and everything else is stored locally.</st
     <string name="error_playback_challenge_wait">The service requires a verification step. Complete it through the official service or wait before trying again.</string>
     <string name="error_playback_access_paused">Playback was stopped by an access restriction. Check your access and try again when permitted.</string>
     <string name="error_playback_http_refused">The source refused this request. This does not necessarily mean the track is unavailable.</string>
+    <string name="quickjs_diagnostic_check">QuickJS: run diagnostic</string>
+    <string name="quickjs_diagnostic_watchdog">QuickJS: watchdog &amp; recovery</string>
+    <string name="quickjs_diagnostic_stress">QuickJS: lifecycle stress (12 cycles)</string>
+    <string name="quickjs_diagnostic_cancel">Cancel QuickJS diagnostic</string>
+    <string name="quickjs_diagnostic_finished">Diagnostic returned. Export logs to verify the result. Tests may stop if Android reports high thermal stress.</string>
 </resources>

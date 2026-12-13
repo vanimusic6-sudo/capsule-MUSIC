@@ -60,6 +60,16 @@ class UiEnergyRegressionTest {
         assertTrue(video.contains("scaleX = if (stableVideo) 1f"))
     }
 
+    @Test fun `debug logging never launches QuickJS diagnostics at startup`() {
+        val app = source("com/nikhil/yt/App.kt")
+        assertTrue(!app.contains("QuickJsIsolatedProbe.logSelfTest("))
+        assertTrue(!app.contains("QuickJsIsolatedProbe.logWatchdogRegression("))
+        assertTrue(!app.contains("QuickJsIsolatedProbe.logLifecycleStress("))
+        val debug = source("com/nikhil/yt/ui/screens/settings/DebugSettings.kt")
+        assertTrue(debug.contains("onClick = { launchDiagnostic(0) }"))
+        assertTrue(debug.contains("QuickJsIsolatedProbe.logSelfTest(context.applicationContext)"))
+    }
+
     @Test fun `disabledDiscordRPCNeverPollsDataStoreDuringPlayerEvents`() {
         val owner = source("com/nikhil/yt/playback/presence/DiscordPresenceOwner.kt")
         assertTrue(owner.contains("LEGACY_DISCORD_GATEWAY_AVAILABLE = false"))
