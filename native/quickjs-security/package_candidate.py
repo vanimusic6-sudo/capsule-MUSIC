@@ -274,11 +274,19 @@ def source_aar(classes, rules, lib):
     return output.getvalue()
 
 
+# Independent expected evidence for the two reviewed compilation dependencies.
+# Compiler plugins and all other transitive artifacts are not covered by this pin.
+EXPECTED_WRAPPER_COMPILE_CLASSPATH = (
+    b"org.jetbrains.kotlin:kotlin-stdlib:2.4.21=bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3\n"
+    b"org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0=d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa\n"
+)
+
+
 def prepare_source(directory, wrapper_directory, destination):
     lib = candidate(directory)
     wrapper = Path(wrapper_directory)
     records = bounded_file(wrapper / "SHA256SUMS", 4096).decode("ascii").splitlines()
-    expected = {"classes.jar", "proguard.txt", "source-revisions.txt"}
+    expected = {"classes.jar", "proguard.txt", "source-revisions.txt", "compile-classpath.txt"}
     digests = {}
     for record in records:
         match = re.fullmatch(r"([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)", record)
@@ -292,6 +300,8 @@ def prepare_source(directory, wrapper_directory, destination):
             "Compiled wrapper evidence checksum mismatch")
     require(data["source-revisions.txt"] == EXPECTED_SOURCE_REVISIONS,
             "Compiled wrapper source revisions differ from reviewed pins")
+    require(data["compile-classpath.txt"] == EXPECTED_WRAPPER_COMPILE_CLASSPATH,
+            "Wrapper compile dependency evidence differs from reviewed pins")
     patched = source_aar(data["classes.jar"], data["proguard.txt"], lib)
     out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
     out.mkdir(parents=True, exist_ok=False)

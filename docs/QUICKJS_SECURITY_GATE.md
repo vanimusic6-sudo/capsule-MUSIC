@@ -635,3 +635,25 @@ cycle before the next thermal check. English/Russian labels and
 thermal/admission source regressions added. No new dependencies.
 The production playback path remains unchanged; external-input
 release gate and native audit remain open.
+
+## Wrapper compile dependency gate (pending CI)
+
+At `3e4e849`, DEV #2477 (49078929166) and TEST #2554
+(49078929178) succeeded. The separately built Kotlin Android wrapper
+now checks the actual JVM compilation artifacts for Kotlin stdlib
+2.4.21 and coroutines-core-jvm 1.11.0 before compileKotlinJvm.
+It reuses the already observed APK dependency SHA-256 pins, rejects
+missing, duplicate, changed-version or modified tracked artifacts,
+and emits sorted evidence included in the wrapper checksum manifest.
+The local AAR packager independently requires the exact two-entry
+report; malformed, missing, reordered, changed or tampered evidence
+fails closed. Synthetic packaging regressions cover these cases.
+
+This closes a gap between the earlier APK dependency check and the
+source-built wrapper compilation. It is not complete Gradle dependency
+verification: compiler/plugin binaries, other transitive dependencies,
+publisher authentication and additional source-input security review
+remain open. The build evidence is not an attestation from an independent
+trusted builder. No dependencies, native engine revisions, playback
+logic, IPC or external-input release gate are changed. The new Gradle
+task and packaging flow need successful CI before claiming validation.

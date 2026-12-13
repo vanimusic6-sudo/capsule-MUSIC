@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.gradle.jvm.tasks.Jar
 import org.gradle.api.tasks.compile.JavaCompile
@@ -36,7 +37,61 @@ kotlin {
         }
     }
 }
+// The same two runtime artifacts already pinned by the APK verification task
+// must match BEFORE the independently built Android wrapper is compiled.
+// Observed hashes detect unexpected changes; they are not publisher signatures.
+val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspath") {
+    val evidence = wrapperOutput.resolve("compile-classpath.txt")
+    // Reverify actual bytes on every invocation, not a stale Gradle task result.
+    outputs.file(evidence)
+    outputs.upToDateWhen { false }
+    doLast {
+        // Remove stale evidence before resolving or verifying dependencies.
+        if (evidence.exists()) check(evidence.delete()) { "Cannot remove stale wrapper evidence" }
+        val expected = mapOf(
+            "org.jetbrains.kotlin:kotlin-stdlib:2.4.21" to "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0" to "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+        )
+        val trackedModules = expected.keys.map { it.substringBeforeLast(':') }.toSet()
+        val observed = linkedMapOf<String, String>()
+        for (artifact in configurations.getByName("jvmCompileClasspath").resolvedConfiguration.resolvedArtifacts) {
+            val id = artifact.moduleVersion.id
+            if ("${id.group}:${id.name}" !in trackedModules) continue
+            val coordinate = "${id.group}:${id.name}:${id.version}"
+            check(coordinate in expected && coordinate !in observed) {
+                "Unexpected or duplicate wrapper compile artifact: $coordinate"
+            }
+            check(artifact.file.isFile && artifact.file.extension == "jar") {
+                "Unexpected wrapper compile artifact type: $coordinate"
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            artifact.file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(hash == expected.getValue(coordinate)) {
+                "Wrapper compile dependency checksum mismatch: $coordinate"
+            }
+            observed[coordinate] = hash
+        }
+        check(observed.keys == expected.keys) { "Missing reviewed wrapper compile dependency" }
+        wrapperOutput.mkdirs()
+        evidence.writeText(observed.toSortedMap().entries.joinToString("\n", postfix = "\n") {
+            "${it.key}=${it.value}"
+        }, Charsets.US_ASCII)
+        logger.lifecycle("Verified two pinned wrapper compile dependencies")
+    }
+}
+tasks.named("compileKotlinJvm") {
+    dependsOn(verifyWrapperCompileClasspath)
+}
 tasks.named<Jar>("jvmJar") {
+    dependsOn(verifyWrapperCompileClasspath)
     archiveFileName.set("classes.jar")
     destinationDirectory.set(wrapperOutput)
     isPreserveFileTimestamps = false

@@ -241,6 +241,59 @@ class PackagingTest(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "Candidate source revisions differ"):
                         p.candidate(directory)
 
+    def test_source_packaging_requires_pinned_compile_dependency_evidence(self):
+        binary = bytearray(64)
+        binary[:6] = b"\x7fELF\x02\x01"
+        binary[16:20] = b"\x03\x00\xb7\x00"
+        classes = self.archive([
+            ("com/dokar/quickjs/QuickJs.class", b"synthetic class"),
+            ("com/dokar/quickjs/NativeLibraryLoader.class", b"synthetic loader"),
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate = root / "candidate"
+            candidate.mkdir()
+            self.write_candidate(candidate, bytes(binary))
+            wrapper = root / "wrapper"
+            wrapper.mkdir()
+            base = {
+                "classes.jar": classes,
+                "proguard.txt": b"synthetic rules",
+                "source-revisions.txt": p.EXPECTED_SOURCE_REVISIONS,
+                "compile-classpath.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
+            }
+
+            def write_wrapper(files):
+                for old in wrapper.iterdir():
+                    old.unlink()
+                for name, payload in files.items():
+                    (wrapper / name).write_bytes(payload)
+                (wrapper / "SHA256SUMS").write_text(
+                    "".join(p.sha(payload) + "  " + name + "\n"
+                            for name, payload in sorted(files.items())), encoding="ascii")
+
+            write_wrapper(base)
+            p.prepare_source(candidate, wrapper, root / "valid")
+            lines = p.EXPECTED_WRAPPER_COMPILE_CLASSPATH.splitlines(keepends=True)
+            for i, invalid in enumerate((
+                b"".join(lines[:1]), b"".join(reversed(lines)),
+                p.EXPECTED_WRAPPER_COMPILE_CLASSPATH + lines[0],
+                p.EXPECTED_WRAPPER_COMPILE_CLASSPATH.replace(b"1.11.0", b"1.10.0"),
+                p.EXPECTED_WRAPPER_COMPILE_CLASSPATH.replace(b"bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3", b"a" * 64),
+            )):
+                write_wrapper(dict(base, **{"compile-classpath.txt": invalid}))
+                destination = root / ("invalid-" + str(i))
+                with self.assertRaisesRegex(SystemExit, "compile dependency evidence"):
+                    p.prepare_source(candidate, wrapper, destination)
+                self.assertFalse(destination.exists())
+            write_wrapper({name: data for name, data in base.items() if name != "compile-classpath.txt"})
+            with self.assertRaisesRegex(SystemExit, "Incomplete wrapper evidence"):
+                p.prepare_source(candidate, wrapper, root / "missing")
+            write_wrapper(base)
+            (wrapper / "compile-classpath.txt").write_bytes(b"altered")
+            with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
+                p.prepare_source(candidate, wrapper, root / "tampered")
+
     def test_candidate_and_apk_exact_bytes(self):
         binary = bytearray(64)
         binary[:6] = b"\x7fELF\x02\x01"
