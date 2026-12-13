@@ -49,15 +49,16 @@ internal object QuickJsProbeProtocol {
     const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY or RECOVERY or LOCAL_FIXTURES
     const val EXPECTED = RUNTIME_REQUIRED or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
-    const val LOCAL_RECORD = "local_fixture_record_v2"
-    // The expected bytes are from the fixed schema, not from a worker response.
-    private val expectedLocalRecord = QuickJsRuntimeProbe.DiagnosticRecord(
-        QuickJsRuntimeProbe.LocalFixtureRecord(6, true, "local-5", "Привет 🌍", "a\u0000b"),
-        QuickJsRuntimeProbe.MetadataFixtureRecord(
-            QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
-            QuickJsRuntimeProbe.LocalMetadata("Музыка 🌍", "Исполнитель", 1),
-        ),
-    ).wireBytes()
+    const val LOCAL_RECORD = "local_fixture_record_v3"
+    // Independent golden bytes: big-endian integers and modified UTF-8.
+    // Do not generate the expected record with the worker's serializer.
+    private val expectedLocalRecord = (
+        "00000003000000060100076c6f63616c2d350013d09fd180d0b8d0b2d0b5d18220eda0bcedbc8d00" +
+        "0461c08062000b4c6f63616c20747261636b000c4c6f63616c206172746973740002bf200013d09c" +
+        "d183d0b7d18bd0bad0b020eda0bcedbc8d0016d098d181d0bfd0bed0bbd0bdd0b8d182d0b5d0bbd1" +
+        "8c00000001000000010001f4000000bb800000000200000002001e848000000500000002d0000000" +
+        "1e"
+    ).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     fun validLocalRecord(bytes: ByteArray?): Boolean =
         bytes != null && bytes.size == expectedLocalRecord.size &&
@@ -127,7 +128,7 @@ internal object QuickJsProbeProtocol {
     fun validReply(what: Int, flags: Int, uid: Int, ownUid: Int): Boolean =
         what == RESPONSE && flags == EXPECTED && uid > 0 && uid != ownUid
 
-    // A successful diagnostic is a complete scalar record, not just a bitmask.
+    // Success requires the full versioned scalar, metadata and track record.
     fun validDiagnosticResult(
         what: Int, flags: Int, sendingUid: Int, claimedUid: Int, ownUid: Int,
         keys: Set<String>, status: Int, metrics: LongArray?, localRecord: ByteArray?,

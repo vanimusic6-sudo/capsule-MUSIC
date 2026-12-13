@@ -21,6 +21,10 @@ class QuickJsProbeProtocolTest {
             QuickJsRuntimeProbe.LocalMetadata("Local track", "Local artist", 180000),
             QuickJsRuntimeProbe.LocalMetadata("Музыка 🌍", "Исполнитель", 1),
         ),
+        QuickJsLocalTrackContract.Batch.Accepted(
+            QuickJsLocalTrackContract.Track.Audio(QuickJsLocalTrackContract.Codec.OPUS, 128000, 48000, 2),
+            QuickJsLocalTrackContract.Track.Video(QuickJsLocalTrackContract.Codec.VP9, 2000000, 1280, 720, 30),
+        ),
     )
     @Test fun onlyCompleteIsolatedResultIsAccepted() {
         val p = QuickJsProbeProtocol
@@ -275,13 +279,25 @@ class QuickJsProbeProtocolTest {
         assertFalse(p.validLocalRecord(complete.copy(metadata = complete.metadata.copy(
             unicode = complete.metadata.unicode.copy(title = "Other"),
         )).wireBytes()))
-        assertFalse(p.validReplyKeys(setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS, "local_fixture_record_v1")))
+        for (oldKey in listOf("local_fixture_record_v1", "local_fixture_record_v2")) {
+            assertFalse(p.validReplyKeys(setOf(p.ISOLATION_STATUS, p.NONCE, p.METRICS, oldKey)))
+        }
+        // A genuine v2-shaped record must fail even when all old fields are correct.
+        val oldRecord = complete.wireBytes().copyOf(complete.wireBytes().size - 36)
+        oldRecord[3] = 2
+        assertFalse(p.validLocalRecord(oldRecord))
+        assertFalse(p.validLocalRecord(complete.copy(tracks = complete.tracks.copy(
+            audio = complete.tracks.audio.copy(codec = QuickJsLocalTrackContract.Codec.VP9),
+        )).wireBytes()))
+        assertFalse(p.validLocalRecord(complete.copy(tracks = complete.tracks.copy(
+            video = complete.tracks.video.copy(fps = 60),
+        )).wireBytes()))
     }
 
-    @Test fun versionedMetadataWireRecordHasExactFieldOrderAndNoTrailingData() {
+    @Test fun versionedMediaWireRecordHasExactFieldOrderAndNoTrailingData() {
         val record = diagnosticRecord()
         java.io.DataInputStream(java.io.ByteArrayInputStream(record.wireBytes())).use { input ->
-            assertEquals(2, input.readInt())
+            assertEquals(3, input.readInt())
             assertEquals(6, input.readInt())
             assertTrue(input.readBoolean())
             assertEquals("local-5", input.readUTF())
@@ -293,6 +309,9 @@ class QuickJsProbeProtocolTest {
             assertEquals("Музыка 🌍", input.readUTF())
             assertEquals("Исполнитель", input.readUTF())
             assertEquals(1, input.readInt())
+            for (expected in listOf(1, 128000, 48000, 2, 2, 2000000, 1280, 720, 30)) {
+                assertEquals(expected, input.readInt())
+            }
             assertEquals(-1, input.read())
         }
     }

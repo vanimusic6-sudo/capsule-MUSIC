@@ -354,17 +354,32 @@ internal object QuickJsRuntimeProbe {
     // Fixed diagnostic wire format, never a generic serialization interface.
     internal data class DiagnosticRecord(
         val scalars: LocalFixtureRecord, val metadata: MetadataFixtureRecord,
+        val tracks: QuickJsLocalTrackContract.Batch.Accepted,
     ) {
         fun wireBytes(): ByteArray {
             val output = ByteArrayOutputStream()
             DataOutputStream(output).use { stream ->
-                stream.writeInt(2)
+                stream.writeInt(3)
                 stream.write(scalars.wireBytes())
                 for (value in listOf(metadata.valid, metadata.unicode)) {
                     stream.writeUTF(value.title)
                     stream.writeUTF(value.artist)
                     stream.writeInt(value.durationMs)
                 }
+                // Stable wire IDs, independent of enum declaration order.
+                fun codecId(codec: QuickJsLocalTrackContract.Codec): Int = when (codec) {
+                    QuickJsLocalTrackContract.Codec.OPUS -> 1
+                    QuickJsLocalTrackContract.Codec.VP9 -> 2
+                }
+                stream.writeInt(codecId(tracks.audio.codec))
+                stream.writeInt(tracks.audio.bitrate)
+                stream.writeInt(tracks.audio.sampleRate)
+                stream.writeInt(tracks.audio.channels)
+                stream.writeInt(codecId(tracks.video.codec))
+                stream.writeInt(tracks.video.bitrate)
+                stream.writeInt(tracks.video.width)
+                stream.writeInt(tracks.video.height)
+                stream.writeInt(tracks.video.fps)
             }
             return output.toByteArray()
         }
@@ -413,10 +428,10 @@ internal object QuickJsRuntimeProbe {
         flags = flags or QuickJsProbeProtocol.RECOVERY
         val record = collectLocalFixtureRecord() ?: return flags
         val metadata = collectLocalMetadataRecord() ?: return flags
-        if (QuickJsLocalTrackContract.collect(evaluate = ::readLocalTrack)
-            !is QuickJsLocalTrackContract.Batch.Accepted) return flags
+        val tracks = QuickJsLocalTrackContract.collect(evaluate = ::readLocalTrack)
+        if (tracks !is QuickJsLocalTrackContract.Batch.Accepted) return flags
         currentCoroutineContext().ensureActive()
-        onLocalRecord(DiagnosticRecord(record, metadata))
+        onLocalRecord(DiagnosticRecord(record, metadata, tracks))
         flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES
         return flags
     }
