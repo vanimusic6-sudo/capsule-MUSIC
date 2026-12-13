@@ -589,3 +589,24 @@ resolution or playback integration is enabled. The native audit and
 external-input gate remain open; CI and Android v3 transport require
 fresh validation. Prior device timing was for v2 before the expanded
 metadata and track batches; it cannot establish current latency.
+
+## Device v3 evidence and playback error presentation (pending CI)
+
+Device log 2026-12-13 13:16:33 for `41fa687` recorded 1023/1023,
+watchdog death 8202 ms, recovery 1113 ms, stress 12/12 in 22206 ms,
+and post-cycle PSS 20857–20941 KiB. Diagnostic work completed before
+the subsequent audio errors. This verifies fixed synthetic v3 transport,
+not real playback or external JS safety. The session summary reported
+4 refusals in 9 opens; the log also showed an access stop with
+ROUTE_REFUSALS and 6238 ms remaining. No causal link to QuickJS is
+established.
+
+The playback error dialog now distinguishes typed route cooldown,
+server challenge, rate limit and ambiguous HTTP refusal instead of
+presenting all as generic failures. Copyable diagnostics are limited
+to codes, enums, the recorded remaining interval and bounded class/frame
+fingerprints, not exception messages, URLs or response contents.
+English and Russian strings are supplied; other locales use default
+resources. This is presentation only: no alteration to access policy,
+retry eligibility, automatic queue navigation or network requests.
+No dependency or QuickJS runtime changes.

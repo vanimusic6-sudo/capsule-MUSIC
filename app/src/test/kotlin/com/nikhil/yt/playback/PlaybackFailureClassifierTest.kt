@@ -40,6 +40,42 @@ class PlaybackFailureClassifierTest {
     private fun classify(cause: Throwable, authenticated: Boolean = false) =
         PlaybackFailureClassifier.classify(wrapped(cause), authenticated)
 
+    @Test fun accessStopPresentationDistinguishesRouteChallengeAndRateLimit() {
+        for ((origin, notice) in listOf(
+            com.nikhil.yt.playback.audio.AudioCooldownOrigin.ROUTE_REFUSALS to PlaybackAccessNotice.ROUTE_COOLDOWN,
+            com.nikhil.yt.playback.audio.AudioCooldownOrigin.SERVER_CHALLENGE to PlaybackAccessNotice.SERVER_CHALLENGE,
+            com.nikhil.yt.playback.audio.AudioCooldownOrigin.SERVER_RATE_LIMIT to PlaybackAccessNotice.RATE_LIMIT,
+        )) {
+            val error = wrapped(com.nikhil.yt.playback.audio.AudioAccessStopException(
+                com.nikhil.yt.playback.audio.AudioAccessStopReason.SERVER_COOLDOWN, 6238L, origin,
+            ))
+            assertEquals(notice, playbackAccessNotice(error, PlaybackFailureKind.GENERIC))
+            val details = playbackErrorDetails(error, 2000, PlaybackFailureKind.GENERIC)
+            assertTrue(details.contains(origin.name))
+            assertTrue(details.contains("6238"))
+        }
+    }
+
+    @Test fun accessPresentationDoesNotRelabelConfirmedEntitlement() {
+        val error = wrapped(com.nikhil.yt.playback.audio.AudioAccessStopException(
+            com.nikhil.yt.playback.audio.AudioAccessStopReason.TRACK_REFUSED,
+        ))
+        assertNull(playbackAccessNotice(error, PlaybackFailureKind.UNAVAILABLE))
+        assertNull(playbackAccessNotice(error, PlaybackFailureKind.AUTH_REQUIRED))
+        assertEquals(PlaybackAccessNotice.ACCESS_PAUSED,
+            playbackAccessNotice(error, PlaybackFailureKind.GENERIC))
+    }
+
+    @Test fun copyablePlaybackDiagnosticsNeverContainRawExceptionMessages() {
+        val secret = "https://example.test/media?token=private-value"
+        val error = PlaybackException(secret, IOException(secret), PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+        val details = playbackErrorDetails(error, error.errorCode, PlaybackFailureKind.GENERIC)
+        assertFalse(details.contains("private-value"))
+        assertFalse(details.contains("https://"))
+        assertTrue(details.contains("IOException"))
+        assertTrue(details.contains("Code:"))
+    }
+
     @Test fun typedAgeRestrictionSurvivesGenericMedia3Wrapper() {
         val cause = StreamResolveException(StreamResolveException.Reason.AGE_RESTRICTED, "No playable stream")
         assertEquals(PlaybackFailureKind.AUTH_REQUIRED, classify(cause))

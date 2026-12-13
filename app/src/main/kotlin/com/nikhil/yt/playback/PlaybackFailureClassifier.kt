@@ -6,6 +6,9 @@ import com.nikhil.yt.innertube.YouTubeFailureKind
 import com.nikhil.yt.utils.failureChain
 import com.nikhil.yt.playback.audio.audioWireEntitlementOrNull
 import com.nikhil.yt.playback.audio.wireAudioEntitlement
+import com.nikhil.yt.playback.audio.AudioAccessStopReason
+import com.nikhil.yt.playback.audio.AudioCooldownOrigin
+import com.nikhil.yt.playback.audio.audioAccessStopOrNull
 import com.nikhil.yt.utils.httpFailureStatus
 import com.nikhil.yt.utils.networkFailureKind
 
@@ -86,3 +89,46 @@ internal fun audioFailureStage(error: Throwable, kind: PlaybackFailureKind): Aud
 internal fun mayRetryAudioPreparation(error: Throwable, kind: PlaybackFailureKind): Boolean =
     audioFailureStage(error, kind) == AudioFailureStage.PREPARATION &&
         kind == PlaybackFailureKind.NETWORK && error.httpFailureStatus() == null
+
+
+/** Presentation only: never grants retry permission or changes access gates. */
+internal enum class PlaybackAccessNotice {
+    ROUTE_COOLDOWN, SERVER_CHALLENGE, RATE_LIMIT, ACCESS_PAUSED, HTTP_REFUSED,
+}
+
+internal fun playbackAccessNotice(error: Throwable, kind: PlaybackFailureKind): PlaybackAccessNotice? {
+    val stop = error.audioAccessStopOrNull()
+    if (stop?.reason == AudioAccessStopReason.SERVER_COOLDOWN) {
+        return when (stop.cooldownOrigin) {
+            AudioCooldownOrigin.ROUTE_REFUSALS -> PlaybackAccessNotice.ROUTE_COOLDOWN
+            AudioCooldownOrigin.SERVER_CHALLENGE -> PlaybackAccessNotice.SERVER_CHALLENGE
+            AudioCooldownOrigin.SERVER_RATE_LIMIT -> PlaybackAccessNotice.RATE_LIMIT
+            null -> PlaybackAccessNotice.ACCESS_PAUSED
+        }
+    }
+    // Preserve confirmed entitlement and availability messages.
+    if (kind != PlaybackFailureKind.GENERIC) return null
+    if (stop != null) return PlaybackAccessNotice.ACCESS_PAUSED
+    return when (error.httpFailureStatus()) {
+        429 -> PlaybackAccessNotice.RATE_LIMIT
+        401, 403 -> PlaybackAccessNotice.HTTP_REFUSED
+        else -> null
+    }
+}
+
+/** Copyable diagnostic with no exception messages, headers, response bodies or URIs. */
+internal fun playbackErrorDetails(
+    error: Throwable,
+    code: Int,
+    kind: PlaybackFailureKind,
+): String = buildString {
+    appendLine("Code: $code")
+    appendLine("Kind: ${kind.name}")
+    error.httpFailureStatus()?.let { appendLine("HTTP: $it") }
+    error.audioAccessStopOrNull()?.let { stop ->
+        appendLine("Access: ${stop.reason.name}")
+        stop.cooldownOrigin?.let { appendLine("Origin: ${it.name}") }
+        appendLine("Remaining at failure (ms): ${stop.remainingMs.coerceAtLeast(0L)}")
+    }
+    append("Causes: ${playbackFailureFingerprint(error)}")
+}

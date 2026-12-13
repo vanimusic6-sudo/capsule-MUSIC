@@ -49,6 +49,9 @@ import com.nikhil.yt.constants.InnerTubeCookieKey
 import com.nikhil.yt.innertube.utils.parseCookieString
 import com.nikhil.yt.playback.PlaybackFailureClassifier
 import com.nikhil.yt.playback.PlaybackFailureKind
+import com.nikhil.yt.playback.PlaybackAccessNotice
+import com.nikhil.yt.playback.playbackAccessNotice
+import com.nikhil.yt.playback.playbackErrorDetails
 import com.nikhil.yt.utils.httpFailureStatus
 import com.nikhil.yt.utils.rememberPreference
 
@@ -94,8 +97,26 @@ fun PlaybackError(
         PlaybackFailureClassifier.classify(error, authenticated)
     }
     val httpCode = error.httpFailureStatus()
-    val isYouTubeBotCheck = failureKind == PlaybackFailureKind.BOT_CHECK
-    val title = when (failureKind) {
+    val accessNotice = remember(error, failureKind) { playbackAccessNotice(error, failureKind) }
+    val isYouTubeBotCheck = failureKind == PlaybackFailureKind.BOT_CHECK ||
+        accessNotice == PlaybackAccessNotice.SERVER_CHALLENGE
+    val accessTitle = when (accessNotice) {
+        PlaybackAccessNotice.ROUTE_COOLDOWN, PlaybackAccessNotice.RATE_LIMIT ->
+            stringResource(R.string.error_playback_wait_title)
+        PlaybackAccessNotice.SERVER_CHALLENGE -> restrictedTitle
+        PlaybackAccessNotice.ACCESS_PAUSED, PlaybackAccessNotice.HTTP_REFUSED ->
+            stringResource(R.string.error_playback_refused_title)
+        null -> null
+    }
+    val accessReason = when (accessNotice) {
+        PlaybackAccessNotice.ROUTE_COOLDOWN -> stringResource(R.string.error_playback_route_cooldown)
+        PlaybackAccessNotice.RATE_LIMIT -> stringResource(R.string.error_playback_rate_limit)
+        PlaybackAccessNotice.SERVER_CHALLENGE -> stringResource(R.string.error_playback_challenge_wait)
+        PlaybackAccessNotice.ACCESS_PAUSED -> stringResource(R.string.error_playback_access_paused)
+        PlaybackAccessNotice.HTTP_REFUSED -> stringResource(R.string.error_playback_http_refused)
+        null -> null
+    }
+    val title = accessTitle ?: when (failureKind) {
         PlaybackFailureKind.AUTH_REQUIRED -> stringResource(R.string.error_auth_required_title)
         PlaybackFailureKind.AGE_RESTRICTED -> stringResource(R.string.error_age_restricted_title)
         PlaybackFailureKind.ACCESS_RESTRICTED -> stringResource(R.string.error_access_restricted_title)
@@ -104,7 +125,7 @@ fun PlaybackError(
         PlaybackFailureKind.UNAVAILABLE -> stringResource(R.string.error_track_unavailable_title)
         PlaybackFailureKind.GENERIC -> fallbackUnknown
     }
-    val reason =
+    val reason = accessReason ?: 
         when {
             isYouTubeBotCheck -> restrictedDescription
             failureKind == PlaybackFailureKind.UNAVAILABLE -> stringResource(R.string.error_track_unavailable_description)
@@ -120,42 +141,17 @@ fun PlaybackError(
                 PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
             ) -> "$fallbackUnknown (code ${error.errorCode})"
             httpCode != null -> "$fallbackUnknown (HTTP $httpCode)"
-            else -> error.cause?.message?.takeIf { it.isNotBlank() }
-                ?: error.message?.takeIf { it.isNotBlank() }
-                ?: fallbackUnknown
+            else -> fallbackUnknown
         }
 
-    val rawDetails =
-        remember(error, reason, httpCode) {
-            buildString {
-                appendLine(reason)
-                appendLine("Code: ${error.errorCode}")
-                if (httpCode != null) appendLine("HTTP: $httpCode")
-
-                val rootMessage = error.message?.trim().orEmpty()
-                if (rootMessage.isNotBlank() && rootMessage != reason) {
-                    appendLine()
-                    appendLine("Message: $rootMessage")
-                }
-
-                var t: Throwable? = error.cause
-                var depth = 0
-                while (t != null && depth < 6) {
-                    val name = t.javaClass.simpleName.ifBlank { t.javaClass.name }
-                    val msg = t.message?.trim().orEmpty()
-                    appendLine()
-                    appendLine("Cause: $name${if (msg.isNotBlank()) ": $msg" else ""}")
-                    t = t.cause
-                    depth++
-                }
-            }.trim()
-        }
-    val visibleDetails =
-        if (isYouTubeBotCheck) {
-            "$restrictedTechnical\nCode: ${error.errorCode}"
-        } else {
-            rawDetails
-        }
+    val rawDetails = remember(error, failureKind) {
+        playbackErrorDetails(error, error.errorCode, failureKind)
+    }
+    val visibleDetails = if (isYouTubeBotCheck) {
+        "$restrictedTechnical\nCode: ${error.errorCode}"
+    } else {
+        rawDetails
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -204,7 +200,7 @@ fun PlaybackError(
                     }
                 }
 
-                if (isYouTubeBotCheck) {
+                if (isYouTubeBotCheck && accessNotice == null) {
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.09f),
@@ -229,7 +225,7 @@ fun PlaybackError(
                     }
                 }
 
-                if (failureKind == PlaybackFailureKind.GENERIC || isYouTubeBotCheck) Surface(
+                if (failureKind == PlaybackFailureKind.GENERIC || isYouTubeBotCheck || accessNotice != null) Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.06f),
                     modifier = Modifier.fillMaxWidth(),
