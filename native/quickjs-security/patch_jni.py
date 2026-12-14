@@ -93,6 +93,152 @@ s = insert(s, """Java_com_dokar_quickjs_QuickJs_evaluate(JNIEnv *env,
         return -1;
     }
 #endif""")
+# The runtime is bounded before JS_NewContext, not only after Kotlin create().
+# A failed or invalid setter cannot weaken the native policy.
+def replace(source, anchor, replacement):
+    if source.count(anchor) != 1:
+        raise SystemExit("Reviewed source anchor changed")
+    return source.replace(anchor, replacement, 1)
+
+s = replace(s, """#include "jni_string_util.h"""", """#include "jni_string_util.h"
+
+#ifdef CAPSULE_SOURCE_ONLY
+#define CAPSULE_MEMORY_MAX (8L * 1024 * 1024)
+#define CAPSULE_STACK_MAX (256L * 1024)
+#endif""")
+s = replace(s, """    JSRuntime *runtime = JS_NewRuntime();
+    return (jlong) runtime;""", """    JSRuntime *runtime = JS_NewRuntime();
+#ifdef CAPSULE_SOURCE_ONLY
+    if (runtime != NULL) {
+        JS_SetMemoryLimit(runtime, CAPSULE_MEMORY_MAX);
+        JS_SetMaxStackSize(runtime, CAPSULE_STACK_MAX);
+    }
+#endif
+    return (jlong) runtime;""")
+s = replace(s, """Java_com_dokar_quickjs_QuickJs_gc(JNIEnv *env, jobject this, jlong runtime_ptr, jlong globals_ptr) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    Globals *globals = globals_from_ptr(env, globals_ptr);""", """Java_com_dokar_quickjs_QuickJs_gc(JNIEnv *env, jobject this, jlong runtime_ptr, jlong globals_ptr) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    if (runtime == NULL) {
+        return;
+    }
+    Globals *globals = globals_from_ptr(env, globals_ptr);
+    if (globals == NULL) {
+        return;
+    }""")
+s = replace(s, """Java_com_dokar_quickjs_QuickJs_setMemoryLimit(JNIEnv *env, jobject this, jlong runtime_ptr,
+                                              jlong globals_ptr,
+                                              jlong byte_count) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    Globals *globals = globals_from_ptr(env, globals_ptr);""", """Java_com_dokar_quickjs_QuickJs_setMemoryLimit(JNIEnv *env, jobject this, jlong runtime_ptr,
+                                              jlong globals_ptr,
+                                              jlong byte_count) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    if (runtime == NULL) {
+        return;
+    }
+    Globals *globals = globals_from_ptr(env, globals_ptr);
+    if (globals == NULL) {
+        return;
+    }
+#ifdef CAPSULE_SOURCE_ONLY
+    if (byte_count <= 0 || byte_count > CAPSULE_MEMORY_MAX) {
+        jni_throw_qjs_exception(env, "memory limit outside diagnostic policy");
+        return;
+    }
+#endif""")
+s = replace(s, """Java_com_dokar_quickjs_QuickJs_setMaxStackSize(JNIEnv *env, jobject this, jlong runtime_ptr,
+                                               jlong globals_ptr,
+                                               jlong byte_count) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    Globals *globals = globals_from_ptr(env, globals_ptr);""", """Java_com_dokar_quickjs_QuickJs_setMaxStackSize(JNIEnv *env, jobject this, jlong runtime_ptr,
+                                               jlong globals_ptr,
+                                               jlong byte_count) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    if (runtime == NULL) {
+        return;
+    }
+    Globals *globals = globals_from_ptr(env, globals_ptr);
+    if (globals == NULL) {
+        return;
+    }
+#ifdef CAPSULE_SOURCE_ONLY
+    if (byte_count <= 0 || byte_count > CAPSULE_STACK_MAX) {
+        jni_throw_qjs_exception(env, "stack limit outside diagnostic policy");
+        return;
+    }
+#endif""")
+s = replace(s, """Java_com_dokar_quickjs_QuickJs_getMemoryUsage(JNIEnv *env, jobject this,
+                                              jlong runtime_ptr,
+                                              jlong globals_ptr) {
+    JSMemoryUsage memory_usage;
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    Globals *globals = globals_from_ptr(env, globals_ptr);""", """Java_com_dokar_quickjs_QuickJs_getMemoryUsage(JNIEnv *env, jobject this,
+                                              jlong runtime_ptr,
+                                              jlong globals_ptr) {
+    JSMemoryUsage memory_usage;
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    if (runtime == NULL) {
+        return NULL;
+    }
+    Globals *globals = globals_from_ptr(env, globals_ptr);
+    if (globals == NULL) {
+        return NULL;
+    }""")
+s = replace(s, """Java_com_dokar_quickjs_QuickJs_clearPendingJobs(JNIEnv *env,
+                                                jobject this,
+                                                jlong runtime_ptr,
+                                                jlong globals_ptr,
+                                                jlong max_stack_size) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    Globals *globals = globals_from_ptr(env, globals_ptr);
+    if (runtime == NULL || globals == NULL) {
+        return;
+    }
+""", """Java_com_dokar_quickjs_QuickJs_clearPendingJobs(JNIEnv *env,
+                                                jobject this,
+                                                jlong runtime_ptr,
+                                                jlong globals_ptr,
+                                                jlong max_stack_size) {
+    JSRuntime *runtime = runtime_from_ptr(env, runtime_ptr);
+    Globals *globals = globals_from_ptr(env, globals_ptr);
+    if (runtime == NULL || globals == NULL) {
+        return;
+    }
+#ifdef CAPSULE_SOURCE_ONLY
+    if (max_stack_size <= 0 || max_stack_size > CAPSULE_STACK_MAX) {
+        jni_throw_qjs_exception(env, "stack limit outside diagnostic policy");
+        return;
+    }
+#endif
+""")
+
+# Keep the compiled Kotlin wrapper in sync with its stricter native defaults.
+wrapper = root.parent / "src/jniMain/kotlin/com/dokar/quickjs/QuickJs.jni.kt"
+k = wrapper.read_text(encoding="utf-8")
+k = replace(k, """    actual var memoryLimit: Long = -1L""", """    actual var memoryLimit: Long = 8L * 1024 * 1024""")
+k = replace(k, """                field = value
+                setMemoryLimit(runtime, globals, value)""", """                setMemoryLimit(runtime, globals, value)
+                field = value""")
+k = replace(k, """                field = value
+                setMaxStackSize(runtime, globals, value)""", """                setMaxStackSize(runtime, globals, value)
+                field = value""")
+k = replace(k, """            runtime = newRuntime()
+            interruptState = installInterrupt(runtime)
+            context = newContext(runtime)""", """            runtime = newRuntime()
+            if (runtime == 0L) throw QuickJsException("Cannot allocate QuickJS runtime.")
+            interruptState = installInterrupt(runtime)
+            if (interruptState == 0L) throw QuickJsException("Cannot install QuickJS interrupt.")
+            context = newContext(runtime)
+            if (context == 0L) throw QuickJsException("Cannot allocate QuickJS context.")""")
+k = replace(k, """                moduleLoader != null,
+            )
+        } catch (error: Throwable) {""", """                moduleLoader != null,
+            )
+            if (globals == 0L) throw QuickJsException("Cannot initialize QuickJS globals.")
+        } catch (error: Throwable) {""")
+
+wrapper.write_text(k, encoding="utf-8")
 # Keep the pinned wrapper ABI and its license intact.
 jni.write_text(s, encoding="utf-8")
 module.write_text(m, encoding="utf-8")

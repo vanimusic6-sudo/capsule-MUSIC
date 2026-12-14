@@ -80,9 +80,10 @@ git -C "$QJS" diff --check
 test "$(git -C "$QJS" diff --name-only)" = quickjs.c
 git -C "$QJS" diff -- quickjs.c > "$OUT/engine.patch"
 python3 "$ROOT/patch_jni.py" "$NATIVE"
-git -C "$WORK/wrapper" diff --check -- quickjs/native/jni
-test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni)" = "$(printf '%s\n' quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c)"
-git -C "$WORK/wrapper" diff -- quickjs/native/jni > "$OUT/jni.patch"
+WRAPPER_KOTLIN=quickjs/src/jniMain/kotlin/com/dokar/quickjs/QuickJs.jni.kt
+git -C "$WORK/wrapper" diff --check -- quickjs/native/jni "$WRAPPER_KOTLIN"
+test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni "$WRAPPER_KOTLIN")" = "$(printf '%s\n' quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c "$WRAPPER_KOTLIN")"
+git -C "$WORK/wrapper" diff -- quickjs/native/jni "$WRAPPER_KOTLIN" > "$OUT/jni.patch"
 
 # Preserve upstream attribution and exact source identities.
 cp "$WORK/wrapper/LICENSE.txt" "$OUT/quickjs-kt-APACHE-2.0.txt"

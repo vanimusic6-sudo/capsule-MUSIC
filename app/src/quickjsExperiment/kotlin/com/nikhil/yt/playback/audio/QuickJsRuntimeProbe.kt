@@ -165,6 +165,44 @@ internal object QuickJsRuntimeProbe {
     // Device-only negative checks against the patched JNI library. Desktop
     // tests deliberately use the upstream JVM binary and cannot prove these.
     // All attempted registrations are inert local canaries with no host data.
+    // Android-only: prove native defaults before any Kotlin setter runs, then
+    // verify failed setters cannot change the active or reported limits.
+    private suspend fun nativeResourceLimitsEnforced(): Boolean =
+        withContext(Dispatchers.Default) {
+            val runtime = QuickJs.create(Dispatchers.Default)
+            try {
+                runtime.evaluationTimeoutMillis = CPU_TIMEOUT_MS
+                if (runtime.memoryLimit != MEMORY_BYTES ||
+                    runtime.memoryUsage.mallocLimit != MEMORY_BYTES ||
+                    runtime.maxStackSize != STACK_BYTES
+                ) return@withContext false
+                fun denied(message: String, block: () -> Unit): Boolean = try {
+                    block()
+                    false
+                } catch (error: QuickJsException) {
+                    error.message == message
+                }
+                for (value in listOf(-1L, 0L, MEMORY_BYTES + 1L)) {
+                    if (!denied("memory limit outside diagnostic policy") { runtime.memoryLimit = value }) {
+                        return@withContext false
+                    }
+                    if (runtime.memoryLimit != MEMORY_BYTES || runtime.memoryUsage.mallocLimit != MEMORY_BYTES) {
+                        return@withContext false
+                    }
+                }
+                for (value in listOf(-1L, 0L, STACK_BYTES + 1L)) {
+                    if (!denied("stack limit outside diagnostic policy") { runtime.maxStackSize = value }) {
+                        return@withContext false
+                    }
+                    if (runtime.maxStackSize != STACK_BYTES) return@withContext false
+                }
+                currentCoroutineContext().ensureActive()
+                withTimeout(WALL_TIMEOUT_MS) { runtime.evaluate<Int>("6 * 7") == 42 }
+            } finally {
+                runtime.close()
+            }
+        }
+
     private suspend fun nativeCapabilitiesDenied(): Boolean {
         var loaderInvoked = false
         val loaderRejected = try {
@@ -470,7 +508,7 @@ internal object QuickJsRuntimeProbe {
         // Fail closed: don't perform further JNI operations after a failed gate.
         if (!syntaxAndHostBindings()) return flags
         flags = flags or QuickJsProbeProtocol.SYNTAX
-        if (!nativeCapabilitiesDenied()) return flags
+        if (!nativeResourceLimitsEnforced() || !nativeCapabilitiesDenied()) return flags
         flags = flags or QuickJsProbeProtocol.SOURCE_ONLY
         if (!deadlineStopsLoop()) return flags
         flags = flags or QuickJsProbeProtocol.DEADLINE

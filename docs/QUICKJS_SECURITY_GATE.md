@@ -711,3 +711,38 @@ lifecycle validation. No external code, network, real media data,
 resolver integration or new dependencies. These are defensive
 capability restrictions, not a comprehensive JNI memory safety audit.
 The external-input release gate remains closed.
+
+## Native initialization and resource ceiling (pending CI/device validation)
+
+At `2389fb3`, DEV #2480 (49133544191), TEST #2557 (49133544210)
+and Native Security #29 (49133544201) completed successfully.
+The ARM64 Android SDK 37 device log exported 2026-12-14 13:28:34
+recorded flags 1023/1023, 1018 ms ordinary probe, watchdog death
+8147 ms, recovery 1170 ms, 12/12 stress cycles in 22167 ms, and
+post-cycle PSS 20074–20154 KiB. All diagnostic thermal samples
+were status 0. That is finite diagnostic evidence, not proof of
+sustained playback energy efficiency.
+
+The source-only JNI overlay now installs the existing 8 MiB JS heap
+and 256 KiB stack ceilings immediately after JS_NewRuntime returns,
+before context creation. Native setters reject zero, negative and
+above-ceiling values, and pending-job cleanup cannot restore a stack
+above the same ceiling. JNI GC, memory usage and limit setters return
+on null runtime/globals rather than dereferencing them. This is not
+validation of arbitrary nonzero native handles. The pinned Kotlin
+wrapper receives matching default heap reporting, checks each of the
+four initialization handles for zero and updates limit properties
+only after successful native calls. Its reviewed source diff is
+included in the existing jni.patch evidence alongside the C overlay.
+Native initialization itself necessarily precedes the heap limit;
+non-QuickJS native allocations are not bounded by the JS heap ceiling.
+
+The Android SOURCE_ONLY gate now verifies the initial native memory
+limit, rejects three out-of-policy values for each setter, checks
+that limits are unchanged, and verifies ordinary scalar evaluation
+after those refusals. IPC v3, flags 1023, independent watchdog,
+dependencies and playback remain unchanged. The extra fresh runtime
+requires device validation. The upstream desktop JVM tests are not
+evidence of these Android-only changes. Full native safety,
+interruption/lifecycle and transitive provenance review remain open;
+external input and resolver integration remain prohibited.
