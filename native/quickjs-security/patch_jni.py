@@ -100,7 +100,7 @@ def replace(source, anchor, replacement):
         raise SystemExit("Reviewed source anchor changed")
     return source.replace(anchor, replacement, 1)
 
-s = replace(s, """#include "jni_string_util.h"""", """#include "jni_string_util.h"
+s = replace(s, '#include "jni_string_util.h"', """#include "jni_string_util.h"
 
 #ifdef CAPSULE_SOURCE_ONLY
 #define CAPSULE_MEMORY_MAX (8L * 1024 * 1024)

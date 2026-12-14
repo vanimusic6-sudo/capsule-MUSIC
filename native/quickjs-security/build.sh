@@ -9,6 +9,18 @@ export GIT_TERMINAL_PROMPT=0
 export GIT_NO_REPLACE_OBJECTS=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Fail before SDK checks, network fetches or native compilation if a local
+# Python overlay or packaging script cannot even be parsed. No bytecode files.
+python3 - "$ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+for name in ("patch_engine.py", "patch_jni.py", "package_candidate.py", "test_package_candidate.py"):
+    path = root / name
+    compile(path.read_bytes(), str(path), "exec")
+print("Local QuickJS build scripts: syntax PASS")
+PY
 : "${ANDROID_NDK_HOME:?Set the pinned Android NDK path}"
 # Check the installed revision, not just the directory name supplied by CI.
 NDK_REVISION=29.0.14206865

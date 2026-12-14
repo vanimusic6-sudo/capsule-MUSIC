@@ -746,3 +746,20 @@ requires device validation. The upstream desktop JVM tests are not
 evidence of these Android-only changes. Full native safety,
 interruption/lifecycle and transitive provenance review remain open;
 external input and resolver integration remain prohibited.
+
+## Resource ceiling build repair (pending CI)
+
+At `16e4dac`, Native Security #30 (49240757647), TEST #2558
+(49240755660) and DEV #2481 (49240755681) failed. The native job
+reported a Python SyntaxError at the new include anchor in patch_jni.py,
+before any native compilation. The quoted include anchor is corrected.
+All 20 insert/replace anchors were also checked sequentially against
+the exact pinned JNI, module-loader and Kotlin wrapper source files.
+The build script now parses the four local Python build/packaging
+scripts before checking the NDK or fetching upstream sources.
+
+This is a build repair, not new runtime validation. All resource
+ceilings and prior source-only restrictions are retained. The corrected
+overlay requires successful CI and device testing; cancellation and
+native lifecycle review remain unfinished. No changes to playback,
+network, dependencies or licenses.
