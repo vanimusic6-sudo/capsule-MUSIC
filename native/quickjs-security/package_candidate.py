@@ -516,20 +516,30 @@ def verify_compile_inventory(raw):
             "Complete compile inventory differs from pinned observations")
     print("Verified complete wrapper compile classpath: 3 artifacts")
 
+# Independent expected bytes for the exact observed compiler configuration.
+# Plugin resolution itself and other toolchain components are not pinned here.
+EXPECTED_COMPILER_CLASSPATH = (
+    b"org.jetbrains.kotlin:kotlin-build-tools-api:2.4.21=c5cd6a49bd072b529ae10809111c16a7aa0f92147e95d288354017fd65799461\n"
+    b"org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.21=9e71ba89b6d26e46a087d4f8b64bc2f0a774282ea779fc08b26527d0a80d4fe8\n"
+    b"org.jetbrains.kotlin:kotlin-build-tools-cri-impl:2.4.21=d1849f9b98033f5333905409074ca90e6a0e17258cd0eb8befa47d795e695841\n"
+    b"org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.21=3152b3e1fbaa4d48f3681734a2c0efc438359a48c8a3c5cac00d874670de1377\n"
+    b"org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21=ef19419c765e7ac8404465fa026ca8fc4dbb8a822de0fc79aa53c8dce29f1d02\n"
+    b"org.jetbrains.kotlin:kotlin-compiler-runner:2.4.21=75cd5956405697559e6925ebc5808449a2e12002d4f017275281ad3d4c0c7985\n"
+    b"org.jetbrains.kotlin:kotlin-daemon-client:2.4.21=095903c4c4713bf91a562d226d7ba0464cf5424e76342d487deec494451ab29b\n"
+    b"org.jetbrains.kotlin:kotlin-daemon-embeddable:2.4.21=7b3ef24674e5bcffcadfc4e43202ea314194939ecbcdd90a4770b2f1b04e0d07\n"
+    b"org.jetbrains.kotlin:kotlin-reflect:1.6.10=3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203\n"
+    b"org.jetbrains.kotlin:kotlin-script-runtime:2.4.21=a658cf5902a1525a06c264a5e42b437e97a6679ddeef8ca641246f270cf6a013\n"
+    b"org.jetbrains.kotlin:kotlin-stdlib:2.4.21=bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3\n"
+    b"org.jetbrains.kotlin:kotlin-tooling-core:2.4.21=5fc5db083803232857408ed5c25bcc307c703b04bdef6cb2c34ebf4db611a622\n"
+    b"org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0=9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5\n"
+    b"org.jetbrains:annotations:13.0=ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478\n"
+)
+
+
 def verify_compiler_inventory(raw):
-    # Observation only: these hashes are not yet an independent trust root.
-    require(0 < len(raw) <= 65536 and raw.endswith(b"\n"), "Invalid compiler inventory")
-    lines = raw.decode("ascii").splitlines()
-    require(0 < len(lines) <= 256 and lines == sorted(lines), "Invalid compiler inventory order")
-    coordinates = set()
-    for line in lines:
-        match = re.fullmatch(r"([A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+)=([0-9a-f]{64})", line)
-        require(match is not None, "Invalid compiler inventory entry")
-        require(match[1] not in coordinates, "Duplicate compiler inventory entry")
-        coordinates.add(match[1])
-    require("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21" in coordinates,
-            "Missing pinned compiler coordinate")
-    print("Observed Kotlin compiler artifacts:", len(lines))
+    require(raw == EXPECTED_COMPILER_CLASSPATH,
+            "Compiler classpath differs from pinned observations")
+    print("Verified pinned Kotlin compiler classpath: 14 artifacts")
 
 
 def prepare_source(directory, wrapper_directory, destination):

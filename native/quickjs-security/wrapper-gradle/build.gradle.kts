@@ -92,8 +92,24 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
         inventory.writeText(observed.toSortedMap().entries.joinToString("\n", postfix = "\n") {
             "${it.key}=${it.value}"
         }, Charsets.US_ASCII)
-        // Collect the compiler runtime classpath separately. This is an
-        // observation, not a verified publisher signature or hash allowlist.
+        // Matching observed bytes from independent DEV and TEST builds of
+        // c48ae0f. This is a drift check, not publisher authentication.
+        val expectedCompiler = mapOf(
+            "org.jetbrains.kotlin:kotlin-build-tools-api:2.4.21" to "c5cd6a49bd072b529ae10809111c16a7aa0f92147e95d288354017fd65799461",
+            "org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.21" to "9e71ba89b6d26e46a087d4f8b64bc2f0a774282ea779fc08b26527d0a80d4fe8",
+            "org.jetbrains.kotlin:kotlin-build-tools-cri-impl:2.4.21" to "d1849f9b98033f5333905409074ca90e6a0e17258cd0eb8befa47d795e695841",
+            "org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.21" to "3152b3e1fbaa4d48f3681734a2c0efc438359a48c8a3c5cac00d874670de1377",
+            "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21" to "ef19419c765e7ac8404465fa026ca8fc4dbb8a822de0fc79aa53c8dce29f1d02",
+            "org.jetbrains.kotlin:kotlin-compiler-runner:2.4.21" to "75cd5956405697559e6925ebc5808449a2e12002d4f017275281ad3d4c0c7985",
+            "org.jetbrains.kotlin:kotlin-daemon-client:2.4.21" to "095903c4c4713bf91a562d226d7ba0464cf5424e76342d487deec494451ab29b",
+            "org.jetbrains.kotlin:kotlin-daemon-embeddable:2.4.21" to "7b3ef24674e5bcffcadfc4e43202ea314194939ecbcdd90a4770b2f1b04e0d07",
+            "org.jetbrains.kotlin:kotlin-reflect:1.6.10" to "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+            "org.jetbrains.kotlin:kotlin-script-runtime:2.4.21" to "a658cf5902a1525a06c264a5e42b437e97a6679ddeef8ca641246f270cf6a013",
+            "org.jetbrains.kotlin:kotlin-stdlib:2.4.21" to "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
+            "org.jetbrains.kotlin:kotlin-tooling-core:2.4.21" to "5fc5db083803232857408ed5c25bcc307c703b04bdef6cb2c34ebf4db611a622",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0" to "9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5",
+            "org.jetbrains:annotations:13.0" to "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478",
+        )
         val compiler = linkedMapOf<String, String>()
         for (artifact in configurations.getByName("kotlinCompilerClasspath").resolvedConfiguration.resolvedArtifacts) {
             val id = artifact.moduleVersion.id
@@ -111,10 +127,14 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
                     digest.update(buffer, 0, count)
                 }
             }
-            compiler[coordinate] = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(coordinate in expectedCompiler && hash == expectedCompiler.getValue(coordinate)) {
+                "Unexpected or changed compiler artifact: $coordinate"
+            }
+            compiler[coordinate] = hash
         }
-        check("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21" in compiler) {
-            "Missing pinned Kotlin compiler coordinate"
+        check(compiler.keys == expectedCompiler.keys) {
+            "Incomplete pinned Kotlin compiler classpath"
         }
         compilerInventory.writeText(compiler.toSortedMap().entries.joinToString("\n", postfix = "\n") {
             "${it.key}=${it.value}"

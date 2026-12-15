@@ -1,5 +1,8 @@
 import unittest
-from verify_app_identity import parse_xmltree, validate_manifest
+from verify_app_identity import (
+    parse_xmltree, validate_manifest, validate_quickjs_manifest,
+    validate_quickjs_native_entries, QUICKJS_SERVICE,
+)
 
 
 def manifest(package):
@@ -39,6 +42,46 @@ class AppIdentityTest(unittest.TestCase):
         root.find("application").set("name", "com.vanimusic.capsule.App")
         with self.assertRaises(ValueError):
             validate_manifest(root, "com.vanimusic.capsule.dev")
+
+
+class QuickJsQuarantineTest(unittest.TestCase):
+    def worker_manifest(self, exported="0", isolated="ffffffff", process=":capsule_js"):
+        return parse_xmltree(f'''E: manifest
+  E: application
+    E: service
+      A: android:name(0x01010003)="{QUICKJS_SERVICE}"
+      A: android:process(0x01010011)="{process}"
+      A: android:exported(0x01010010)=(type 0x12)0x{exported}
+      A: android:isolatedProcess(0x010103a9)=(type 0x12)0x{isolated}
+''')
+
+    def test_experimental_isolation_and_production_absence(self):
+        for variant in ("dev", "debug"):
+            validate_quickjs_manifest(self.worker_manifest(), variant)
+            for broken in (self.worker_manifest(exported="ffffffff"),
+                           self.worker_manifest(isolated="0"),
+                           self.worker_manifest(process=":other")):
+                with self.assertRaises(ValueError):
+                    validate_quickjs_manifest(broken, variant)
+            root = self.worker_manifest()
+            root.find("application/service").set("externalService", "true")
+            with self.assertRaises(ValueError):
+                validate_quickjs_manifest(root, variant)
+        with self.assertRaises(ValueError):
+            validate_quickjs_manifest(self.worker_manifest(), "release")
+        validate_quickjs_manifest(manifest("com.vanimusic.capsule"), "release")
+
+    def test_native_quarantine(self):
+        validate_quickjs_native_entries([], "release")
+        validate_quickjs_native_entries(["lib/arm64-v8a/libquickjs.so"], "dev")
+        for variant, entries in (
+            ("release", ["lib/arm64-v8a/libquickjs.so"]),
+            ("debug", []),
+            ("debug", ["lib/x86_64/libquickjs.so"]),
+            ("dev", ["lib/arm64-v8a/libquickjs.so"] * 2),
+        ):
+            with self.assertRaises(ValueError):
+                validate_quickjs_native_entries(entries, variant)
 
 
 if __name__ == "__main__":

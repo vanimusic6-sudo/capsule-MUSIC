@@ -311,7 +311,7 @@ class PackagingTest(unittest.TestCase):
                 "source-revisions.txt": p.EXPECTED_SOURCE_REVISIONS,
                 "compile-classpath.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
                 "compile-classpath-all.txt": p.EXPECTED_WRAPPER_FULL_CLASSPATH,
-                "compiler-classpath.txt": b"org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21=" + b"a" * 64 + b"\n",
+                "compiler-classpath.txt": p.EXPECTED_COMPILER_CLASSPATH,
             }
 
             def write_wrapper(files):
@@ -337,6 +337,10 @@ class PackagingTest(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "compile dependency evidence"):
                     p.prepare_source(candidate, wrapper, destination)
                 self.assertFalse(destination.exists())
+            # Even correctly rehashed wrapper evidence cannot admit a new compiler.
+            write_wrapper(dict(base, **{"compiler-classpath.txt": p.EXPECTED_COMPILER_CLASSPATH.replace(b"2.4.21", b"2.4.20")}))
+            with self.assertRaisesRegex(SystemExit, "Compiler classpath differs"):
+                p.prepare_source(candidate, wrapper, root / "compiler-drift")
             write_wrapper({name: data for name, data in base.items() if name != "compile-classpath.txt"})
             with self.assertRaisesRegex(SystemExit, "Incomplete wrapper evidence"):
                 p.prepare_source(candidate, wrapper, root / "missing")
@@ -394,11 +398,15 @@ class PackagingTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.verify_jni_symbols(broken)
 
-    def test_compiler_inventory_requires_valid_coordinates(self):
-        raw = b"org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21=" + b"a" * 64 + b"\n"
+    def test_compiler_inventory_is_exact(self):
+        raw = p.EXPECTED_COMPILER_CLASSPATH
+        lines = raw.splitlines(keepends=True)
+        self.assertEqual(len(lines), 14)
         p.verify_compiler_inventory(raw)
         for bad in (raw + raw, raw.replace(b"2.4.21", b"2.4.20"),
-                    raw.replace(b"=a", b"=z"), raw[:-1]):
+                    raw.replace(lines[0], lines[0].split(b"=")[0] + b"=" + b"a" * 64 + b"\n"),
+                    b"".join(lines[1:]), b"".join(reversed(lines)),
+                    raw + b"unknown:artifact:1=" + b"a" * 64 + b"\n", raw[:-1]):
             with self.assertRaises(SystemExit):
                 p.verify_compiler_inventory(bad)
 

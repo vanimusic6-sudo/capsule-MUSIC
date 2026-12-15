@@ -925,3 +925,37 @@ pin the compiler artifact hashes. No new libraries, changes to
 playback, external JS, account data, network, or resolver integration.
 The existing closed diagnostic-only gate and independent watchdog
 remain in force.
+
+## Compiler classpath freeze and final APK quarantine (pending CI)
+
+At `c48ae0f` Native Security #36 (49532958766), DEV #2489
+(49532958730) and TEST #2566 (49532958756) completed successfully.
+Both APK jobs logged exactly the same 14 compiler classpath coordinates
+and SHA-256 digests. The wrapper's compiler configuration is now checked
+against those exact observed bytes before compilation, and packaging
+independently rejects any altered, missing, duplicate or additional
+compiler evidence, even when its manifest has been rehashed. The
+three-artifact wrapper classpath pin remains unchanged. Observed-byte
+pins do not authenticate publishers, verify every Gradle plugin before
+execution, or cover the entire host toolchain.
+
+The existing compiled APK identity verifier (used by DEV, TEST and
+release security checks) now additionally enforces the experimental
+worker's non-exported, isolated-process declaration, exact service and
+process names, no intent filter or external service, and absence of
+other components assigned to that process. DEV/TEST must contain only
+the expected ARM64 QuickJS native library; production must contain
+neither the worker declaration nor a libquickjs.so native entry.
+The parser now reads typed aapt boolean attributes. Regression tests
+cover isolation and production native exclusion. These are final APK
+metadata checks, not proof of runtime sandbox safety or absence of
+every possible renamed native library.
+
+The preceding native string and function-handle restrictions still need
+on-device evidence; no new diagnostic operations are added here.
+Release remains diagnostic-free. External input remains prohibited;
+no resolver integration, arbitrary JavaScript, transport policy,
+dependency versions or player/UI changes. Remaining independent
+review areas include publisher trust, Gradle plugin bootstrap/toolchain,
+native memory safety and actual device validation. Do not treat CI
+success alone as authorization to open the external-input gate.
