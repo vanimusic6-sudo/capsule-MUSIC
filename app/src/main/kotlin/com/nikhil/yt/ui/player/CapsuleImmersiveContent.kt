@@ -55,10 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -245,22 +242,7 @@ internal fun ImmersiveAudioScene(
                 .graphicsLayer {
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
-                .drawWithCache {
-                    // The mask reveals a full image-backed blur underneath,
-                    // rather than an independently coloured edge continuation.
-                    val fadeMask = Brush.verticalGradient(
-                        *Array(65) { index ->
-                            val y = index / 64f
-                            y to Color.White.copy(alpha = immersivePhotoFeatherAlpha(y))
-                        },
-                    )
-                    // The diffuse backdrop already owns the luminance ramp.
-                    // Do not add a second darkening ramp to the fading photo.
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(brush = fadeMask, blendMode = BlendMode.DstIn)
-                    }
-                },
+                .capsuleDitheredPhotoMask(),
         ) { artwork() }
     }
 }

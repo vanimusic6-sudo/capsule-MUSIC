@@ -380,12 +380,19 @@ class CapsuleImmersiveImageBackdropTest {
         var previousRed = 255
         for (y in (page.height * 0.60f).toInt() until page.height) {
             val center = page.getPixel(page.width / 2, y)
-            assertEquals("No residual blue foreground stripe", center, page.getPixel(4, y))
-            assertEquals(center, page.getPixel(page.width - 5, y))
+            // Permit only the intended one-code-value quantization noise,
+            // not a new lateral colour gradient or foreground stripe.
+            for (x in listOf(4, page.width - 5)) {
+                val pixel = page.getPixel(x, y)
+                for (shift in listOf(16, 8, 0)) {
+                    assertTrue("No residual foreground stripe",
+                        abs((center ushr shift and 255) - (pixel ushr shift and 255)) <= 1)
+                }
+            }
             val red = center ushr 16 and 255
             val blue = center and 255
             assertTrue("Keep red surround", red > blue + 70)
-            assertTrue("No second brightness peak", red <= previousRed)
+            assertTrue("No second brightness peak beyond sub-LSB noise", red <= previousRed + 1)
             previousRed = red
         }
     }
@@ -403,6 +410,26 @@ class CapsuleImmersiveImageBackdropTest {
             val x = v / 1000f
             assertTrue(immersiveMatteChannel(x, x, 1f) in 0f..1f)
         }
+    }
+
+    @Test fun ditheredMaskPreservesEndpointsAndMeanOpacity() {
+        for (y in 0..3) for (x in 0..3) {
+            assertEquals(0, immersiveDitherByte(0f, x, y))
+            assertEquals(255, immersiveDitherByte(1f, x, y))
+        }
+        for (i in 0..1000) {
+            val alpha = immersivePhotoFeatherAlpha(i / 1000f)
+            val samples = (0..3).flatMap { y ->
+                (0..3).map { x -> immersiveDitherByte(alpha, x, y) }
+            }
+            assertTrue(samples.maxOrNull()!! - samples.minOrNull()!! <= 1)
+            assertTrue(abs(samples.average() - alpha * 255.0) <= 0.04)
+        }
+        // A halfway code value must not become a single horizontal band.
+        val levels = (0..3).flatMap { y -> (0..3).map { x ->
+            immersiveDitherByte(32.5f / 255f, x, y)
+        } }
+        assertEquals(setOf(32, 33), levels.toSet())
     }
 
     @Test fun subtleDitherPreservesMeanAndSmoothsQuantizedGradients() {

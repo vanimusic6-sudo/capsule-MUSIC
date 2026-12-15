@@ -338,8 +338,9 @@ internal fun Bitmap.capsuleImmersivePhotoBlur(aspect: Float, landscape: Boolean)
         // meets our existing spatial colour field.
         val firstMix = immersiveContactFrostMix(fraction, deep = false)
         val secondMix = immersiveContactFrostMix(fraction, deep = true)
-        val alpha = (immersiveBlurredPhotoAlpha(fraction) * 255f + 0.5f).toInt().coerceIn(0, 255)
+        val opacity = immersiveBlurredPhotoAlpha(fraction)
         for (x in 0 until w) {
+            val alpha = immersiveDitherByte(opacity, x, y)
             val i = y * w + x
             fun channel(shift: Int): Int {
                 val a = soft[i] ushr shift and 255
@@ -377,9 +378,12 @@ internal fun immersiveContactFrostMix(fraction: Float, deep: Boolean): Float {
     else immersiveSmootherStep(0.65f, 0.77f, fraction)
 }
 
+internal const val IMMERSIVE_PHOTO_MASK_START = 0.66f
+internal const val IMMERSIVE_PHOTO_MASK_END = 0.91f
+
 internal fun immersivePhotoFeatherAlpha(fraction: Float): Float {
     if (!fraction.isFinite()) return 0f
-    return 1f - immersiveSmootherStep(0.66f, 0.91f, fraction)
+    return 1f - immersiveSmootherStep(IMMERSIVE_PHOTO_MASK_START, IMMERSIVE_PHOTO_MASK_END, fraction)
 }
 
 /** Total contribution of the sharp and blurred artwork over the colour field. */
@@ -558,7 +562,7 @@ private fun solidImmersiveBackdropSourceY(
 }
 
 // Ordered sub-LSB dithering is baked into the texture once. A shared
-// RGB offset preserves hue; no animated grain or shader is needed.
+// RGB offset preserves hue, including the solid-surround path.
 private val immersiveDither4x4 = intArrayOf(
     0, 8, 2, 10,
     12, 4, 14, 6,
@@ -568,6 +572,11 @@ private val immersiveDither4x4 = intArrayOf(
 
 internal fun immersiveGradientDither(x: Int, y: Int): Float =
     (immersiveDither4x4[(y and 3) * 4 + (x and 3)] + 0.5f) / 16f - 0.5f
+
+/** Quantize once with a shared, zero-mean sub-LSB offset. Exact endpoints. */
+internal fun immersiveDitherByte(value: Float, x: Int, y: Int): Int =
+    (value.coerceIn(0f, 1f) * 255f + 0.5f + immersiveGradientDither(x, y))
+        .toInt().coerceIn(0, 255)
 
 /** Round the original exposure curve's two slope changes within a narrow window. */
 internal fun immersiveLegacyScrim(y: Float): Float {
@@ -707,14 +716,14 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
                 val luma = 0.2126f * groundChannels[0] + 0.7152f * groundChannels[1] +
                     0.0722f * groundChannels[2]
                 val gain = immersiveGlossGain(luma, groundChannels.maxOrNull() ?: 0f, matte * 0.55f)
-                fun channel(c: Int) = (immersiveMatteChannel(groundChannels[c], luma, matte) *
-                    gain * (1f - scrim) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                fun channel(c: Int) = immersiveDitherByte(
+                    immersiveMatteChannel(groundChannels[c], luma, matte) * gain * (1f - scrim), x, y,
+                )
                 pixels[y * PAINT_WIDTH + x] = 0xFF000000.toInt() or
                     (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
                 continue
             }
             var pixel = -0x1000000
-            val dither = if (groundChannels == null) immersiveGradientDither(x, y) else 0f
             fun reconstructedChannel(c: Int): Float {
                 var value = 0f
                 for (dy in 0..3) {
@@ -734,8 +743,9 @@ internal fun capsuleImmersiveImageBackdropBitmap(field: CapsuleColorField, stage
             // boundary, so a solid sleeve cannot develop a lateral stripe.
             val glossStrength = matte * (sheen * (1f - groundMix) + 0.55f * groundMix)
             val gain = immersiveGlossGain(luma, maxOf(r, g, b), glossStrength)
-            fun channel(value: Float) = (immersiveMatteChannel(value, luma, matte) *
-                gain * (1f - scrim) * 255f + 0.5f + dither).toInt().coerceIn(0, 255)
+            fun channel(value: Float) = immersiveDitherByte(
+                immersiveMatteChannel(value, luma, matte) * gain * (1f - scrim), x, y,
+            )
             pixel = pixel or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
             pixels[y * PAINT_WIDTH + x] = pixel
         }
