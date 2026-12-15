@@ -172,6 +172,15 @@ internal object QuickJsRuntimeProbe {
         withContext(Dispatchers.Default) {
             val runtime = QuickJs.create(Dispatchers.Default)
             try {
+                // Process-global native caches are owned by one runtime.
+                // A rejected overlapping creation must not affect its owner.
+                val overlapRejected = try {
+                    QuickJs.create(Dispatchers.Default).close()
+                    false
+                } catch (error: IllegalStateException) {
+                    error.message == "QuickJS runtime already active"
+                }
+                if (!overlapRejected) return@withContext false
                 if (runtime.evaluationTimeoutMillis != CPU_TIMEOUT_MS) return@withContext false
                 for (value in listOf(-1L, 0L, CPU_TIMEOUT_MS + 1L, Long.MAX_VALUE)) {
                     val rejected = try {

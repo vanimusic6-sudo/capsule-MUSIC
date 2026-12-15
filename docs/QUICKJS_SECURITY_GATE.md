@@ -995,3 +995,37 @@ dependency-version or playback changes. The diagnostic-only gate
 remains closed. Independent reviewer and publisher/toolchain trust
 are still outstanding; a chain of passing self-tests is not a
 substitute for those reviews.
+
+## Process-global native ownership and exception construction (pending validation)
+
+At `fa7cafa` all three CI jobs passed: Native Security #38
+(49542634914), DEV #2491 (49542634567), TEST #2568 (49542634566).
+The latest physical-device evidence remains the earlier `24483bf`.
+The new source-only library enforces one active native runtime per
+process using an atomic admission flag, acquired before JS_NewRuntime
+and released only after JS_FreeRuntime (or allocation failure). This
+avoids overlapping ownership of the upstream process-global JNI
+class/method/VM caches, rather than attempting to make those caches
+support multiple independent runtimes. The existing worker runs
+sequentially, so its normal lifecycle is unchanged. A fixed negative
+check in the existing resource-limits stage rejects an overlapping
+creation and continues with the original runtime. Existing recovery
+stages then verify a new runtime can be opened after normal close.
+No new IPC request, externally supplied code or caller data is added.
+
+The wrapper's exception constructors now verify class and method
+lookups before invoking JNI NewObject, return after pending exceptions,
+and release temporary references on lookup failure. The generated
+QuickJsException class lookup no longer calls NewGlobalRef with a
+missing class. A standard IllegalStateException fallback is available
+when the wrapper exception class is unavailable without a pending
+VM exception. These are targeted changes to failure handling, not a
+complete audit of every JNI call or proof of native memory safety.
+
+Before changing the execution scope, remaining gates are independent
+native/security review, publisher and Gradle/toolchain trust, and
+device validation of the post-24483bf initialization/ownership changes.
+The reviewed fixtures, resource limits, isolated process, watchdog,
+bytecode and host-binding denials remain in place. Playback and
+network access policies are untouched. No external JS or resolver
+integration is authorized by this commit.
