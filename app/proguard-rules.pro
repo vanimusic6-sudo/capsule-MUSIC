@@ -174,3 +174,11 @@
 
 # Native translation adapter uses stable JNI symbols.
 -keep class com.nikhil.yt.lyrics.Ct2Native { *; }
+
+# The reviewed QuickJS JNI bridge uses FindClass and GetMethodID to construct
+# MemoryUsage by its exact name and 26-long constructor descriptor. Upstream
+# consumer rules do not keep this type. The diagnostic resource gate now calls
+# memoryUsage, so R8 must not rename, merge or remove that constructor.
+-keep class com.dokar.quickjs.MemoryUsage {
+    public <init>(long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long,long);
+}

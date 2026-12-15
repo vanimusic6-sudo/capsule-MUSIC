@@ -796,3 +796,32 @@ IPC v3, independent watchdog, heap and stack limits, dependencies,
 licenses and playback remain unchanged. The deadline is not a
 guarantee for every native operation; the independent watchdog stays
 essential. External scripts and resolver integration remain prohibited.
+
+## ARM64 diagnostic regression and R8 JNI constructor repair (pending CI)
+
+At `efad40c` all three CI workflows passed (DEV #2483, TEST #2560,
+Native Security #32). The device log exported 2026-12-15 13:41:49
+recorded flags 56/1023 (isolation bits only), 279 ms ordinary probe,
+8217 ms watchdog death, failed 473 ms recovery and two stress
+attempts stopped at cycle 1 (0/12). All recorded diagnostic thermal
+samples were status 0. Playback remained separate (0/31 CDN refusals).
+The previous service exception handling loses intermediate runtime
+bits if a later runtime stage throws, so flags 56 cannot establish
+which JNI call failed.
+
+Review identified a concrete missing R8 rule: the pinned JNI
+cls_memory_usage and method_memory_usage_init look up the exact
+MemoryUsage class and 26-long constructor, which upstream consumer
+rules do not preserve. The recently added resource-ceiling gate uses
+this API for the first time. The application now keeps that exact
+class/constructor. This is a plausible cause of the device regression,
+not proof of the cause; the log has no native exception detail.
+
+The closed stage runner retains completed bits when a stage fails or
+throws an ordinary exception/LinkageError, stops before later stages,
+and propagates cancellation. Added JVM regressions for these paths
+and the native memoryUsage getter. JVM tests do not prove R8 or
+Android JNI behavior. The expected mask, wire schema, all restrictions,
+and independent watchdog remain unchanged. No raw exceptions, new
+IPC fields, external scripts, resolver or playback changes. Device
+diagnostics must pass before claiming recovery.

@@ -515,26 +515,53 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    internal suspend fun runSelfTest(onLocalRecord: (DiagnosticRecord) -> Unit = {}): Int {
+    // Preserve completed stages on ordinary exceptions and linkage failures.
+    // Cancellation still propagates. Neither exception text nor raw native
+    // objects cross IPC. A failed stage never contributes its bit.
+    internal suspend fun runDiagnosticStages(
+        stages: List<Pair<Int, suspend () -> Boolean>>,
+    ): Int {
         var flags = 0
-        // Fail closed: don't perform further JNI operations after a failed gate.
-        if (!syntaxAndHostBindings()) return flags
-        flags = flags or QuickJsProbeProtocol.SYNTAX
-        if (!nativeResourceLimitsEnforced() || !nativeCapabilitiesDenied()) return flags
-        flags = flags or QuickJsProbeProtocol.SOURCE_ONLY
-        if (!deadlineStopsLoop()) return flags
-        flags = flags or QuickJsProbeProtocol.DEADLINE
-        if (!memoryLimitRejectsAllocation()) return flags
-        flags = flags or QuickJsProbeProtocol.MEMORY
-        if (!recoveryAndFreshContexts()) return flags
-        flags = flags or QuickJsProbeProtocol.RECOVERY
-        val record = collectLocalFixtureRecord() ?: return flags
-        val metadata = collectLocalMetadataRecord() ?: return flags
-        val tracks = QuickJsLocalTrackContract.collect(evaluate = ::readLocalTrack)
-        if (tracks !is QuickJsLocalTrackContract.Batch.Accepted) return flags
-        currentCoroutineContext().ensureActive()
-        onLocalRecord(DiagnosticRecord(record, metadata, tracks))
-        flags = flags or QuickJsProbeProtocol.LOCAL_FIXTURES
+        for ((flag, stage) in stages) {
+            currentCoroutineContext().ensureActive()
+            val passed = try {
+                stage()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: LinkageError) {
+                false
+            } catch (_: Exception) {
+                false
+            }
+            currentCoroutineContext().ensureActive()
+            if (!passed) return flags
+            flags = flags or flag
+        }
         return flags
     }
+
+    internal suspend fun runSelfTest(onLocalRecord: (DiagnosticRecord) -> Unit = {}): Int =
+        runDiagnosticStages(listOf(
+            QuickJsProbeProtocol.SYNTAX to suspend { syntaxAndHostBindings() },
+            QuickJsProbeProtocol.SOURCE_ONLY to suspend { nativeResourceLimitsEnforced() && nativeCapabilitiesDenied() },
+            QuickJsProbeProtocol.DEADLINE to suspend { deadlineStopsLoop() },
+            QuickJsProbeProtocol.MEMORY to suspend { memoryLimitRejectsAllocation() },
+            QuickJsProbeProtocol.RECOVERY to suspend { recoveryAndFreshContexts() },
+            QuickJsProbeProtocol.LOCAL_FIXTURES to suspend {
+                val record = collectLocalFixtureRecord()
+                val metadata = if (record != null) collectLocalMetadataRecord() else null
+                if (record == null || metadata == null) {
+                    false
+                } else {
+                    val tracks = QuickJsLocalTrackContract.collect(evaluate = ::readLocalTrack)
+                    if (tracks !is QuickJsLocalTrackContract.Batch.Accepted) {
+                        false
+                    } else {
+                        currentCoroutineContext().ensureActive()
+                        onLocalRecord(DiagnosticRecord(record, metadata, tracks))
+                        true
+                    }
+                }
+            },
+        ))
 }

@@ -16,6 +16,49 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QuickJsRuntimeProbeTest {
+    @Test fun diagnosticStagesPreserveOnlyCompletedBitsAndStopOnFailure() = runBlocking {
+        for (failure in listOf(
+            suspend { false },
+            suspend { throw IllegalStateException("local fixture"); false },
+            suspend { throw NoSuchMethodError("local fixture"); false },
+        )) {
+            var laterCalls = 0
+            val flags = QuickJsRuntimeProbe.runDiagnosticStages(listOf(
+                QuickJsProbeProtocol.SYNTAX to suspend { true },
+                QuickJsProbeProtocol.SOURCE_ONLY to failure,
+                QuickJsProbeProtocol.DEADLINE to suspend { laterCalls++; true },
+            ))
+            assertEquals(QuickJsProbeProtocol.SYNTAX, flags)
+            assertEquals(0, laterCalls)
+        }
+    }
+
+    @Test fun diagnosticStageCancellationIsNotAResult() = runBlocking {
+        var laterCalls = 0
+        var cancelled = false
+        try {
+            QuickJsRuntimeProbe.runDiagnosticStages(listOf(
+                QuickJsProbeProtocol.SYNTAX to suspend { true },
+                QuickJsProbeProtocol.SOURCE_ONLY to suspend { throw CancellationException("local fixture") },
+                QuickJsProbeProtocol.DEADLINE to suspend { laterCalls++; true },
+            ))
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(0, laterCalls)
+    }
+
+    @Test fun memoryUsageConstructorAndNativeLimitWorkOnJvm() = runBlocking {
+        val runtime = com.dokar.quickjs.QuickJs.create(kotlinx.coroutines.Dispatchers.Default)
+        try {
+            runtime.memoryLimit = 8L * 1024 * 1024
+            assertEquals(8L * 1024 * 1024, runtime.memoryUsage.mallocLimit)
+        } finally {
+            runtime.close()
+        }
+    }
+
     @Test fun syntheticSyntaxAndNoHostBindings() = runBlocking {
         assertTrue(QuickJsRuntimeProbe.syntaxAndHostBindings())
     }
