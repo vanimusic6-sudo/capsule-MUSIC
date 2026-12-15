@@ -138,7 +138,7 @@ class PackagingTest(unittest.TestCase):
 
     def test_source_aar_is_minimal_and_deterministic(self):
         classes = self.archive([
-            ("com/dokar/quickjs/QuickJs.class", b"synthetic class"),
+            *((descriptor[1:-1] + ".class", b"synthetic class") for descriptor in p.JNI_CLASSES),
             ("com/dokar/quickjs/NativeLibraryLoader.class", b"synthetic loader"),
         ])
         aar = p.source_aar(classes, b"synthetic rules", b"synthetic JNI")
@@ -295,7 +295,7 @@ class PackagingTest(unittest.TestCase):
     def test_source_packaging_requires_pinned_compile_dependency_evidence(self):
         binary = synthetic_elf()
         classes = self.archive([
-            ("com/dokar/quickjs/QuickJs.class", b"synthetic class"),
+            *((descriptor[1:-1] + ".class", b"synthetic class") for descriptor in p.JNI_CLASSES),
             ("com/dokar/quickjs/NativeLibraryLoader.class", b"synthetic loader"),
         ])
         with tempfile.TemporaryDirectory() as tmp:

@@ -959,3 +959,39 @@ dependency versions or player/UI changes. Remaining independent
 review areas include publisher trust, Gradle plugin bootstrap/toolchain,
 native memory safety and actual device validation. Do not treat CI
 success alone as authorization to open the external-input gate.
+
+## Device-validated baseline and initialization failure hardening
+
+At `24483bf`, DEV #2490 (49537708433), TEST #2567 (49537708532)
+and Native Security #37 (49537708679) completed successfully.
+Device export 2026-12-15 19:39:13 (ARM64 SDK 37, devRelease)
+recorded three successful ordinary probes (1092, 1171, 996 ms),
+watchdog death 8169 ms and recovery 1170 ms, and three complete
+12-cycle stress batches (22140, 22198, 22416 ms; 36/36 total).
+This establishes that the accumulated diagnostic restrictions worked
+on that device in this session. CDN summary 0/31 refusals, separate
+from QuickJS. The device has not exercised external script input.
+No long-duration energy or native memory-safety guarantee follows.
+
+Review of pinned JNI initialization identified unchecked mutex setup,
+potential calls with missing class references, and MemoryUsage object
+construction after a failed lookup. The source overlay now checks
+initialization handles and class-array shape, checks mutex creation
+before use, preserves pending exceptions, releases temporary local
+class references and avoids replacing existing cached class references
+until a replacement has been obtained. MemoryUsage returns immediately
+on failed class/constructor lookup after unlocking. Kotlin initialization
+preserves the original exception if cleanup also fails. The exact
+modified source-file inventory includes the generated JNI source.
+The source-built AAR must contain all six owned JNI class definitions
+and the loader, before the independent final DEX ABI check.
+
+These changes address specific failure paths, not every generated JNI
+lookup, cache-concurrency hazard, native allocation or possible
+sandbox escape. They require new CI validation; physical-device
+evidence applies to the previous baseline. No added runtime fixtures,
+external source, resolver, account data, network, access-policy,
+dependency-version or playback changes. The diagnostic-only gate
+remains closed. Independent reviewer and publisher/toolchain trust
+are still outstanding; a chain of passing self-tests is not a
+substitute for those reviews.

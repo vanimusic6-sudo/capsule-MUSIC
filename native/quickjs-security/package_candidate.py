@@ -475,9 +475,9 @@ def source_aar(classes, rules, lib):
     with zipfile.ZipFile(io.BytesIO(classes)) as archive:
         entries = checked_entries(archive)
         names = {e.filename for e in entries}
-        require({"com/dokar/quickjs/QuickJs.class",
-                 "com/dokar/quickjs/NativeLibraryLoader.class"} <= names,
-                "Missing compiled wrapper classes")
+        required_classes = {descriptor[1:-1] + ".class" for descriptor in JNI_CLASSES}
+        required_classes.add("com/dokar/quickjs/NativeLibraryLoader.class")
+        require(required_classes <= names, "Missing compiled wrapper classes")
         require(all(e.is_dir() or (e.filename.startswith("com/dokar/quickjs/") and
                     e.filename.endswith(".class")) or
                     (e.filename.startswith("META-INF/") and
