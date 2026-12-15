@@ -825,3 +825,33 @@ Android JNI behavior. The expected mask, wire schema, all restrictions,
 and independent watchdog remain unchanged. No raw exceptions, new
 IPC fields, external scripts, resolver or playback changes. Device
 diagnostics must pass before claiming recovery.
+
+## Verified device recovery and final APK JNI contract (pending CI)
+
+At `631e03f`, DEV #2484 (49481703000) and TEST #2561
+(49481703071) passed. The ARM64 SDK 37 device log exported
+2026-12-15 14:54:52 confirms flags 1023/1023, ordinary diagnostic
+996 ms, watchdog death 8184 ms, recovery 1020 ms, and first
+12/12 stress batch 20502 ms. First batch post-cycle PSS
+19868–20752 KiB, all diagnostic thermal samples status 0.
+Playback remained separate (0/24 CDN refusals, 6008 ms first
+video startup, 346 ms cached reopen, terminal access denial
+skipped without transport retry). This supports recovery after
+the R8 keep-rule change, not an independently captured native
+exception or long-duration energy measurement.
+
+Both APK workflows now inspect actual final DEX class definitions
+using the Android SDK dexdump tool (no execution). Exactly one
+QuickJs class, one MemoryUsage class and its public nonstatic
+26-long constructor must exist; a mapping file or string reference
+alone is insufficient. The existing ELF and exact JNI byte checks
+remain required. Regression fixtures cover class/constructor
+identity, signature, access and duplicate class observations.
+The full observed JVM wrapper compile classpath is now hashed,
+recorded in a sorted bounded evidence manifest, checked during
+packaging and logged for cross-CI comparison. Existing two pins
+remain mandatory; newly observed entries are NOT automatically
+trusted or authenticated. This does not cover every compiler/plugin
+or toolchain dependency, and the SDK inspection itself is not an
+independent audit of the APK. No new dependencies, external script
+support, IPC changes or playback changes. The release gate stays closed.

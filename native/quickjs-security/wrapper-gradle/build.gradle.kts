@@ -42,12 +42,15 @@ kotlin {
 // Observed hashes detect unexpected changes; they are not publisher signatures.
 val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspath") {
     val evidence = wrapperOutput.resolve("compile-classpath.txt")
+    val inventory = wrapperOutput.resolve("compile-classpath-all.txt")
     // Reverify actual bytes on every invocation, not a stale Gradle task result.
-    outputs.file(evidence)
+    outputs.files(evidence, inventory)
     outputs.upToDateWhen { false }
     doLast {
         // Remove stale evidence before resolving or verifying dependencies.
-        if (evidence.exists()) check(evidence.delete()) { "Cannot remove stale wrapper evidence" }
+        for (file in listOf(evidence, inventory)) {
+            if (file.exists()) check(file.delete()) { "Cannot remove stale wrapper evidence" }
+        }
         val expected = mapOf(
             "org.jetbrains.kotlin:kotlin-stdlib:2.4.21" to "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
             "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0" to "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
@@ -56,10 +59,11 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
         val observed = linkedMapOf<String, String>()
         for (artifact in configurations.getByName("jvmCompileClasspath").resolvedConfiguration.resolvedArtifacts) {
             val id = artifact.moduleVersion.id
-            if ("${id.group}:${id.name}" !in trackedModules) continue
             val coordinate = "${id.group}:${id.name}:${id.version}"
-            check(coordinate in expected && coordinate !in observed) {
-                "Unexpected or duplicate wrapper compile artifact: $coordinate"
+            check(coordinate.matches(Regex("[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+")) &&
+                coordinate !in observed) { "Invalid or duplicate wrapper compile artifact: $coordinate" }
+            if ("${id.group}:${id.name}" in trackedModules) {
+                check(coordinate in expected) { "Unexpected pinned wrapper compile artifact: $coordinate" }
             }
             check(artifact.file.isFile && artifact.file.extension == "jar") {
                 "Unexpected wrapper compile artifact type: $coordinate"
@@ -74,17 +78,25 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
                 }
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            check(hash == expected.getValue(coordinate)) {
-                "Wrapper compile dependency checksum mismatch: $coordinate"
+            if (coordinate in expected) {
+                check(hash == expected.getValue(coordinate)) {
+                    "Wrapper compile dependency checksum mismatch: $coordinate"
+                }
             }
             observed[coordinate] = hash
         }
-        check(observed.keys == expected.keys) { "Missing reviewed wrapper compile dependency" }
+        check(observed.keys.containsAll(expected.keys)) { "Missing reviewed wrapper compile dependency" }
         wrapperOutput.mkdirs()
-        evidence.writeText(observed.toSortedMap().entries.joinToString("\n", postfix = "\n") {
+        evidence.writeText(observed.filterKeys { it in expected }.toSortedMap().entries.joinToString("\n", postfix = "\n") {
             "${it.key}=${it.value}"
         }, Charsets.US_ASCII)
-        logger.lifecycle("Verified two pinned wrapper compile dependencies")
+        inventory.writeText(observed.toSortedMap().entries.joinToString("\n", postfix = "\n") {
+            "${it.key}=${it.value}"
+        }, Charsets.US_ASCII)
+        logger.lifecycle("Verified two pinned wrapper compile dependencies; observed ${observed.size} total compile artifacts")
+        observed.toSortedMap().forEach { (coordinate, hash) ->
+            logger.lifecycle("QuickJS wrapper compile observation: $coordinate sha256=$hash")
+        }
     }
 }
 tasks.named("compileKotlinJvm") {

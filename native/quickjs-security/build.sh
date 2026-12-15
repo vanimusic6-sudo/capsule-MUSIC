@@ -207,8 +207,9 @@ if [[ $# -eq 2 ]]; then
     jvmJar --no-daemon --no-build-cache --rerun-tasks --max-workers=2 --stacktrace
   test -s "$WRAPPER_OUT/classes.jar"
   test -s "$WRAPPER_OUT/compile-classpath.txt"
+  test -s "$WRAPPER_OUT/compile-classpath-all.txt"
   cp "$WORK/wrapper/quickjs/consumer-rules.pro" "$WRAPPER_OUT/proguard.txt"
   cp "$OUT/source-revisions.txt" "$WRAPPER_OUT/source-revisions.txt"
-  (cd "$WRAPPER_OUT" && sha256sum classes.jar proguard.txt source-revisions.txt compile-classpath.txt > SHA256SUMS)
+  (cd "$WRAPPER_OUT" && sha256sum classes.jar proguard.txt source-revisions.txt compile-classpath.txt compile-classpath-all.txt > SHA256SUMS)
   echo 'Compiled Android Kotlin wrapper from pinned source (no published Android AAR)'
 fi

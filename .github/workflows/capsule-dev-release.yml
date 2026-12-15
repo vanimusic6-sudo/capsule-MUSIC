@@ -148,6 +148,9 @@ jobs:
           test -n "$APK"
           test -s "$APK"
           python3 native/quickjs-security/package_candidate.py verify-apk "$RUNNER_TEMP/quickjs-candidate" "$APK"
+          DEXDUMP="$(find "$ANDROID_HOME/build-tools" -type f -name dexdump | sort -V | tail -n 1)"
+          test -x "$DEXDUMP"
+          python3 native/quickjs-security/package_candidate.py verify-dex "$APK" "$DEXDUMP"
           python3 - "$APK" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:

@@ -307,6 +307,7 @@ class PackagingTest(unittest.TestCase):
                 "proguard.txt": b"synthetic rules",
                 "source-revisions.txt": p.EXPECTED_SOURCE_REVISIONS,
                 "compile-classpath.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
+                "compile-classpath-all.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
             }
 
             def write_wrapper(files):
@@ -339,6 +340,38 @@ class PackagingTest(unittest.TestCase):
             (wrapper / "compile-classpath.txt").write_bytes(b"altered")
             with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
                 p.prepare_source(candidate, wrapper, root / "tampered")
+
+    def test_dex_contract_requires_exact_defined_constructor(self):
+        sample = [
+            "Class #0 -",
+            "Class descriptor  : '" + p.MEMORY_CLASS + "'",
+            "Direct methods    -",
+            "#0 : (in " + p.MEMORY_CLASS + ")",
+            "name : '<init>'",
+            "type : '" + p.MEMORY_CTOR + "'",
+            "access : 0x10001 (PUBLIC CONSTRUCTOR)",
+            "Class #1 -",
+            "Class descriptor : '" + p.QUICKJS_CLASS + "'",
+        ]
+        self.assertEqual(p.dex_contract(sample), ({p.MEMORY_CLASS: 1, p.QUICKJS_CLASS: 1}, 1))
+        for replacement in ("type : '(J)V'", "name : 'other'", "access : 0x10000 (CONSTRUCTOR)",
+                            "access : 0x10009 (PUBLIC STATIC CONSTRUCTOR)"):
+            broken = list(sample)
+            index = next(i for i, line in enumerate(broken) if line.startswith(replacement.split(" :")[0] + " :"))
+            broken[index] = replacement
+            self.assertEqual(p.dex_contract(broken)[1], 0)
+        self.assertEqual(p.dex_contract(sample + sample)[0][p.MEMORY_CLASS], 2)
+        self.assertEqual(p.dex_contract([line.replace("Direct methods", "Virtual methods") for line in sample])[1], 0)
+
+    def test_complete_compile_inventory_preserves_pins(self):
+        baseline = p.EXPECTED_WRAPPER_COMPILE_CLASSPATH
+        extra = b"org.jetbrains:annotations:23.0.0=" + b"a" * 64 + b"\n"
+        complete = b"".join(sorted((baseline + extra).splitlines(keepends=True)))
+        p.verify_compile_inventory(complete)
+        for bad in (extra, baseline + baseline, b"".join(reversed(complete.splitlines(keepends=True))),
+                    complete.replace(b"=a", b"=z", 1), complete[:-1]):
+            with self.assertRaises(SystemExit):
+                p.verify_compile_inventory(bad)
 
     def test_candidate_and_apk_exact_bytes(self):
         binary = synthetic_elf()

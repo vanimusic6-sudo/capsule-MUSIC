@@ -7,6 +7,8 @@ import json
 import re
 import stat
 import struct
+import subprocess
+import tempfile
 import sys
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -301,6 +303,80 @@ def verify_apk(directory, apk):
     print("APK source-only JNI verified SHA-256:", sha(lib))
 
 
+# Check class definitions in actual final DEX, not names in a mapping report.
+# Use the SDK dexdump parser; no DEX code is executed.
+MEMORY_CLASS = "Lcom/dokar/quickjs/MemoryUsage;"
+QUICKJS_CLASS = "Lcom/dokar/quickjs/QuickJs;"
+MEMORY_CTOR = "(" + "J" * 26 + ")V"
+
+def dex_contract(lines):
+    classes = {MEMORY_CLASS: 0, QUICKJS_CLASS: 0}
+    constructors = 0
+    current = None
+    direct = False
+    name = signature = None
+    for line in lines:
+        line = line.strip()
+        match = re.fullmatch(r"Class descriptor\s*:\s*'([^']+)'", line)
+        if match:
+            current = match.group(1)
+            if current in classes:
+                classes[current] += 1
+            direct = False
+            name = signature = None
+            continue
+        if current != MEMORY_CLASS:
+            continue
+        if line.startswith("Direct methods"):
+            direct = True
+            name = signature = None
+        elif line.startswith(("Virtual methods", "Static fields", "Instance fields", "Class #")):
+            direct = False
+            name = signature = None
+        elif direct:
+            if re.match(r"#\d+\s*:", line):
+                name = signature = None
+            match = re.fullmatch(r"name\s*:\s*'([^']+)'", line)
+            if match:
+                name = match.group(1)
+            match = re.fullmatch(r"type\s*:\s*'([^']+)'", line)
+            if match:
+                signature = match.group(1)
+            match = re.match(r"access\s*:\s*0x([0-9a-fA-F]+)\b", line)
+            if match:
+                flags = int(match.group(1), 16)
+                if name == "<init>" and signature == MEMORY_CTOR and flags & 0x1 and not flags & 0x8:
+                    constructors += 1
+                name = signature = None
+    return classes, constructors
+
+def verify_dex(apk, dexdump):
+    totals = {MEMORY_CLASS: 0, QUICKJS_CLASS: 0}
+    constructors = 0
+    with zipfile.ZipFile(apk) as archive, tempfile.TemporaryDirectory(prefix="quickjs-dex-") as tmp:
+        entries = [e for e in archive.infolist() if re.fullmatch(r"classes(?:[2-9]\d*|1\d+)?\.dex", e.filename)]
+        require(0 < len(entries) <= 64 and len({e.filename for e in entries}) == len(entries)
+                and sum(e.file_size for e in entries) <= 4 * LIMIT, "Invalid APK DEX inventory")
+        for entry in entries:
+            require(0 < entry.file_size <= LIMIT and not entry.flag_bits & 1, "Invalid APK DEX size")
+            dex = Path(tmp) / "input.dex"
+            report = Path(tmp) / "report.txt"
+            dex.write_bytes(archive.read(entry))
+            with report.open("wb") as output:
+                result = subprocess.run([dexdump, "-l", "plain", str(dex)],
+                                        stdout=output, stderr=subprocess.DEVNULL,
+                                        timeout=90, check=False)
+            require(result.returncode == 0, "SDK DEX inspection failed")
+            require(report.stat().st_size <= 8 * LIMIT, "DEX inspection output too large")
+            with report.open(encoding="utf-8", errors="replace") as output:
+                found, count = dex_contract(output)
+            for key in totals:
+                totals[key] += found[key]
+            constructors += count
+    require(all(value == 1 for value in totals.values()) and constructors == 1,
+            "Final APK missing or duplicating required QuickJS JNI class/constructor")
+    print("Final APK DEX: QuickJs and MemoryUsage JNI constructor verified")
+
 def source_aar(classes, rules, lib):
     # A standalone, minimal AAR; never copy any part of the published AAR.
     require(0 < len(classes) <= LIMIT and 0 < len(rules) <= 65536,
@@ -338,11 +414,31 @@ EXPECTED_WRAPPER_COMPILE_CLASSPATH = (
 )
 
 
+def verify_compile_inventory(raw):
+    require(0 < len(raw) <= 65536 and raw.endswith(b"\n"), "Invalid compile inventory")
+    try:
+        lines = raw.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        raise SystemExit("Invalid compile inventory encoding")
+    require(0 < len(lines) <= 256 and lines == sorted(lines), "Invalid compile inventory order")
+    observed = {}
+    for line in lines:
+        match = re.fullmatch(r"([A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+)=([a-f0-9]{64})", line)
+        require(match is not None, "Invalid compile inventory entry")
+        coordinate, digest = match.groups()
+        require(coordinate not in observed, "Duplicate compile inventory entry")
+        observed[coordinate] = digest
+    pinned = dict(line.split("=") for line in EXPECTED_WRAPPER_COMPILE_CLASSPATH.decode("ascii").splitlines())
+    require(all(observed.get(key) == digest for key, digest in pinned.items()),
+            "Compile inventory differs from reviewed pins")
+    # Other coordinates are observations, not approved publisher identities.
+    print("Observed wrapper compile artifacts:", len(observed))
+
 def prepare_source(directory, wrapper_directory, destination):
     lib = candidate(directory)
     wrapper = Path(wrapper_directory)
     records = bounded_file(wrapper / "SHA256SUMS", 4096).decode("ascii").splitlines()
-    expected = {"classes.jar", "proguard.txt", "source-revisions.txt", "compile-classpath.txt"}
+    expected = {"classes.jar", "proguard.txt", "source-revisions.txt", "compile-classpath.txt", "compile-classpath-all.txt"}
     digests = {}
     for record in records:
         match = re.fullmatch(r"([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)", record)
@@ -358,6 +454,7 @@ def prepare_source(directory, wrapper_directory, destination):
             "Compiled wrapper source revisions differ from reviewed pins")
     require(data["compile-classpath.txt"] == EXPECTED_WRAPPER_COMPILE_CLASSPATH,
             "Wrapper compile dependency evidence differs from reviewed pins")
+    verify_compile_inventory(data["compile-classpath-all.txt"])
     patched = source_aar(data["classes.jar"], data["proguard.txt"], lib)
     out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
     out.mkdir(parents=True, exist_ok=False)
@@ -372,9 +469,11 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "verify-elf":
         verify_elf(bounded_file(Path(sys.argv[2]), LIMIT))
         print("Binary ELF protection checks passed")
+    elif len(sys.argv) == 4 and sys.argv[1] == "verify-dex":
+        verify_dex(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 5 and sys.argv[1] == "prepare-source":
         prepare_source(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         require(len(sys.argv) == 4 and sys.argv[1] == "verify-apk",
-                "Usage: verify-elf ELF | prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
+                "Usage: verify-elf ELF | verify-dex APK DEXDUMP | prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
         verify_apk(sys.argv[2], sys.argv[3])
