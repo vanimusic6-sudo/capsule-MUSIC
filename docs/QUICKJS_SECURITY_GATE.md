@@ -868,3 +868,28 @@ partial wrapper outputs and does not retry unrelated failures.
 No repository, version, dependency pin, checksum, runtime or playback
 policy changes. This is a bounded resilience measure, not a guarantee
 that the remote dependency will be available. CI verification pending.
+
+## Complete observed compile classpath and JNI ABI verification (pending CI)
+
+At `c951431` DEV #2487 (49513161486), TEST #2564 (49513161307)
+and Native Security #34 (49513161288) all passed. At `0498fbb` the
+independent DEV (49493071607) and TEST (49493071661) wrapper builds
+logged the same three compile coordinates and SHA-256 hashes, including
+`org.jetbrains:annotations:23.0.0` (7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05).
+Both final DEX inspections passed. The full compile classpath is now
+an exact allowlist in Gradle before compilation and independently in
+packaging. Extra, missing, changed or duplicate artifacts fail closed.
+These are observed-byte pins, not publisher authentication or complete
+compiler/plugin/toolchain provenance.
+
+The final DEX check now covers the six QuickJS-owned classes named by
+the pinned generated JNI lookup source, all 31 native declarations
+from QuickJs.jni.kt, the six callback descriptors, constructors and
+six named instance fields. It requires actual class/member definitions
+and appropriate instance/native access flags, not merely strings or
+R8 mapping entries. Tests exercise missing, renamed, incorrectly typed
+and duplicate entries. Platform and Kotlin standard library JNI lookups
+are not covered by this app-owned ABI check. This is not an independent
+audit of JNI implementation safety. No runtime, IPC, external scripts,
+resolver, access policy, dependency versions or playback changes.
+The external-input gate remains closed.

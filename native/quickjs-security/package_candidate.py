@@ -307,14 +307,80 @@ def verify_apk(directory, apk):
 # Use the SDK dexdump parser; no DEX code is executed.
 MEMORY_CLASS = "Lcom/dokar/quickjs/MemoryUsage;"
 QUICKJS_CLASS = "Lcom/dokar/quickjs/QuickJs;"
+EXCEPTION_CLASS = "Lcom/dokar/quickjs/QuickJsException;"
+PROPERTY_CLASS = "Lcom/dokar/quickjs/binding/JsProperty;"
+FUNCTION_CLASS = "Lcom/dokar/quickjs/binding/JsFunction;"
+OBJECT_CLASS = "Lcom/dokar/quickjs/binding/JsObject;"
 MEMORY_CTOR = "(" + "J" * 26 + ")V"
+JNI_CLASSES = (MEMORY_CLASS, QUICKJS_CLASS, EXCEPTION_CLASS, PROPERTY_CLASS,
+               FUNCTION_CLASS, OBJECT_CLASS)
+
+# Exact descriptors from pinned QuickJs.jni.kt and jni_globals_generated.c.
+# Require native methods to be instance native methods, callbacks to be
+# instance methods, and named fields to be instance fields. Public access
+# is required for the existing MemoryUsage constructor gate.
+JNI_NATIVE_METHODS = {
+    "newRuntime": "()J",
+    "newContext": "(J)J",
+    "initGlobals": "(JJ[Ljava/lang/Class;Z)J",
+    "releaseGlobals": "(JJ)V",
+    "releaseRuntime": "(J)V",
+    "releaseContext": "(J)V",
+    "defineObject": "(JJJLjava/lang/String;[Lcom/dokar/quickjs/binding/JsProperty;[Lcom/dokar/quickjs/binding/JsFunction;)J",
+    "defineFunction": "(JJLjava/lang/String;Z)V",
+    "gc": "(JJ)V",
+    "nativeGetVersion": "()Ljava/lang/String;",
+    "setMemoryLimit": "(JJJ)V",
+    "setMaxStackSize": "(JJJ)V",
+    "installInterrupt": "(J)J",
+    "freeInterrupt": "(JJ)V",
+    "requestInterrupt": "(J)V",
+    "updateStackTop": "(J)V",
+    "resetInterrupt": "(JJ)V",
+    "wasInterrupted": "(J)Z",
+    "pollInterrupt": "(J)Z",
+    "clearPendingJobs": "(JJJ)V",
+    "getMemoryUsage": "(JJ)Lcom/dokar/quickjs/MemoryUsage;",
+    "compile": "(JJLjava/lang/String;Ljava/lang/String;Z)[B",
+    "resolveModuleGraphBytecode": "(JJ[B)Ljava/lang/String;",
+    "evaluate": "(JJLjava/lang/String;Ljava/lang/String;Z)J",
+    "evaluateBytecode": "(JJ[B)J",
+    "invokeJsFunction": "(JJJ[Ljava/lang/Object;)V",
+    "executePendingJob": "(JJ)Z",
+    "getEvaluateResult": "(JJJ)Ljava/lang/Object;",
+    "isEvaluateResultPending": "(JJJ)Z",
+    "getEvaluateResultPromiseId": "(JJJ)J",
+    "releaseEvaluateResult": "(JJJ)V",
+}
+JNI_CALLBACK_METHODS = {
+    "onCallGetter": "(JLjava/lang/String;)Ljava/lang/Object;",
+    "onCallSetter": "(JLjava/lang/String;Ljava/lang/Object;)V",
+    "onCallFunction": "(JLjava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;",
+    "setEvalException": "(Ljava/lang/Throwable;)V",
+    "setUnhandledPromiseRejection": "(JLjava/lang/Object;)V",
+    "clearHandledPromiseRejection": "(J)V",
+}
+# key = (class, kind, name, descriptor); value = (required flags, forbidden flags)
+JNI_MEMBERS = {
+    **{(QUICKJS_CLASS, "method", name, sig): (0x100, 0x8 | 0x400)
+       for name, sig in JNI_NATIVE_METHODS.items()},
+    **{(QUICKJS_CLASS, "method", name, sig): (0, 0x8 | 0x100 | 0x400)
+       for name, sig in JNI_CALLBACK_METHODS.items()},
+    (MEMORY_CLASS, "method", "<init>", MEMORY_CTOR): (0x1, 0x8 | 0x100 | 0x400),
+    (EXCEPTION_CLASS, "method", "<init>", "(Ljava/lang/String;)V"): (0, 0x8 | 0x100 | 0x400),
+    (EXCEPTION_CLASS, "method", "<init>", "(Ljava/lang/String;Ljava/lang/String;)V"): (0, 0x8 | 0x100 | 0x400),
+    (OBJECT_CLASS, "method", "<init>", "(Ljava/util/Map;)V"): (0, 0x8 | 0x100 | 0x400),
+    **{(PROPERTY_CLASS, "field", name, sig): (0, 0x8)
+       for name, sig in (("name", "Ljava/lang/String;"), ("configurable", "Z"),
+                         ("writable", "Z"), ("enumerable", "Z"))},
+    **{(FUNCTION_CLASS, "field", name, sig): (0, 0x8)
+       for name, sig in (("name", "Ljava/lang/String;"), ("isAsync", "Z"))},
+}
 
 def dex_contract(lines):
-    classes = {MEMORY_CLASS: 0, QUICKJS_CLASS: 0}
-    constructors = 0
-    current = None
-    direct = False
-    name = signature = None
+    classes = dict.fromkeys(JNI_CLASSES, 0)
+    members = dict.fromkeys(JNI_MEMBERS, 0)
+    current = kind = name = signature = None
     for line in lines:
         line = line.strip()
         match = re.fullmatch(r"Class descriptor\s*:\s*'([^']+)'", line)
@@ -322,18 +388,19 @@ def dex_contract(lines):
             current = match.group(1)
             if current in classes:
                 classes[current] += 1
-            direct = False
-            name = signature = None
+            kind = name = signature = None
             continue
-        if current != MEMORY_CLASS:
+        if current not in classes:
             continue
-        if line.startswith("Direct methods"):
-            direct = True
+        if line.startswith(("Direct methods", "Virtual methods")):
+            kind = "method"
             name = signature = None
-        elif line.startswith(("Virtual methods", "Static fields", "Instance fields", "Class #")):
-            direct = False
+        elif line.startswith("Instance fields"):
+            kind = "field"
             name = signature = None
-        elif direct:
+        elif line.startswith(("Static fields", "Class #")):
+            kind = name = signature = None
+        elif kind is not None:
             if re.match(r"#\d+\s*:", line):
                 name = signature = None
             match = re.fullmatch(r"name\s*:\s*'([^']+)'", line)
@@ -345,14 +412,17 @@ def dex_contract(lines):
             match = re.match(r"access\s*:\s*0x([0-9a-fA-F]+)\b", line)
             if match:
                 flags = int(match.group(1), 16)
-                if name == "<init>" and signature == MEMORY_CTOR and flags & 0x1 and not flags & 0x8:
-                    constructors += 1
+                key = (current, kind, name, signature)
+                if key in JNI_MEMBERS:
+                    required, forbidden = JNI_MEMBERS[key]
+                    if flags & required == required and not flags & forbidden:
+                        members[key] += 1
                 name = signature = None
-    return classes, constructors
+    return classes, members
 
 def verify_dex(apk, dexdump):
-    totals = {MEMORY_CLASS: 0, QUICKJS_CLASS: 0}
-    constructors = 0
+    totals = dict.fromkeys(JNI_CLASSES, 0)
+    members = dict.fromkeys(JNI_MEMBERS, 0)
     with zipfile.ZipFile(apk) as archive, tempfile.TemporaryDirectory(prefix="quickjs-dex-") as tmp:
         entries = [e for e in archive.infolist() if re.fullmatch(r"classes(?:[2-9]\d*|1\d+)?\.dex", e.filename)]
         require(0 < len(entries) <= 64 and len({e.filename for e in entries}) == len(entries)
@@ -369,13 +439,16 @@ def verify_dex(apk, dexdump):
             require(result.returncode == 0, "SDK DEX inspection failed")
             require(report.stat().st_size <= 8 * LIMIT, "DEX inspection output too large")
             with report.open(encoding="utf-8", errors="replace") as output:
-                found, count = dex_contract(output)
+                found, observed = dex_contract(output)
             for key in totals:
                 totals[key] += found[key]
-            constructors += count
-    require(all(value == 1 for value in totals.values()) and constructors == 1,
-            "Final APK missing or duplicating required QuickJS JNI class/constructor")
-    print("Final APK DEX: QuickJs and MemoryUsage JNI constructor verified")
+            for key in members:
+                members[key] += observed[key]
+    missing_classes = [key for key, count in totals.items() if count != 1]
+    missing_members = [key for key, count in members.items() if count != 1]
+    require(not missing_classes, "Final APK JNI class contract failed: " + repr(missing_classes))
+    require(not missing_members, "Final APK JNI member contract failed: " + repr(missing_members))
+    print("Final APK DEX: verified", len(totals), "JNI classes and", len(members), "members")
 
 def source_aar(classes, rules, lib):
     # A standalone, minimal AAR; never copy any part of the published AAR.
@@ -414,25 +487,16 @@ EXPECTED_WRAPPER_COMPILE_CLASSPATH = (
 )
 
 
+EXPECTED_WRAPPER_FULL_CLASSPATH = EXPECTED_WRAPPER_COMPILE_CLASSPATH + (
+    b"org.jetbrains:annotations:23.0.0=7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05\n"
+)
+
+
 def verify_compile_inventory(raw):
-    require(0 < len(raw) <= 65536 and raw.endswith(b"\n"), "Invalid compile inventory")
-    try:
-        lines = raw.decode("ascii").splitlines()
-    except UnicodeDecodeError:
-        raise SystemExit("Invalid compile inventory encoding")
-    require(0 < len(lines) <= 256 and lines == sorted(lines), "Invalid compile inventory order")
-    observed = {}
-    for line in lines:
-        match = re.fullmatch(r"([A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+)=([a-f0-9]{64})", line)
-        require(match is not None, "Invalid compile inventory entry")
-        coordinate, digest = match.groups()
-        require(coordinate not in observed, "Duplicate compile inventory entry")
-        observed[coordinate] = digest
-    pinned = dict(line.split("=") for line in EXPECTED_WRAPPER_COMPILE_CLASSPATH.decode("ascii").splitlines())
-    require(all(observed.get(key) == digest for key, digest in pinned.items()),
-            "Compile inventory differs from reviewed pins")
-    # Other coordinates are observations, not approved publisher identities.
-    print("Observed wrapper compile artifacts:", len(observed))
+    # Exact bytes from matching independent DEV and TEST observations.
+    require(raw == EXPECTED_WRAPPER_FULL_CLASSPATH,
+            "Complete compile inventory differs from pinned observations")
+    print("Verified complete wrapper compile classpath: 3 artifacts")
 
 def prepare_source(directory, wrapper_directory, destination):
     lib = candidate(directory)

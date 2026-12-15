@@ -55,16 +55,16 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
             "org.jetbrains.kotlin:kotlin-stdlib:2.4.21" to "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
             "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0" to "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
         )
-        val trackedModules = expected.keys.map { it.substringBeforeLast(':') }.toSet()
+        // Identical complete inventories in independently built DEV and TEST.
+        // An observed hash detects drift, not publisher authenticity.
+        val completeExpected = expected + ("org.jetbrains:annotations:23.0.0" to "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05")
         val observed = linkedMapOf<String, String>()
         for (artifact in configurations.getByName("jvmCompileClasspath").resolvedConfiguration.resolvedArtifacts) {
             val id = artifact.moduleVersion.id
             val coordinate = "${id.group}:${id.name}:${id.version}"
             check(coordinate.matches(Regex("[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+")) &&
                 coordinate !in observed) { "Invalid or duplicate wrapper compile artifact: $coordinate" }
-            if ("${id.group}:${id.name}" in trackedModules) {
-                check(coordinate in expected) { "Unexpected pinned wrapper compile artifact: $coordinate" }
-            }
+            check(coordinate in completeExpected) { "Unexpected wrapper compile artifact: $coordinate" }
             check(artifact.file.isFile && artifact.file.extension == "jar") {
                 "Unexpected wrapper compile artifact type: $coordinate"
             }
@@ -78,14 +78,12 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
                 }
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            if (coordinate in expected) {
-                check(hash == expected.getValue(coordinate)) {
-                    "Wrapper compile dependency checksum mismatch: $coordinate"
-                }
+            check(hash == completeExpected.getValue(coordinate)) {
+                "Wrapper compile dependency checksum mismatch: $coordinate"
             }
             observed[coordinate] = hash
         }
-        check(observed.keys.containsAll(expected.keys)) { "Missing reviewed wrapper compile dependency" }
+        check(observed.keys == completeExpected.keys) { "Incomplete pinned wrapper compile classpath" }
         wrapperOutput.mkdirs()
         evidence.writeText(observed.filterKeys { it in expected }.toSortedMap().entries.joinToString("\n", postfix = "\n") {
             "${it.key}=${it.value}"
@@ -93,7 +91,7 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
         inventory.writeText(observed.toSortedMap().entries.joinToString("\n", postfix = "\n") {
             "${it.key}=${it.value}"
         }, Charsets.US_ASCII)
-        logger.lifecycle("Verified two pinned wrapper compile dependencies; observed ${observed.size} total compile artifacts")
+        logger.lifecycle("Verified complete pinned wrapper compile classpath: ${observed.size} artifacts")
         observed.toSortedMap().forEach { (coordinate, hash) ->
             logger.lifecycle("QuickJS wrapper compile observation: $coordinate sha256=$hash")
         }

@@ -307,7 +307,7 @@ class PackagingTest(unittest.TestCase):
                 "proguard.txt": b"synthetic rules",
                 "source-revisions.txt": p.EXPECTED_SOURCE_REVISIONS,
                 "compile-classpath.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
-                "compile-classpath-all.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
+                "compile-classpath-all.txt": p.EXPECTED_WRAPPER_FULL_CLASSPATH,
             }
 
             def write_wrapper(files):
@@ -341,35 +341,41 @@ class PackagingTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
                 p.prepare_source(candidate, wrapper, root / "tampered")
 
-    def test_dex_contract_requires_exact_defined_constructor(self):
-        sample = [
-            "Class #0 -",
-            "Class descriptor  : '" + p.MEMORY_CLASS + "'",
-            "Direct methods    -",
-            "#0 : (in " + p.MEMORY_CLASS + ")",
-            "name : '<init>'",
-            "type : '" + p.MEMORY_CTOR + "'",
-            "access : 0x10001 (PUBLIC CONSTRUCTOR)",
-            "Class #1 -",
-            "Class descriptor : '" + p.QUICKJS_CLASS + "'",
-        ]
-        self.assertEqual(p.dex_contract(sample), ({p.MEMORY_CLASS: 1, p.QUICKJS_CLASS: 1}, 1))
-        for replacement in ("type : '(J)V'", "name : 'other'", "access : 0x10000 (CONSTRUCTOR)",
-                            "access : 0x10009 (PUBLIC STATIC CONSTRUCTOR)"):
-            broken = list(sample)
-            index = next(i for i, line in enumerate(broken) if line.startswith(replacement.split(" :")[0] + " :"))
-            broken[index] = replacement
-            self.assertEqual(p.dex_contract(broken)[1], 0)
+    def test_dex_contract_requires_exact_defined_members(self):
+        # Build a complete textual dexdump fixture with every pinned member.
+        sample = []
+        for index, cls in enumerate(p.JNI_CLASSES):
+            sample.extend(["Class #%d -" % index, "Class descriptor : '%s'" % cls])
+            for kind, section in (("field", "Instance fields"), ("method", "Direct methods")):
+                sample.append(section + " -")
+                for key, (required, _) in p.JNI_MEMBERS.items():
+                    owner, member_kind, name, sig = key
+                    if owner != cls or member_kind != kind:
+                        continue
+                    sample.extend(["#0 : (in %s)" % cls, "name : '%s'" % name,
+                                   "type : '%s'" % sig, "access : 0x%x" % required])
+        classes, members = p.dex_contract(sample)
+        self.assertTrue(all(count == 1 for count in classes.values()))
+        self.assertTrue(all(count == 1 for count in members.values()))
+        memory_key = (p.MEMORY_CLASS, "method", "<init>", p.MEMORY_CTOR)
+        native_key = (p.QUICKJS_CLASS, "method", "newRuntime", "()J")
+        for old, new, key in (
+            ("type : '%s'" % p.MEMORY_CTOR, "type : '(J)V'", memory_key),
+            ("name : 'newRuntime'", "name : 'renamed'", native_key),
+            ("access : 0x100", "access : 0x0", native_key),
+        ):
+            broken = [new if line == old else line for line in sample]
+            self.assertEqual(p.dex_contract(broken)[1][key], 0)
         self.assertEqual(p.dex_contract(sample + sample)[0][p.MEMORY_CLASS], 2)
-        self.assertEqual(p.dex_contract([line.replace("Direct methods", "Virtual methods") for line in sample])[1], 0)
+        self.assertEqual(p.dex_contract(sample + sample)[1][memory_key], 2)
 
-    def test_complete_compile_inventory_preserves_pins(self):
-        baseline = p.EXPECTED_WRAPPER_COMPILE_CLASSPATH
-        extra = b"org.jetbrains:annotations:23.0.0=" + b"a" * 64 + b"\n"
-        complete = b"".join(sorted((baseline + extra).splitlines(keepends=True)))
-        p.verify_compile_inventory(complete)
-        for bad in (extra, baseline + baseline, b"".join(reversed(complete.splitlines(keepends=True))),
-                    complete.replace(b"=a", b"=z", 1), complete[:-1]):
+    def test_complete_compile_inventory_is_exact(self):
+        full = p.EXPECTED_WRAPPER_FULL_CLASSPATH
+        p.verify_compile_inventory(full)
+        extra = b"unknown:artifact:1=" + b"a" * 64 + b"\n"
+        for bad in (p.EXPECTED_WRAPPER_COMPILE_CLASSPATH, full + extra,
+                    full + full, b"".join(reversed(full.splitlines(keepends=True))),
+                    full.replace(b"23.0.0", b"24.0.0"), full[:-1]):
             with self.assertRaises(SystemExit):
                 p.verify_compile_inventory(bad)
 
