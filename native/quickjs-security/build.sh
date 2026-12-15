@@ -201,10 +201,30 @@ if [[ $# -eq 2 ]]; then
   mkdir -p "$WRAPPER_OUT"
   WRAPPER_OUT="$(cd "$WRAPPER_OUT" && pwd -P)"
   test -z "$(ls -A "$WRAPPER_OUT")"
-  gradle -p "$ROOT/wrapper-gradle" --project-cache-dir "$WORK/wrapper-gradle-cache" \
-    -PquickjsReviewedSource="$WORK/wrapper/quickjs" \
-    -PquickjsWrapperOutput="$WRAPPER_OUT" \
-    jvmJar --no-daemon --no-build-cache --rerun-tasks --max-workers=2 --stacktrace
+  # The pinned plugin has occasionally failed to resolve on one hosted runner
+  # while the identical parallel APK job succeeded. Retry that exact failure
+  # only, preserving all repository restrictions and checksum verification.
+  # Compiler errors, checksum mismatches and other failures remain fatal.
+  for attempt in 1 2 3; do
+    wrapper_log="$WORK/wrapper-gradle-attempt-$attempt.log"
+    if gradle -p "$ROOT/wrapper-gradle" --project-cache-dir "$WORK/wrapper-gradle-cache" \
+      -PquickjsReviewedSource="$WORK/wrapper/quickjs" \
+      -PquickjsWrapperOutput="$WRAPPER_OUT" \
+      jvmJar --no-daemon --no-build-cache --rerun-tasks --max-workers=2 --stacktrace \
+      2>&1 | tee "$wrapper_log"; then
+      break
+    else
+      status=$?
+      if [[ "$attempt" -eq 3 ]] || ! grep -Fq "could not resolve plugin artifact 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'" "$wrapper_log"; then
+        exit "$status"
+      fi
+      # UnknownPluginException occurs during configuration, before wrapper
+      # outputs are generated. Refuse to reuse any partial wrapper evidence.
+      test -z "$(ls -A "$WRAPPER_OUT")"
+      printf 'Pinned Kotlin plugin resolution failed; retry %s/3 after backoff\n' "$((attempt + 1))"
+      sleep "$((attempt * 10))"
+    fi
+  done
   test -s "$WRAPPER_OUT/classes.jar"
   test -s "$WRAPPER_OUT/compile-classpath.txt"
   test -s "$WRAPPER_OUT/compile-classpath-all.txt"

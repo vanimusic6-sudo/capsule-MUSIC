@@ -855,3 +855,16 @@ trusted or authenticated. This does not cover every compiler/plugin
 or toolchain dependency, and the SDK inspection itself is not an
 independent audit of the APK. No new dependencies, external script
 support, IPC changes or playback changes. The release gate stays closed.
+
+## Bounded wrapper plugin resolution retry
+
+At `4f51ef5`, TEST #2563 (49509484708) passed; DEV #2486
+(49509484758) failed resolving the pinned Kotlin Gradle plugin
+2.4.21 during wrapper configuration, before APK compilation.
+The same failure occurred on earlier attempts of identical parallel
+builds. The source build now allows at most three attempts for
+that exact resolution error, with 10/20 second backoff. It refuses
+partial wrapper outputs and does not retry unrelated failures.
+No repository, version, dependency pin, checksum, runtime or playback
+policy changes. This is a bounded resilience measure, not a guarantee
+that the remote dependency will be available. CI verification pending.
