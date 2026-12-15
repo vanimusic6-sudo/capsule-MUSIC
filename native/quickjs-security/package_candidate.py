@@ -150,6 +150,8 @@ def candidate(directory):
                     "Candidate source revisions differ from reviewed pins")
         if name == "libquickjs.so":
             lib = data
+        if name == "jni-symbols.txt":
+            verify_jni_symbols(data.decode("ascii").splitlines())
     verify_elf(lib)
     return lib
 
@@ -352,6 +354,22 @@ JNI_NATIVE_METHODS = {
     "getEvaluateResultPromiseId": "(JJJ)J",
     "releaseEvaluateResult": "(JJJ)V",
 }
+def verify_jni_symbols(lines):
+    prefix = "Java_com_dokar_quickjs_QuickJs_"
+    expected = {prefix + name for name in JNI_NATIVE_METHODS}
+    observed = []
+    for line in lines:
+        fields = line.split()
+        if not fields or not fields[-1].startswith(prefix):
+            continue
+        require(len(fields) == 8 and fields[3:6] == ["FUNC", "GLOBAL", "DEFAULT"]
+                and fields[6].isdigit(), "Invalid JNI symbol definition")
+        observed.append(fields[-1])
+    require(len(observed) == len(expected) and set(observed) == expected,
+            "Native JNI symbol contract differs from reviewed declarations")
+    print("Native ELF JNI symbols verified:", len(observed))
+
+
 JNI_CALLBACK_METHODS = {
     "onCallGetter": "(JLjava/lang/String;)Ljava/lang/Object;",
     "onCallSetter": "(JLjava/lang/String;Ljava/lang/Object;)V",
@@ -498,11 +516,27 @@ def verify_compile_inventory(raw):
             "Complete compile inventory differs from pinned observations")
     print("Verified complete wrapper compile classpath: 3 artifacts")
 
+def verify_compiler_inventory(raw):
+    # Observation only: these hashes are not yet an independent trust root.
+    require(0 < len(raw) <= 65536 and raw.endswith(b"\n"), "Invalid compiler inventory")
+    lines = raw.decode("ascii").splitlines()
+    require(0 < len(lines) <= 256 and lines == sorted(lines), "Invalid compiler inventory order")
+    coordinates = set()
+    for line in lines:
+        match = re.fullmatch(r"([A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+)=([0-9a-f]{64})", line)
+        require(match is not None, "Invalid compiler inventory entry")
+        require(match[1] not in coordinates, "Duplicate compiler inventory entry")
+        coordinates.add(match[1])
+    require("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21" in coordinates,
+            "Missing pinned compiler coordinate")
+    print("Observed Kotlin compiler artifacts:", len(lines))
+
+
 def prepare_source(directory, wrapper_directory, destination):
     lib = candidate(directory)
     wrapper = Path(wrapper_directory)
     records = bounded_file(wrapper / "SHA256SUMS", 4096).decode("ascii").splitlines()
-    expected = {"classes.jar", "proguard.txt", "source-revisions.txt", "compile-classpath.txt", "compile-classpath-all.txt"}
+    expected = {"classes.jar", "proguard.txt", "source-revisions.txt", "compile-classpath.txt", "compile-classpath-all.txt", "compiler-classpath.txt"}
     digests = {}
     for record in records:
         match = re.fullmatch(r"([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)", record)
@@ -519,6 +553,7 @@ def prepare_source(directory, wrapper_directory, destination):
     require(data["compile-classpath.txt"] == EXPECTED_WRAPPER_COMPILE_CLASSPATH,
             "Wrapper compile dependency evidence differs from reviewed pins")
     verify_compile_inventory(data["compile-classpath-all.txt"])
+    verify_compiler_inventory(data["compiler-classpath.txt"])
     patched = source_aar(data["classes.jar"], data["proguard.txt"], lib)
     out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
     out.mkdir(parents=True, exist_ok=False)
@@ -533,11 +568,13 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "verify-elf":
         verify_elf(bounded_file(Path(sys.argv[2]), LIMIT))
         print("Binary ELF protection checks passed")
+    elif len(sys.argv) == 3 and sys.argv[1] == "verify-jni-symbols":
+        verify_jni_symbols(bounded_file(Path(sys.argv[2]), LIMIT).decode("ascii").splitlines())
     elif len(sys.argv) == 4 and sys.argv[1] == "verify-dex":
         verify_dex(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 5 and sys.argv[1] == "prepare-source":
         prepare_source(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         require(len(sys.argv) == 4 and sys.argv[1] == "verify-apk",
-                "Usage: verify-elf ELF | verify-dex APK DEXDUMP | prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
+                "Usage: verify-elf ELF | verify-jni-symbols REPORT | verify-dex APK DEXDUMP | prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
         verify_apk(sys.argv[2], sys.argv[3])

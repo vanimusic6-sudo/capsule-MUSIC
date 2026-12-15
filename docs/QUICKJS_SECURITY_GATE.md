@@ -893,3 +893,35 @@ are not covered by this app-owned ABI check. This is not an independent
 audit of JNI implementation safety. No runtime, IPC, external scripts,
 resolver, access policy, dependency versions or playback changes.
 The external-input gate remains closed.
+
+## Native data boundary and compiler evidence (pending CI/device validation)
+
+At `08e9346`, Native Security #35 (49520490368), TEST (49520490323)
+and DEV (49520490359) passed, including the expanded final DEX ABI
+and the exact three-artifact compile classpath.
+
+The source-only JNI compile and evaluate entrypoints now reject null
+or oversized source/filename strings before conversion (65536 UTF-16
+code units for source, 256 for filename). The shared JNI string
+conversion helpers also cap Java strings at 65536 UTF-16 units and
+UTF-8/WTF-8 results at 256 KiB before temporary allocations. This
+bounds these particular native conversion buffers, not all native
+allocations. No change to Unicode, NUL or bytecode policy. The unused
+Java-to-JS function handle invocation is rejected before touching any
+handle or argument array; normal internal JS calls are unaffected.
+The existing local diagnostic gate now checks refusal of oversized
+locally generated whitespace by both compile and evaluate, then
+continues normal arithmetic. Android validation remains required.
+
+The native build and candidate evidence validation now check all 31
+defined exported QuickJs JNI symbols against the reviewed DEX native
+method names, not merely the bytecode denial entrypoint. This is a
+symbol-name/visibility check, not validation of machine-code ABI
+semantics or other exports. The wrapper build records separate
+compiler runtime classpath coordinates and SHA-256 hashes, requiring
+the expected compiler coordinate; packaging validates the bounded
+inventory format and its checksum. It does not yet authenticate or
+pin the compiler artifact hashes. No new libraries, changes to
+playback, external JS, account data, network, or resolver integration.
+The existing closed diagnostic-only gate and independent watchdog
+remain in force.

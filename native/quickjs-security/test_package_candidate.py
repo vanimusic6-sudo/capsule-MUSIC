@@ -192,6 +192,9 @@ class PackagingTest(unittest.TestCase):
         for name in sorted(p.CANDIDATE_FILES):
             if name == "source-revisions.txt":
                 data = revisions
+            elif name == "jni-symbols.txt":
+                data = ("\n".join("1: 0000000000000000 8 FUNC GLOBAL DEFAULT 1 Java_com_dokar_quickjs_QuickJs_" + n
+                                  for n in p.JNI_NATIVE_METHODS) + "\n").encode("ascii")
             else:
                 data = binary if name == "libquickjs.so" else b"synthetic build evidence"
             (directory / name).write_bytes(data)
@@ -308,6 +311,7 @@ class PackagingTest(unittest.TestCase):
                 "source-revisions.txt": p.EXPECTED_SOURCE_REVISIONS,
                 "compile-classpath.txt": p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
                 "compile-classpath-all.txt": p.EXPECTED_WRAPPER_FULL_CLASSPATH,
+                "compiler-classpath.txt": b"org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21=" + b"a" * 64 + b"\n",
             }
 
             def write_wrapper(files):
@@ -378,6 +382,25 @@ class PackagingTest(unittest.TestCase):
                     full.replace(b"23.0.0", b"24.0.0"), full[:-1]):
             with self.assertRaises(SystemExit):
                 p.verify_compile_inventory(bad)
+
+    def test_native_jni_symbols_are_exact(self):
+        lines = ["1: 0000000000000000 8 FUNC GLOBAL DEFAULT 1 Java_com_dokar_quickjs_QuickJs_" + n
+                 for n in p.JNI_NATIVE_METHODS]
+        p.verify_jni_symbols(lines)
+        for broken in (lines[1:], lines + lines[:1],
+                       [lines[0].replace("DEFAULT 1", "DEFAULT UND")] + lines[1:],
+                       [lines[0].replace("FUNC", "OBJECT")] + lines[1:],
+                       lines + [lines[0] + "Unexpected"]):
+            with self.assertRaises(SystemExit):
+                p.verify_jni_symbols(broken)
+
+    def test_compiler_inventory_requires_valid_coordinates(self):
+        raw = b"org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21=" + b"a" * 64 + b"\n"
+        p.verify_compiler_inventory(raw)
+        for bad in (raw + raw, raw.replace(b"2.4.21", b"2.4.20"),
+                    raw.replace(b"=a", b"=z"), raw[:-1]):
+            with self.assertRaises(SystemExit):
+                p.verify_compiler_inventory(bad)
 
     def test_candidate_and_apk_exact_bytes(self):
         binary = synthetic_elf()

@@ -269,6 +269,15 @@ internal object QuickJsRuntimeProbe {
             if (!denied("module evaluation disabled") {
                 runtime.evaluate<Unit>("export const value = 1", asModule = true)
             }) return@withRuntime false
+            // Locally generated, harmless oversized text is refused before
+            // native conversion. It never reaches the parser.
+            val oversized = " ".repeat(65537)
+            if (!denied("source string outside diagnostic policy") {
+                runtime.compile(oversized).fill(0)
+            }) return@withRuntime false
+            if (!denied("source string outside diagnostic policy") {
+                runtime.evaluate<Unit>(oversized)
+            }) return@withRuntime false
             runtime.evaluate<Boolean>(
                 "['capsuleLocalSync','capsuleLocalAsync','capsuleLocalObject'].every(n=>typeof globalThis[n]==='undefined')"
             ) && runtime.evaluate<Int>("6 * 7") == 42

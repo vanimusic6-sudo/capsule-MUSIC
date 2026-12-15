@@ -43,12 +43,13 @@ kotlin {
 val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspath") {
     val evidence = wrapperOutput.resolve("compile-classpath.txt")
     val inventory = wrapperOutput.resolve("compile-classpath-all.txt")
+    val compilerInventory = wrapperOutput.resolve("compiler-classpath.txt")
     // Reverify actual bytes on every invocation, not a stale Gradle task result.
-    outputs.files(evidence, inventory)
+    outputs.files(evidence, inventory, compilerInventory)
     outputs.upToDateWhen { false }
     doLast {
         // Remove stale evidence before resolving or verifying dependencies.
-        for (file in listOf(evidence, inventory)) {
+        for (file in listOf(evidence, inventory, compilerInventory)) {
             if (file.exists()) check(file.delete()) { "Cannot remove stale wrapper evidence" }
         }
         val expected = mapOf(
@@ -91,6 +92,36 @@ val verifyWrapperCompileClasspath = tasks.register("verifyWrapperCompileClasspat
         inventory.writeText(observed.toSortedMap().entries.joinToString("\n", postfix = "\n") {
             "${it.key}=${it.value}"
         }, Charsets.US_ASCII)
+        // Collect the compiler runtime classpath separately. This is an
+        // observation, not a verified publisher signature or hash allowlist.
+        val compiler = linkedMapOf<String, String>()
+        for (artifact in configurations.getByName("kotlinCompilerClasspath").resolvedConfiguration.resolvedArtifacts) {
+            val id = artifact.moduleVersion.id
+            val coordinate = "${id.group}:${id.name}:${id.version}"
+            check(coordinate.matches(Regex("[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+:[A-Za-z0-9_.+-]+")) &&
+                coordinate !in compiler && artifact.file.isFile && artifact.file.extension == "jar") {
+                "Invalid compiler artifact: $coordinate"
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            artifact.file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            compiler[coordinate] = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+        check("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21" in compiler) {
+            "Missing pinned Kotlin compiler coordinate"
+        }
+        compilerInventory.writeText(compiler.toSortedMap().entries.joinToString("\n", postfix = "\n") {
+            "${it.key}=${it.value}"
+        }, Charsets.US_ASCII)
+        compiler.toSortedMap().forEach { (coordinate, hash) ->
+            logger.lifecycle("QuickJS compiler observation: $coordinate sha256=$hash")
+        }
         logger.lifecycle("Verified complete pinned wrapper compile classpath: ${observed.size} artifacts")
         observed.toSortedMap().forEach { (coordinate, hash) ->
             logger.lifecycle("QuickJS wrapper compile observation: $coordinate sha256=$hash")

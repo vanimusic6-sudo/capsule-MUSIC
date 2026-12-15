@@ -95,7 +95,7 @@ python3 "$ROOT/patch_jni.py" "$NATIVE"
 WRAPPER_KOTLIN=quickjs/src/jniMain/kotlin/com/dokar/quickjs/QuickJs.jni.kt
 WRAPPER_COMMON=quickjs/native/common
 git -C "$WORK/wrapper" diff --check -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN"
-test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN")" = "$(printf '%s\n' "$WRAPPER_COMMON/quickjs_interrupt.c" "$WRAPPER_COMMON/quickjs_interrupt.h" quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c "$WRAPPER_KOTLIN")"
+test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN")" = "$(printf '%s\n' "$WRAPPER_COMMON/quickjs_interrupt.c" "$WRAPPER_COMMON/quickjs_interrupt.h" quickjs/native/jni/jni_string_util.c quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c "$WRAPPER_KOTLIN")"
 git -C "$WORK/wrapper" diff -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN" > "$OUT/jni.patch"
 
 # Preserve upstream attribution and exact source identities.
@@ -173,7 +173,7 @@ echo 'Inspecting ARM64 ELF header'
 check_report 'Machine:[[:space:]]+AArch64' "$OUT/elf-header.txt" 'AArch64 machine'
 echo 'Inspecting JNI bridge symbols'
 "$READELF" --dyn-syms --wide "$LIB" > "$OUT/jni-symbols.txt"
-check_report '[[:space:]]GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+Java_com_dokar_quickjs_QuickJs_evaluateBytecode[[:space:]]*$' "$OUT/jni-symbols.txt" 'defined exported JNI bridge'
+python3 "$ROOT/package_candidate.py" verify-jni-symbols "$OUT/jni-symbols.txt"
 echo 'Inspecting ELF program headers'
 "$READELF" -lW "$LIB" > "$OUT/elf-program-headers.txt"
 check_report 'GNU_RELRO' "$OUT/elf-program-headers.txt" 'GNU_RELRO'
@@ -228,8 +228,9 @@ if [[ $# -eq 2 ]]; then
   test -s "$WRAPPER_OUT/classes.jar"
   test -s "$WRAPPER_OUT/compile-classpath.txt"
   test -s "$WRAPPER_OUT/compile-classpath-all.txt"
+  test -s "$WRAPPER_OUT/compiler-classpath.txt"
   cp "$WORK/wrapper/quickjs/consumer-rules.pro" "$WRAPPER_OUT/proguard.txt"
   cp "$OUT/source-revisions.txt" "$WRAPPER_OUT/source-revisions.txt"
-  (cd "$WRAPPER_OUT" && sha256sum classes.jar proguard.txt source-revisions.txt compile-classpath.txt compile-classpath-all.txt > SHA256SUMS)
+  (cd "$WRAPPER_OUT" && sha256sum classes.jar proguard.txt source-revisions.txt compile-classpath.txt compile-classpath-all.txt compiler-classpath.txt > SHA256SUMS)
   echo 'Compiled Android Kotlin wrapper from pinned source (no published Android AAR)'
 fi
