@@ -93,9 +93,10 @@ test "$(git -C "$QJS" diff --name-only)" = quickjs.c
 git -C "$QJS" diff -- quickjs.c > "$OUT/engine.patch"
 python3 "$ROOT/patch_jni.py" "$NATIVE"
 WRAPPER_KOTLIN=quickjs/src/jniMain/kotlin/com/dokar/quickjs/QuickJs.jni.kt
-git -C "$WORK/wrapper" diff --check -- quickjs/native/jni "$WRAPPER_KOTLIN"
-test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni "$WRAPPER_KOTLIN")" = "$(printf '%s\n' quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c "$WRAPPER_KOTLIN")"
-git -C "$WORK/wrapper" diff -- quickjs/native/jni "$WRAPPER_KOTLIN" > "$OUT/jni.patch"
+WRAPPER_COMMON=quickjs/native/common
+git -C "$WORK/wrapper" diff --check -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN"
+test "$(git -C "$WORK/wrapper" diff --name-only -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN")" = "$(printf '%s\n' "$WRAPPER_COMMON/quickjs_interrupt.c" "$WRAPPER_COMMON/quickjs_interrupt.h" quickjs/native/jni/module_loader.c quickjs/native/jni/quickjs_jni.c "$WRAPPER_KOTLIN")"
+git -C "$WORK/wrapper" diff -- quickjs/native/jni "$WRAPPER_COMMON" "$WRAPPER_KOTLIN" > "$OUT/jni.patch"
 
 # Preserve upstream attribution and exact source identities.
 cp "$WORK/wrapper/LICENSE.txt" "$OUT/quickjs-kt-APACHE-2.0.txt"
@@ -113,7 +114,8 @@ for policy in reader source-only; do
   clang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined \
     -fno-sanitize-recover=all -D_GNU_SOURCE -DCONFIG_VERSION="\"$VERSION\"" \
     -DCONFIG_BIGNUM "${defs[@]}" -I"$QJS" \
-    "$ROOT/synthetic_test.c" "$QJS/quickjs.c" "$QJS/cutils.c" \
+    -I"$NATIVE/common" "$ROOT/synthetic_test.c" "$NATIVE/common/quickjs_interrupt.c" \
+    "$QJS/quickjs.c" "$QJS/cutils.c" \
     "$QJS/dtoa.c" "$QJS/libregexp.c" "$QJS/libunicode.c" \
     -lm -ldl -lpthread -o "$WORK/test-$policy"
   ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \

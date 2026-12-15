@@ -94,10 +94,11 @@ internal object QuickJsRuntimeProbe {
     }
 
     internal suspend fun deadlineStopsLoop(): Boolean = withRuntime { runtime ->
-        captureLocalOutcome {
+        val stopped = captureLocalOutcome {
             runtime.evaluate<Unit>("while (true) {}")
             LocalValue.BooleanValue(false)
         } == LocalOutcome.Failure.INTERRUPTED
+        stopped && runtime.evaluate<Int>("6 * 7") == 42
     }
 
     internal suspend fun memoryLimitRejectsAllocation(): Boolean = withRuntime { runtime ->
@@ -171,7 +172,18 @@ internal object QuickJsRuntimeProbe {
         withContext(Dispatchers.Default) {
             val runtime = QuickJs.create(Dispatchers.Default)
             try {
-                runtime.evaluationTimeoutMillis = CPU_TIMEOUT_MS
+                if (runtime.evaluationTimeoutMillis != CPU_TIMEOUT_MS) return@withContext false
+                for (value in listOf(-1L, 0L, CPU_TIMEOUT_MS + 1L, Long.MAX_VALUE)) {
+                    val rejected = try {
+                        runtime.evaluationTimeoutMillis = value
+                        false
+                    } catch (_: IllegalArgumentException) {
+                        true
+                    }
+                    if (!rejected || runtime.evaluationTimeoutMillis != CPU_TIMEOUT_MS) {
+                        return@withContext false
+                    }
+                }
                 if (runtime.memoryLimit != MEMORY_BYTES ||
                     runtime.memoryUsage.mallocLimit != MEMORY_BYTES ||
                     runtime.maxStackSize != STACK_BYTES

@@ -2,7 +2,10 @@
 // Fixed synthetic source and locally generated benign serialized objects only.
 #include <stdio.h>
 #include <string.h>
+#include <pthread.h>
+#include <time.h>
 #include "quickjs.h"
+#include "quickjs_interrupt.h"
 
 static int check_source(JSContext *ctx) {
     for (int i = 0; i < 128; ++i) {
@@ -45,6 +48,60 @@ static int expect_bool(JSContext *ctx, const char *source) {
         JS_FreeValue(ctx, error);
     }
     JS_FreeValue(ctx, result);
+    return ok;
+}
+
+// Cross-thread request/poll and deadline recovery, with only local fixtures.
+// The owner joins the requester before resetting or freeing state.
+static void *request_interrupt(void *state) {
+    for (int i = 0; i < 1000; ++i) qjs_interrupt_request(state);
+    return NULL;
+}
+
+static int check_interrupt_lifecycle(void) {
+    JSRuntime *rt = JS_NewRuntime();
+    if (!rt) return 0;
+    JS_SetMemoryLimit(rt, 8 * 1024 * 1024);
+    JS_SetMaxStackSize(rt, 256 * 1024);
+    JSContext *ctx = JS_NewContext(rt);
+    if (!ctx) { JS_FreeRuntime(rt); return 0; }
+    void *state = qjs_interrupt_install(rt);
+    int ok = state != NULL;
+    for (int cycle = 0; ok && cycle < 16; ++cycle) {
+        qjs_interrupt_reset(state, 0);
+        ok = !qjs_interrupt_poll(state) && !qjs_interrupt_fired(state);
+        pthread_t thread;
+        if (!ok || pthread_create(&thread, NULL, request_interrupt, state) != 0) {
+            ok = 0;
+            break;
+        }
+        for (int i = 0; i < 1000; ++i) {
+            if (qjs_interrupt_poll(state)) break;
+        }
+        if (pthread_join(thread, NULL) != 0) {
+            // Cannot safely release shared state without a successful join.
+            return 0;
+        }
+        ok = qjs_interrupt_poll(state) && qjs_interrupt_fired(state);
+        if (!ok) break;
+        qjs_interrupt_reset(state, 10);
+        const char *source = "while (true) {}";
+        JSValue result = JS_Eval(ctx, source, strlen(source),
+                                 "local-interrupt.js", JS_EVAL_TYPE_GLOBAL);
+        ok = JS_IsException(result) && qjs_interrupt_fired(state);
+        if (JS_IsException(result)) {
+            JSValue error = JS_GetException(ctx);
+            JS_FreeValue(ctx, error);
+        }
+        JS_FreeValue(ctx, result);
+        qjs_interrupt_clear_pending_jobs(rt, 256 * 1024);
+        qjs_interrupt_reset(state, 0);
+        if (ok) ok = !qjs_interrupt_poll(state) && expect_bool(ctx, "6 * 7 === 42");
+    }
+    if (state) qjs_interrupt_free(rt, state);
+    JS_FreeContext(ctx);
+    JS_FreeRuntime(rt);
+    if (ok) puts("native interruption and recovery: 16/16 PASS");
     return ok;
 }
 
@@ -122,6 +179,7 @@ int main(void) {
     JS_FreeContext(ctx);
     JS_FreeRuntime(rt);
     if (ok) ok = check_lifecycle();
+    if (ok) ok = check_interrupt_lifecycle();
     puts(ok ? "synthetic source / binary-object policy: PASS" : "synthetic source / binary-object policy: FAIL");
     return ok ? 0 : 3;
 }

@@ -238,6 +238,27 @@ k = replace(k, """                moduleLoader != null,
             if (globals == 0L) throw QuickJsException("Cannot initialize QuickJS globals.")
         } catch (error: Throwable) {""")
 
+# Interruption state is shared between Kotlin cancellation and native evaluation.
+interrupt = root / "common/quickjs_interrupt.c"
+interrupt_header = root / "common/quickjs_interrupt.h"
+i = interrupt.read_text(encoding="utf-8")
+h = interrupt_header.read_text(encoding="utf-8")
+i = replace(i, "#include <stdlib.h>", "#include <stdlib.h>\n#include <stdatomic.h>")
+i = replace(i, "    volatile int requested;\n    volatile int fired;\n    // Monotonic millis, 0 = no deadline\n    volatile int64_t deadline_ms;", "    atomic_int requested;\n    atomic_int fired;\n    // Monotonic millis, 0 = no active deadline.\n    _Atomic int64_t deadline_ms;")
+i = replace(i, "    clock_gettime(CLOCK_MONOTONIC, &ts);\n    return (int64_t) ts.tv_sec * 1000 + ts.tv_nsec / 1000000;", "    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 ||\n        ts.tv_sec < 0 || (uint64_t) ts.tv_sec > (uint64_t) (INT64_MAX / 1000 - 1)) {\n        return -1;\n    }\n    return (int64_t) ts.tv_sec * 1000 + ts.tv_nsec / 1000000;")
+i = replace(i, "    int fire = state->fired || state->requested;\n    if (!fire) {\n        int64_t deadline = state->deadline_ms;\n        fire = deadline > 0 && qjs_now_ms() >= deadline;\n    }", "    int fire = atomic_load(&state->fired) || atomic_load(&state->requested);\n    if (!fire) {\n        int64_t deadline = atomic_load(&state->deadline_ms);\n        if (deadline > 0) {\n            int64_t now = qjs_now_ms();\n            fire = now < 0 || now >= deadline;\n        }\n    }")
+i = replace(i, "    state->fired = 1;", "    atomic_store(&state->fired, 1);")
+i = replace(i, "    JS_SetInterruptHandler(rt, qjs_interrupt_handler, state);", "    atomic_init(&state->requested, 0);\n    atomic_init(&state->fired, 0);\n    atomic_init(&state->deadline_ms, 0);\n    JS_SetInterruptHandler(rt, qjs_interrupt_handler, state);")
+i = replace(i, "        ((QjsInterruptState *) state)->requested = 1;", "        atomic_store(&((QjsInterruptState *) state)->requested, 1);")
+i = replace(i, "        s->requested = 0;\n        s->fired = 0;\n        s->deadline_ms = timeout_ms > 0 ? qjs_now_ms() + timeout_ms : 0;", "        int64_t deadline = 0;\n        int clock_failed = 0;\n#ifdef CAPSULE_SOURCE_ONLY\n        if (timeout_ms > 500) timeout_ms = 500;\n#endif\n        if (timeout_ms > 0) {\n            int64_t now = qjs_now_ms();\n            if (now < 0) {\n                clock_failed = 1;\n            } else {\n                deadline = timeout_ms > INT64_MAX - now ? INT64_MAX : now + timeout_ms;\n            }\n        }\n        // Reset is owned by the serialized evaluation lifecycle. Request and\n        // poll can use atomic fields from another thread while it is active.\n        atomic_store(&s->deadline_ms, deadline);\n        atomic_store(&s->requested, 0);\n        atomic_store(&s->fired, clock_failed);")
+i = replace(i, "    return state != NULL && ((QjsInterruptState *) state)->fired;", "    return state != NULL && atomic_load(&((QjsInterruptState *) state)->fired);")
+h = replace(h, " * The handler only reads a few volatile fields, so it's cheap to call on\n * every check and safe to flag from other threads without locks.", " * Interrupt flags and deadlines are atomic. The owner must serialize reset\n * with evaluation lifecycle and ensure no caller uses state after free.")
+s = replace(s, "    Globals *globals = globals_from_ptr(env, globals_ptr);\n\n    cvector_vector_type(JSValue)created_js_functions", "    Globals *globals = globals_from_ptr(env, globals_ptr);\n    if (globals == NULL) {\n        return;\n    }\n#ifdef CAPSULE_SOURCE_ONLY\n    // Do not let promise rejection callbacks retain the released globals.\n    JS_SetHostPromiseRejectionTracker(JS_GetRuntime(context), NULL, NULL);\n#endif\n\n    cvector_vector_type(JSValue)created_js_functions")
+k = replace(k, "    actual var evaluationTimeoutMillis: Long = -1L", "    actual var evaluationTimeoutMillis: Long = 500L\n        set(value) {\n            require(value in 1L..500L) { \"evaluation timeout outside diagnostic policy\" }\n            field = value\n        }")
+k = replace(k, "            if (interruptState != 0L) resetInterrupt(interruptState, timeoutMillis)", "            if (interruptState != 0L && !isClosed) resetInterrupt(interruptState, timeoutMillis)")
+
+interrupt.write_text(i, encoding="utf-8")
+interrupt_header.write_text(h, encoding="utf-8")
 wrapper.write_text(k, encoding="utf-8")
 # Keep the pinned wrapper ABI and its license intact.
 jni.write_text(s, encoding="utf-8")

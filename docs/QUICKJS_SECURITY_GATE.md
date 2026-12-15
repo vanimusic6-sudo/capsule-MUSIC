@@ -763,3 +763,36 @@ ceilings and prior source-only restrictions are retained. The corrected
 overlay requires successful CI and device testing; cancellation and
 native lifecycle review remain unfinished. No changes to playback,
 network, dependencies or licenses.
+
+## Interrupt and cleanup hardening (pending CI/device validation)
+
+At `a3ffe75`, DEV #2482 (49276176699), TEST #2559 (49276176715)
+and Native Security #31 (49276176772) passed. No device evidence for
+the resource-ceiling changes has yet been received.
+
+The pinned wrapper's interrupt state previously used volatile fields
+shared by native evaluation and cancellation. The overlay now uses
+C11 atomics with sequentially consistent operations, initializes each
+atomic explicitly, checks monotonic clock failure, and avoids signed
+overflow in deadline arithmetic. Positive native deadlines in the
+source-only build are capped at 500 ms. The compiled Android Kotlin
+wrapper defaults to 500 ms and rejects nonpositive or greater values;
+the native zero reset remains reserved for the idle lifecycle.
+Closing a Kotlin runtime no longer permits a subsequent reset to
+clear its close interrupt. Source-only JNI detaches the promise
+rejection tracker before releasing globals. These changes are not a
+general proof of handle lifetime or arbitrary concurrent reset/free
+safety; callers must still serialize reset and own state lifetime.
+
+The existing independent ASan/UBSan/LSan host tests now link the
+patched interrupt implementation and require 16 cycles of threaded
+request/poll, deadline interruption, reset, normal evaluation and
+cleanup in each build policy. These are not ThreadSanitizer tests.
+The device gate additionally checks rejected timeout settings and
+recovery on the same runtime after deadline interruption. Host and
+device inputs remain fixed local fixtures only. The existing
+jni.patch evidence now includes the two common interrupt files.
+IPC v3, independent watchdog, heap and stack limits, dependencies,
+licenses and playback remain unchanged. The deadline is not a
+guarantee for every native operation; the independent watchdog stays
+essential. External scripts and resolver integration remain prohibited.
