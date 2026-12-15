@@ -195,12 +195,12 @@ class QuickJsIsolatedService : Service() {
                                 }
                                 val before = memorySample()
                                 val cpuStart = Process.getElapsedCpuTime()
-                                val runtimeFlags = QuickJsRuntimeProbe.runSelfTest { record ->
-                                    localRecord = record.wireBytes()
-                                }
+                                val selfTest = QuickJsRuntimeProbe.runSelfTest()
+                                val runtimeFlags = selfTest.flags
                                 if (runtimeFlags != QuickJsProbeProtocol.RUNTIME_REQUIRED) {
                                     runtimeFlags to null
                                 } else {
+                                    localRecord = checkNotNull(selfTest.record).wireBytes()
                                     val benchmark = QuickJsRuntimeProbe.benchmark()
                                     val cpuMs = Process.getElapsedCpuTime() - cpuStart
                                     val after = memorySample()

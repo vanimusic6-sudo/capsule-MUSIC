@@ -211,7 +211,7 @@ class QuickJsRuntimeProbeTest {
     }
 
     @Test fun integrationCannotDisableOrExtendBatchDeadline() = runBlocking {
-        for (invalid in listOf(Long.MIN_VALUE, -1L, 0L, 10_001L, Long.MAX_VALUE)) {
+        for (invalid in listOf(Long.MIN_VALUE, -1L, 0L, 3_001L, Long.MAX_VALUE)) {
             var evaluated = false
             var rejected = false
             try {
@@ -488,6 +488,30 @@ class QuickJsRuntimeProbeTest {
         assertNull(c.validate(audio("48000", "2", "true")))
         assertNull(c.validate("[]"))
         assertNull(c.validate(" ".repeat(1025)))
+    }
+
+    @Test fun singleRuntimeDiagnosticRecordMatchesIndependentWireGolden() = runBlocking {
+        repeat(2) {
+            val record = checkNotNull(QuickJsRuntimeProbe.collectDiagnosticRecord())
+            assertTrue(QuickJsProbeProtocol.validLocalRecord(record.wireBytes()))
+        }
+    }
+
+    @Test fun cancelledRecordDoesNotPublishAndNextSessionWorks() = runBlocking {
+        val cancelled = Job(coroutineContext[Job])
+        cancelled.cancel()
+        var published = false
+        try {
+            withContext(cancelled) {
+                QuickJsRuntimeProbe.collectDiagnosticRecord()
+                published = true
+            }
+        } catch (_: CancellationException) {
+            // Expected. No report may escape the cancelled session.
+        }
+        assertTrue(!published)
+        val fresh = checkNotNull(QuickJsRuntimeProbe.collectDiagnosticRecord())
+        assertTrue(QuickJsProbeProtocol.validLocalRecord(fresh.wireBytes()))
     }
 
     @Test fun nativeMemoryLimitRejectsOversizedAllocationAndRecovers() = runBlocking {

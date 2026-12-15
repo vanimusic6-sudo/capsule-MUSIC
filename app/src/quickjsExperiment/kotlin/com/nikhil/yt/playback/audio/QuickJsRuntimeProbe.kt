@@ -295,19 +295,17 @@ internal object QuickJsRuntimeProbe {
 
     // No input string or bytecode parameter. Cancellation and runtime failures
     // propagate rather than being mistaken for a successful scalar result.
-    private suspend fun evaluateLocalFixture(fixture: LocalFixture): LocalValue =
-        withRuntime { runtime ->
-            when (fixture) {
-                LocalFixture.INTEGER -> LocalValue.Integer(runtime.evaluate<Int>("[1,2,3].reduce((a,b)=>a+b,0)"))
-                LocalFixture.BOOLEAN -> LocalValue.BooleanValue(runtime.evaluate<Boolean>("Object.is(2+2,4)"))
-                LocalFixture.TEMPLATE -> LocalValue.Text(runtime.evaluate<String>("`local-\${2+3}`"))
-                LocalFixture.UNICODE -> LocalValue.Text(runtime.evaluate<String>("'Привет 🌍'"))
-                LocalFixture.EMBEDDED_NUL -> LocalValue.Text(runtime.evaluate<String>("'a\\u0000b'"))
-            }
+    private suspend fun evaluateLocalFixture(runtime: QuickJs, fixture: LocalFixture): LocalValue =
+        when (fixture) {
+            LocalFixture.INTEGER -> LocalValue.Integer(runtime.evaluate<Int>("[1,2,3].reduce((a,b)=>a+b,0)"))
+            LocalFixture.BOOLEAN -> LocalValue.BooleanValue(runtime.evaluate<Boolean>("Object.is(2+2,4)"))
+            LocalFixture.TEMPLATE -> LocalValue.Text(runtime.evaluate<String>("`local-\${2+3}`"))
+            LocalFixture.UNICODE -> LocalValue.Text(runtime.evaluate<String>("'Привет 🌍'"))
+            LocalFixture.EMBEDDED_NUL -> LocalValue.Text(runtime.evaluate<String>("'a\\u0000b'"))
         }
 
     internal suspend fun runLocalFixture(fixture: LocalFixture): LocalOutcome =
-        captureLocalOutcome { evaluateLocalFixture(fixture) }
+        captureLocalOutcome { withRuntime { runtime -> evaluateLocalFixture(runtime, fixture) } }
 
     internal fun expectedLocalValue(fixture: LocalFixture): LocalValue =
         when (fixture) {
@@ -339,10 +337,10 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    private suspend fun collectLocalFixtureRecord(): LocalFixtureRecord? =
-        when (val result = QuickJsLocalIntegrationContract.collect(
-            deadlineMs = 3_000L, evaluate = ::runLocalFixture,
-        )) {
+    private suspend fun collectLocalFixtureRecord(
+        evaluate: suspend (LocalFixture) -> LocalOutcome = ::runLocalFixture,
+    ): LocalFixtureRecord? =
+        when (val result = QuickJsLocalIntegrationContract.collect(evaluate = evaluate)) {
             is QuickJsLocalIntegrationContract.Outcome.Accepted -> LocalFixtureRecord(
                 result.integer, result.boolean, result.template, result.unicode, result.embeddedNul,
             )
@@ -445,12 +443,17 @@ internal object QuickJsRuntimeProbe {
         return LocalMetadata(title, artist, durationMs)
     }
 
-    internal suspend fun readLocalMetadata(fixture: MetadataFixture): MetadataOutcome {
-        val outcome = captureLocalOutcome {
-            withRuntime { runtime ->
-                LocalValue.Text(runtime.evaluate<String>(metadataSource(fixture)))
-            }
-        }
+    internal suspend fun readLocalMetadata(fixture: MetadataFixture): MetadataOutcome =
+        decodeMetadata(captureLocalOutcome {
+            withRuntime { runtime -> LocalValue.Text(runtime.evaluate<String>(metadataSource(fixture))) }
+        })
+
+    private suspend fun readLocalMetadata(runtime: QuickJs, fixture: MetadataFixture): MetadataOutcome =
+        decodeMetadata(captureLocalOutcome {
+            LocalValue.Text(runtime.evaluate<String>(metadataSource(fixture)))
+        })
+
+    private suspend fun decodeMetadata(outcome: LocalOutcome): MetadataOutcome {
         currentCoroutineContext().ensureActive()
         return when (outcome) {
             LocalOutcome.Failure.INTERRUPTED -> MetadataOutcome.Rejected.INTERRUPTED
@@ -505,20 +508,29 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    internal suspend fun collectLocalMetadataRecord(): MetadataFixtureRecord? =
-        when (val result = QuickJsLocalMetadataContract.collect(evaluate = ::readLocalMetadata)) {
+    internal suspend fun collectLocalMetadataRecord(
+        evaluate: suspend (MetadataFixture) -> MetadataOutcome = ::readLocalMetadata,
+    ): MetadataFixtureRecord? =
+        when (val result = QuickJsLocalMetadataContract.collect(evaluate = evaluate)) {
             is QuickJsLocalMetadataContract.Outcome.Accepted -> result.record
             is QuickJsLocalMetadataContract.Outcome.Rejected -> null
         }
 
     internal suspend fun localMetadataContract(): Boolean = collectLocalMetadataRecord() != null
 
-    internal suspend fun readLocalTrack(fixture: QuickJsLocalTrackContract.Fixture): QuickJsLocalTrackContract.Outcome {
-        val outcome = captureLocalOutcome {
+    internal suspend fun readLocalTrack(fixture: QuickJsLocalTrackContract.Fixture): QuickJsLocalTrackContract.Outcome =
+        decodeTrack(captureLocalOutcome {
             withRuntime { runtime ->
                 LocalValue.Text(runtime.evaluate<String>(QuickJsLocalTrackContract.source(fixture)))
             }
-        }
+        })
+
+    private suspend fun readLocalTrack(runtime: QuickJs, fixture: QuickJsLocalTrackContract.Fixture): QuickJsLocalTrackContract.Outcome =
+        decodeTrack(captureLocalOutcome {
+            LocalValue.Text(runtime.evaluate<String>(QuickJsLocalTrackContract.source(fixture)))
+        })
+
+    private suspend fun decodeTrack(outcome: LocalOutcome): QuickJsLocalTrackContract.Outcome {
         currentCoroutineContext().ensureActive()
         return when (outcome) {
             LocalOutcome.Failure.INTERRUPTED -> QuickJsLocalTrackContract.Outcome.Rejected.INTERRUPTED
@@ -558,28 +570,46 @@ internal object QuickJsRuntimeProbe {
         return flags
     }
 
-    internal suspend fun runSelfTest(onLocalRecord: (DiagnosticRecord) -> Unit = {}): Int =
-        runDiagnosticStages(listOf(
+    // Only the immutable catalogue is admitted. All 29 operations in the
+    // record stage share a short-lived runtime, with one enclosing 3 s wall
+    // deadline, the native 500 ms evaluation cap and the process watchdog.
+    // Separate recovery tests still exercise fresh runtimes. Malformed local
+    // JSON now exercises recovery in the *same* runtime before publication.
+    internal suspend fun collectDiagnosticRecord(): DiagnosticRecord? = withRuntime { runtime ->
+        val scalars = collectLocalFixtureRecord { fixture ->
+            captureLocalOutcome { evaluateLocalFixture(runtime, fixture) }
+        } ?: return@withRuntime null
+        val metadata = collectLocalMetadataRecord { fixture ->
+            readLocalMetadata(runtime, fixture)
+        } ?: return@withRuntime null
+        val tracks = QuickJsLocalTrackContract.collect { fixture ->
+            readLocalTrack(runtime, fixture)
+        } as? QuickJsLocalTrackContract.Batch.Accepted ?: return@withRuntime null
+        currentCoroutineContext().ensureActive()
+        DiagnosticRecord(scalars, metadata, tracks)
+    }
+
+    // No side-effecting result callback. A partial mask cannot carry a record.
+    internal data class SelfTestReport(val flags: Int, val record: DiagnosticRecord?) {
+        init {
+            require((flags == QuickJsProbeProtocol.RUNTIME_REQUIRED) == (record != null))
+        }
+    }
+
+    internal suspend fun runSelfTest(): SelfTestReport {
+        var record: DiagnosticRecord? = null
+        val flags = runDiagnosticStages(listOf(
             QuickJsProbeProtocol.SYNTAX to suspend { syntaxAndHostBindings() },
             QuickJsProbeProtocol.SOURCE_ONLY to suspend { nativeResourceLimitsEnforced() && nativeCapabilitiesDenied() },
             QuickJsProbeProtocol.DEADLINE to suspend { deadlineStopsLoop() },
             QuickJsProbeProtocol.MEMORY to suspend { memoryLimitRejectsAllocation() },
             QuickJsProbeProtocol.RECOVERY to suspend { recoveryAndFreshContexts() },
             QuickJsProbeProtocol.LOCAL_FIXTURES to suspend {
-                val record = collectLocalFixtureRecord()
-                val metadata = if (record != null) collectLocalMetadataRecord() else null
-                if (record == null || metadata == null) {
-                    false
-                } else {
-                    val tracks = QuickJsLocalTrackContract.collect(evaluate = ::readLocalTrack)
-                    if (tracks !is QuickJsLocalTrackContract.Batch.Accepted) {
-                        false
-                    } else {
-                        currentCoroutineContext().ensureActive()
-                        onLocalRecord(DiagnosticRecord(record, metadata, tracks))
-                        true
-                    }
-                }
+                record = collectDiagnosticRecord()
+                record != null
             },
         ))
+        currentCoroutineContext().ensureActive()
+        return SelfTestReport(flags, record.takeIf { flags == QuickJsProbeProtocol.RUNTIME_REQUIRED })
+    }
 }

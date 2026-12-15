@@ -1029,3 +1029,30 @@ The reviewed fixtures, resource limits, isolated process, watchdog,
 bytecode and host-binding denials remain in place. Playback and
 network access policies are untouched. No external JS or resolver
 integration is authorized by this commit.
+
+## Consolidated local diagnostic session (pending validation)
+
+At `b79e59d` Native Security #39 (49548615868), DEV #2492
+(49548615793) and TEST #2569 (49548615769) passed.
+The fixed scalar, metadata and track report previously created 29
+runtimes (5 + 15 + 9). Its report stage now uses one short-lived
+runtime with a single enclosing 3-second wall budget, unchanged
+native resource ceilings and the independent process watchdog.
+All existing expected outcomes and the v3 wire record remain
+unchanged. Invalid local JSON is followed by a valid operation in
+the same runtime. Independent fresh-context recovery checks and
+single-operation JVM regression entrypoints remain intact.
+The scalar consumer's default maximum budget now matches the
+existing 3-second worker budget, including cancellation checks at
+entry and exit. A typed self-test report replaces the mutable
+publication callback and cannot carry a partial result. Tests
+exercise the actual consolidated local session against the independent
+wire golden and cancellation before entry. JVM tests do not exercise
+the patched Android native binary. Reduced initialization count is
+not a measured battery or playback speed improvement.
+
+This is an internal diagnostic-only interface, not an external
+extractor API. No external source, bytecode, account data, network
+or playback integration is introduced. The reviewed device baseline
+is still 24483bf; new Android verification and independent security
+and publisher/toolchain review remain required before changing scope.

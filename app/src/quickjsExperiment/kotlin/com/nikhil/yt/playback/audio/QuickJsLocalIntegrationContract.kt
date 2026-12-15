@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Used by the isolated diagnostic worker; never a remote-script or playback API.
  */
 internal object QuickJsLocalIntegrationContract {
-    private const val BATCH_DEADLINE_MS = 10_000L
+    private const val BATCH_DEADLINE_MS = 3_000L
 
     sealed interface Outcome {
         data class Accepted(
@@ -34,8 +34,9 @@ internal object QuickJsLocalIntegrationContract {
     ): Outcome {
         // Tests can shorten the budget, but cannot extend or disable it.
         require(deadlineMs in 1L..BATCH_DEADLINE_MS)
+        currentCoroutineContext().ensureActive()
         val started = System.nanoTime()
-        return withTimeoutOrNull(deadlineMs) {
+        val result = withTimeoutOrNull(deadlineMs) {
             val values = mutableMapOf<QuickJsRuntimeProbe.LocalFixture, QuickJsRuntimeProbe.LocalValue>()
             for (fixture in QuickJsRuntimeProbe.LocalFixture.entries) {
                 currentCoroutineContext().ensureActive()
@@ -64,7 +65,9 @@ internal object QuickJsLocalIntegrationContract {
                 embeddedNul = (values.getValue(QuickJsRuntimeProbe.LocalFixture.EMBEDDED_NUL) as QuickJsRuntimeProbe.LocalValue.Text).value,
                 elapsedNs = System.nanoTime() - started,
             )
-        } ?: Outcome.Rejected.DEADLINE
+        }
+        currentCoroutineContext().ensureActive()
+        return result ?: Outcome.Rejected.DEADLINE
     }
 
 }
