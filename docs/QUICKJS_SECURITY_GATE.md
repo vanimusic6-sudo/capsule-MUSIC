@@ -1056,3 +1056,34 @@ extractor API. No external source, bytecode, account data, network
 or playback integration is introduced. The reviewed device baseline
 is still 24483bf; new Android verification and independent security
 and publisher/toolchain review remain required before changing scope.
+
+## Device-validated frozen experiment and reproducible-output gate
+
+At `47aba21` DEV #2493 (49559565263) and TEST #2570 (49559565721)
+passed. Device log 2026-12-16 15:28:22 (ARM64 SDK 37, devRelease)
+recorded flags 1023/1023, elapsed 925 ms, CPU 744 ms, and 12/12
+stress cycles in 20637 ms, thermal status 0 throughout. Post-cycle
+PSS ranged 20027–20226 KiB. Battery consumption and long-duration
+memory stability are not established. Watchdog death was not repeated.
+
+The final actual source-build preparation log in each APK build
+(excluding preceding synthetic packaging tests) reported matching SHA-256:
+- classes.jar: `4c3690141ae0011265f0fdeba794454163849b42240b4744055f0154615b8424`
+- libquickjs.so: `b45d75edd743b0e1d8ea58951516cbbcaa2412b1638c955496e909001b1c4d88`
+- source.aar: `df46edef40bf036e3aec6343d098e67c28a5010514feadcbe5239ae7c8e32f50`
+
+The prepare-source CLI requires all three hashes to match before
+creating the local Maven artifact. Existing source, dependency, ELF,
+DEX and manifest checks remain. Rehashed but changed evidence cannot
+pass. Tests cover missing, additional and changed output digests and
+rejected packaging without creating a destination. This deliberately
+freezes the native/wrapper outputs while allowing app-level changes.
+Native/wrapper/toolchain changes require separate review of new hashes.
+Runner changes may legitimately cause mismatches; investigate rather
+than bypass. Matching builds establish reproducibility in these runs,
+not publisher authentication or independent security audit.
+
+No runtime, external scripts, resolver, network or dependency changes.
+Independent native/security review and bootstrap/publisher trust remain
+open. The external-input gate remains closed. Further execution-scope
+decisions require independent review, not repeated self-tests.

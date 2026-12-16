@@ -325,6 +325,10 @@ class PackagingTest(unittest.TestCase):
 
             write_wrapper(base)
             p.prepare_source(candidate, wrapper, root / "valid")
+            with self.assertRaisesRegex(SystemExit, "differs from reviewed baseline"):
+                p.prepare_source(candidate, wrapper, root / "unreviewed",
+                                 reviewed_baseline=True)
+            self.assertFalse((root / "unreviewed").exists())
             lines = p.EXPECTED_WRAPPER_COMPILE_CLASSPATH.splitlines(keepends=True)
             for i, invalid in enumerate((
                 b"".join(lines[:1]), b"".join(reversed(lines)),
@@ -397,6 +401,23 @@ class PackagingTest(unittest.TestCase):
                        lines + [lines[0] + "Unexpected"]):
             with self.assertRaises(SystemExit):
                 p.verify_jni_symbols(broken)
+
+    def test_reviewed_output_digests_require_exact_complete_inventory(self):
+        good = dict(p.REVIEWED_OUTPUT_SHA256)
+        p.verify_reviewed_output_digests(good)
+        for key in good:
+            altered = dict(good)
+            altered[key] = "0" * 64
+            with self.assertRaisesRegex(SystemExit, "differs from reviewed baseline"):
+                p.verify_reviewed_output_digests(altered)
+            incomplete = dict(good)
+            del incomplete[key]
+            with self.assertRaisesRegex(SystemExit, "Incomplete reviewed"):
+                p.verify_reviewed_output_digests(incomplete)
+        with self.assertRaises(SystemExit):
+            p.verify_reviewed_output_digests(dict(good, unexpected="0" * 64))
+        with self.assertRaises(SystemExit):
+            p.verify_reviewed_outputs(b"unreviewed classes", b"unreviewed JNI", b"unreviewed AAR")
 
     def test_compiler_inventory_is_exact(self):
         raw = p.EXPECTED_COMPILER_CLASSPATH

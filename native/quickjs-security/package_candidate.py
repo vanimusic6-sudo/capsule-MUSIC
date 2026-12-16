@@ -542,7 +542,33 @@ def verify_compiler_inventory(raw):
     print("Verified pinned Kotlin compiler classpath: 14 artifacts")
 
 
-def prepare_source(directory, wrapper_directory, destination):
+# Matching output hashes from DEV and TEST builds of the device-tested
+# baseline 47aba21. Never automatically learn a replacement digest.
+REVIEWED_OUTPUT_SHA256 = {
+    "classes.jar": "4c3690141ae0011265f0fdeba794454163849b42240b4744055f0154615b8424",
+    "libquickjs.so": "b45d75edd743b0e1d8ea58951516cbbcaa2412b1638c955496e909001b1c4d88",
+    "source.aar": "df46edef40bf036e3aec6343d098e67c28a5010514feadcbe5239ae7c8e32f50",
+}
+
+
+def verify_reviewed_output_digests(observed):
+    require(observed.keys() == REVIEWED_OUTPUT_SHA256.keys(),
+            "Incomplete reviewed QuickJS output inventory")
+    for name, expected in REVIEWED_OUTPUT_SHA256.items():
+        require(observed[name] == expected,
+                "QuickJS output differs from reviewed baseline: " + name)
+
+
+def verify_reviewed_outputs(classes, lib, aar):
+    verify_reviewed_output_digests({
+        "classes.jar": sha(classes),
+        "libquickjs.so": sha(lib),
+        "source.aar": sha(aar),
+    })
+    print("Reviewed QuickJS output hashes verified: classes.jar, libquickjs.so, source.aar")
+
+
+def prepare_source(directory, wrapper_directory, destination, *, reviewed_baseline=False):
     lib = candidate(directory)
     wrapper = Path(wrapper_directory)
     records = bounded_file(wrapper / "SHA256SUMS", 4096).decode("ascii").splitlines()
@@ -565,6 +591,8 @@ def prepare_source(directory, wrapper_directory, destination):
     verify_compile_inventory(data["compile-classpath-all.txt"])
     verify_compiler_inventory(data["compiler-classpath.txt"])
     patched = source_aar(data["classes.jar"], data["proguard.txt"], lib)
+    if reviewed_baseline:
+        verify_reviewed_outputs(data["classes.jar"], lib, patched)
     out = Path(destination) / GROUP.replace(".", "/") / MODULE / LOCAL
     out.mkdir(parents=True, exist_ok=False)
     local_stem = MODULE + "-" + LOCAL
@@ -583,7 +611,7 @@ if __name__ == "__main__":
     elif len(sys.argv) == 4 and sys.argv[1] == "verify-dex":
         verify_dex(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 5 and sys.argv[1] == "prepare-source":
-        prepare_source(sys.argv[2], sys.argv[3], sys.argv[4])
+        prepare_source(sys.argv[2], sys.argv[3], sys.argv[4], reviewed_baseline=True)
     else:
         require(len(sys.argv) == 4 and sys.argv[1] == "verify-apk",
                 "Usage: verify-elf ELF | verify-jni-symbols REPORT | verify-dex APK DEXDUMP | prepare-source CANDIDATE WRAPPER DEST | verify-apk CANDIDATE APK")
