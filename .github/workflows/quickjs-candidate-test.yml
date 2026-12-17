@@ -18,6 +18,8 @@ jobs:
     name: Build separate Capsule TEST app
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      CAPSULE_HOST_JNI_OUT: ${{ github.workspace }}/build/quickjs-host-jni
 
     steps:
       - name: Checkout source branch
@@ -86,7 +88,15 @@ jobs:
 
       - name: Test lyrics, playback, search collections and Capsule Flow
         run: |
-          gradle :app:verifyQuickJsDiagnosticClasspath :app:testArm64DebugUnitTest -PcapsuleCt2Enabled=true --tests com.nikhil.yt.lyrics.TinyLyricContextTest --tests com.nikhil.yt.lyrics.RussianLyricIdiomEditorTest --tests com.nikhil.yt.playback.WeakRoutePlaybackPolicyTest --tests com.nikhil.yt.playback.AudioCdnRecoveryPlanTest --tests com.nikhil.yt.playback.PlaybackRecoveryCoordinatorTest --tests com.nikhil.yt.discovery.CapsuleFlowModelTest --tests com.nikhil.yt.viewmodels.SearchStyleRegressionTest --tests com.nikhil.yt.ui.SearchCollectionsTest --tests com.nikhil.yt.ui.SearchPresentationRegressionTest --tests com.nikhil.yt.playback.CapsuleKaraokeTest --tests com.nikhil.yt.playback.KaraokeVersionMatcherTest --tests com.nikhil.yt.playback.KaraokeSourceRouterTest --tests com.nikhil.yt.playback.audio.QuickJsRuntimeProbeTest --tests com.nikhil.yt.playback.audio.QuickJsProbeProtocolTest --stacktrace --no-daemon
+          gradle -I native/quickjs-security/host.init.gradle :app:verifyQuickJsDiagnosticClasspath :app:testArm64DebugUnitTest -PcapsuleCt2Enabled=true --tests com.nikhil.yt.lyrics.TinyLyricContextTest --tests com.nikhil.yt.lyrics.RussianLyricIdiomEditorTest --tests com.nikhil.yt.playback.WeakRoutePlaybackPolicyTest --tests com.nikhil.yt.playback.AudioCdnRecoveryPlanTest --tests com.nikhil.yt.playback.PlaybackRecoveryCoordinatorTest --tests com.nikhil.yt.discovery.CapsuleFlowModelTest --tests com.nikhil.yt.viewmodels.SearchStyleRegressionTest --tests com.nikhil.yt.ui.SearchCollectionsTest --tests com.nikhil.yt.ui.SearchPresentationRegressionTest --tests com.nikhil.yt.playback.CapsuleKaraokeTest --tests com.nikhil.yt.playback.KaraokeVersionMatcherTest --tests com.nikhil.yt.playback.KaraokeSourceRouterTest --tests com.nikhil.yt.playback.audio.QuickJsRuntimeProbeTest --tests com.nikhil.yt.playback.audio.QuickJsProbeProtocolTest --stacktrace --no-daemon
+
+      - name: Run patched candidate through the pinned Kotlin wrapper in a fresh Linux JVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout -k 5s 45s java -Xmx256m -Djava.library.path="$CAPSULE_HOST_JNI_OUT" \
+            @"$CAPSULE_HOST_JNI_OUT/classpath.args" \
+            com.nikhil.yt.playback.audio.QuickJsCandidateMain "$CAPSULE_HOST_JNI_OUT"
 
       - name: Build ARM64 Test APK (Android debug key)
         run: |

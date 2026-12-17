@@ -16,6 +16,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QuickJsRuntimeProbeTest {
+    @Test fun runtimeOwnerSurvivesSuspensionAndClosesAfterFailure() = runBlocking {
+        lateinit var thread: Thread
+        try {
+            QuickJsRuntimeProbe.onRuntimeThread {
+                thread = Thread.currentThread()
+                kotlinx.coroutines.delay(5)
+                assertTrue(thread === Thread.currentThread())
+                withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    QuickJsRuntimeProbe.onRuntimeThread {
+                        assertTrue(thread === Thread.currentThread())
+                    }
+                }
+                throw IllegalArgumentException("fixture")
+            }
+        } catch (expected: IllegalArgumentException) {
+            assertEquals("fixture", expected.message)
+        }
+        thread.join(2000)
+        assertTrue(!thread.isAlive)
+        QuickJsRuntimeProbe.onRuntimeThread { assertTrue(thread !== Thread.currentThread()) }
+    }
+
     @Test fun diagnosticStagesPreserveOnlyCompletedBitsAndStopOnFailure() = runBlocking {
         for (failure in listOf(
             suspend { false },

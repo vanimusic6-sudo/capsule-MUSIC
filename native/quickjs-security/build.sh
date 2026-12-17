@@ -293,3 +293,21 @@ PY
     (cd "$WRAPPER_OUT" && sha256sum REVIEW_ONLY.txt >> SHA256SUMS && sha256sum -c SHA256SUMS)
   fi
 fi
+
+# Run the patched JNI bridge in a separate Linux JVM. This artifact must
+# never enter either Android evidence directory or the APK repository.
+if [[ -n "${CAPSULE_HOST_JNI_OUT:-}" ]]; then
+  [[ "$REVIEW_CANDIDATE" -eq 1 && "$#" -eq 2 && "$(uname -sm)" == "Linux x86_64" ]]
+  test -f "$JAVA_HOME/include/linux/jni_md.h"
+  mkdir -p "$(dirname "$CAPSULE_HOST_JNI_OUT")"
+  mkdir "$CAPSULE_HOST_JNI_OUT"
+  # Neutral platform uses the same CMake source list without a Zig cross toolchain.
+  cmake -S "$NATIVE" -B "$WORK/host" -G Ninja \
+    -DTARGET_PLATFORM=capsule_host -DLIBRARY_TYPE=shared -DBUILD_WITH_JNI=ON \
+    -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_C_COMPILER=clang \
+    -DCMAKE_C_FLAGS="-DCAPSULE_SOURCE_ONLY=1 -D_GNU_SOURCE -fstack-protector-strong -fvisibility=hidden -I$JAVA_HOME/include -I$JAVA_HOME/include/linux" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,relro,-z,now,-z,defs -lm -lpthread -ldl -Wl,--no-as-needed -lm"
+  cmake --build "$WORK/host" --parallel 2
+  install -m 0500 "$WORK/host/libquickjs.so" "$CAPSULE_HOST_JNI_OUT/libquickjs.so"
+  install -m 0400 "$WRAPPER_OUT/classes.jar" "$CAPSULE_HOST_JNI_OUT/classes.jar"
+fi

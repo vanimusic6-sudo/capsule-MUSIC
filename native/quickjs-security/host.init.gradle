@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Keep the regular JVM suite intact. Export its application/test classes
+// and dependencies for a separate, time-limited candidate process only.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { t ->
+            if (t.name == 'testArm64DebugUnitTest') {
+                t.doLast {
+                    def dir = new File(System.getenv('CAPSULE_HOST_JNI_OUT')).canonicalFile
+                    def jar = new File(dir, 'classes.jar')
+                    assert jar.isFile()
+                    def paths = t.classpath.files.findAll { !it.name.contains('quickjs-kt-jvm') }
+                    def cp = ([jar] + paths).collect { it.absolutePath }.join(File.pathSeparator)
+                    assert !cp.contains('"') && !cp.contains('\n')
+                    new File(dir, 'classpath.args').text = '-cp "' + cp + '"\n'
+                }
+            }
+        }
+    }
+}

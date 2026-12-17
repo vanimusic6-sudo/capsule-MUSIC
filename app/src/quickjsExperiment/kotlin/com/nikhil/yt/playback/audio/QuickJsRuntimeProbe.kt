@@ -13,7 +13,11 @@ import com.dokar.quickjs.binding.JsFunction
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.Executors
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -74,9 +78,24 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
+    // JNI stack bounds and teardown belong to the same OS thread, including
+    // after a suspension. A single request reuses its executor across contexts.
+    private class Owner(val dispatcher: CoroutineDispatcher) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<Owner>
+    }
+
+    internal suspend fun <T> onRuntimeThread(block: suspend (CoroutineDispatcher) -> T): T {
+        val owner = currentCoroutineContext()[Owner]
+        if (owner != null) return withContext(owner.dispatcher) { block(owner.dispatcher) }
+        val executor = Executors.newSingleThreadExecutor { Thread(it, "CapsuleQuickJs") }
+        return executor.asCoroutineDispatcher().use { dispatcher ->
+            withContext(dispatcher + Owner(dispatcher)) { block(dispatcher) }
+        }
+    }
+
     private suspend fun <T> withRuntime(block: suspend (QuickJs) -> T): T =
-        withContext(Dispatchers.Default) {
-            val runtime = QuickJs.create(Dispatchers.Default)
+        onRuntimeThread { dispatcher ->
+            val runtime = QuickJs.create(dispatcher)
             try {
                 runtime.memoryLimit = MEMORY_BYTES
                 runtime.maxStackSize = STACK_BYTES
@@ -169,19 +188,19 @@ internal object QuickJsRuntimeProbe {
     // Android-only: prove native defaults before any Kotlin setter runs, then
     // verify failed setters cannot change the active or reported limits.
     private suspend fun nativeResourceLimitsEnforced(): Boolean =
-        withContext(Dispatchers.Default) {
-            val runtime = QuickJs.create(Dispatchers.Default)
+        onRuntimeThread { dispatcher ->
+            val runtime = QuickJs.create(dispatcher)
             try {
                 // Process-global native caches are owned by one runtime.
                 // A rejected overlapping creation must not affect its owner.
                 val overlapRejected = try {
-                    QuickJs.create(Dispatchers.Default).close()
+                    QuickJs.create(dispatcher).close()
                     false
                 } catch (error: IllegalStateException) {
                     error.message == "QuickJS runtime already active"
                 }
-                if (!overlapRejected) return@withContext false
-                if (runtime.evaluationTimeoutMillis != CPU_TIMEOUT_MS) return@withContext false
+                if (!overlapRejected) return@onRuntimeThread false
+                if (runtime.evaluationTimeoutMillis != CPU_TIMEOUT_MS) return@onRuntimeThread false
                 for (value in listOf(-1L, 0L, CPU_TIMEOUT_MS + 1L, Long.MAX_VALUE)) {
                     val rejected = try {
                         runtime.evaluationTimeoutMillis = value
@@ -190,13 +209,13 @@ internal object QuickJsRuntimeProbe {
                         true
                     }
                     if (!rejected || runtime.evaluationTimeoutMillis != CPU_TIMEOUT_MS) {
-                        return@withContext false
+                        return@onRuntimeThread false
                     }
                 }
                 if (runtime.memoryLimit != MEMORY_BYTES ||
                     runtime.memoryUsage.mallocLimit != MEMORY_BYTES ||
                     runtime.maxStackSize != STACK_BYTES
-                ) return@withContext false
+                ) return@onRuntimeThread false
                 fun denied(message: String, block: () -> Unit): Boolean = try {
                     block()
                     false
@@ -205,17 +224,17 @@ internal object QuickJsRuntimeProbe {
                 }
                 for (value in listOf(-1L, 0L, MEMORY_BYTES + 1L)) {
                     if (!denied("memory limit outside diagnostic policy") { runtime.memoryLimit = value }) {
-                        return@withContext false
+                        return@onRuntimeThread false
                     }
                     if (runtime.memoryLimit != MEMORY_BYTES || runtime.memoryUsage.mallocLimit != MEMORY_BYTES) {
-                        return@withContext false
+                        return@onRuntimeThread false
                     }
                 }
                 for (value in listOf(-1L, 0L, STACK_BYTES + 1L)) {
                     if (!denied("stack limit outside diagnostic policy") { runtime.maxStackSize = value }) {
-                        return@withContext false
+                        return@onRuntimeThread false
                     }
-                    if (runtime.maxStackSize != STACK_BYTES) return@withContext false
+                    if (runtime.maxStackSize != STACK_BYTES) return@onRuntimeThread false
                 }
                 currentCoroutineContext().ensureActive()
                 withTimeout(WALL_TIMEOUT_MS) { runtime.evaluate<Int>("6 * 7") == 42 }
@@ -224,10 +243,10 @@ internal object QuickJsRuntimeProbe {
             }
         }
 
-    private suspend fun nativeCapabilitiesDenied(): Boolean {
+    private suspend fun nativeCapabilitiesDenied(dispatcher: CoroutineDispatcher): Boolean {
         var loaderInvoked = false
         val loaderRejected = try {
-            QuickJs.create(Dispatchers.Default, ModuleLoader {
+            QuickJs.create(dispatcher, ModuleLoader {
                 loaderInvoked = true
                 null
             }).close()
@@ -596,11 +615,11 @@ internal object QuickJsRuntimeProbe {
         }
     }
 
-    internal suspend fun runSelfTest(): SelfTestReport {
+    internal suspend fun runSelfTest(): SelfTestReport = onRuntimeThread { dispatcher ->
         var record: DiagnosticRecord? = null
         val flags = runDiagnosticStages(listOf(
             QuickJsProbeProtocol.SYNTAX to suspend { syntaxAndHostBindings() },
-            QuickJsProbeProtocol.SOURCE_ONLY to suspend { nativeResourceLimitsEnforced() && nativeCapabilitiesDenied() },
+            QuickJsProbeProtocol.SOURCE_ONLY to suspend { nativeResourceLimitsEnforced() && nativeCapabilitiesDenied(dispatcher) },
             QuickJsProbeProtocol.DEADLINE to suspend { deadlineStopsLoop() },
             QuickJsProbeProtocol.MEMORY to suspend { memoryLimitRejectsAllocation() },
             QuickJsProbeProtocol.RECOVERY to suspend { recoveryAndFreshContexts() },
@@ -610,6 +629,6 @@ internal object QuickJsRuntimeProbe {
             },
         ))
         currentCoroutineContext().ensureActive()
-        return SelfTestReport(flags, record.takeIf { flags == QuickJsProbeProtocol.RUNTIME_REQUIRED })
+        SelfTestReport(flags, record.takeIf { flags == QuickJsProbeProtocol.RUNTIME_REQUIRED })
     }
 }
