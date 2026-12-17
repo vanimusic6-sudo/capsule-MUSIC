@@ -16,6 +16,8 @@ jobs:
   native-review:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    outputs:
+      native-sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,6 +32,13 @@ jobs:
         shell: bash
         run: |
           bash native/quickjs-security/build.sh --review-candidate "$RUNNER_TEMP/quickjs-unapproved-native"
+      - name: Record actual native output digest
+        id: digest
+        run: |
+          digest="$(sha256sum "$RUNNER_TEMP/quickjs-unapproved-native/libquickjs.so" | awk '{print $1}')"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "Candidate native SHA-256: $digest"
       - name: Upload native review evidence (not installable)
         uses: actions/upload-artifact@v4
         with:
@@ -37,3 +46,65 @@ jobs:
           path: ${{ runner.temp }}/quickjs-unapproved-native/
           if-no-files-found: error
           retention-days: 14
+
+  wrapper-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      native-sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate build script syntax
+        run: bash -n native/quickjs-security/build.sh
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.5.0'
+          cache-disabled: true
+      - name: Install pinned Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Independently rebuild native and unchanged Kotlin wrapper
+        shell: bash
+        run: |
+          bash native/quickjs-security/build.sh --review-candidate \
+            "$RUNNER_TEMP/quickjs-unapproved-native" "$RUNNER_TEMP/quickjs-unapproved-wrapper"
+      - name: Record actual native output digest
+        id: digest
+        run: |
+          digest="$(sha256sum "$RUNNER_TEMP/quickjs-unapproved-native/libquickjs.so" | awk '{print $1}')"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "Candidate native SHA-256: $digest"
+      - name: Upload independent native and wrapper evidence (not installable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickJS-UNAPPROVED-wrapper-and-native-6daaa0f
+          path: |
+            ${{ runner.temp }}/quickjs-unapproved-native/
+            ${{ runner.temp }}/quickjs-unapproved-wrapper/
+          if-no-files-found: error
+          retention-days: 14
+
+  compare-review-outputs:
+    needs: [native-review, wrapper-review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching native bytes from independent runners
+        env:
+          FIRST: ${{ needs.native-review.outputs.native-sha256 }}
+          SECOND: ${{ needs.wrapper-review.outputs.native-sha256 }}
+        shell: bash
+        run: |
+          [[ "$FIRST" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SECOND" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$FIRST" == "$SECOND" ]]
+          printf 'Matching candidate native SHA-256: %s\n' "$FIRST"
+          echo 'Build evidence only. No APK or external-input approval.'

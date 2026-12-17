@@ -41,11 +41,11 @@ WRAPPER=673a6df92081f53adfb45567d8f38de310ca097a
 WRAPPER_ENGINE=04be246001599f5995fa2f2d8c91a0f198d3f34c
 ENGINE="$WRAPPER_ENGINE"
 VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6
-# A fixed, separate native-only qualification path. No Gradle wrapper
-# packaging and no override via environment, branch input or URL.
+# Fixed review-only qualification. Optional wrapper compilation produces
+# evidence only, never a Maven artifact or an APK.
 REVIEW_CANDIDATE=0
 if [[ "${1:-}" == --review-candidate ]]; then
-  test "$#" -eq 2
+  [[ "$#" -eq 2 || "$#" -eq 3 ]]
   shift
   REVIEW_CANDIDATE=1
   ENGINE=6daaa0f12ac4614ffe81376f6f86cc962d4693e7
@@ -225,7 +225,9 @@ cp "$LIB" "$OUT/libquickjs.so"
 if [[ "$REVIEW_CANDIDATE" -eq 1 ]]; then
   (cd "$OUT" && sha256sum REVIEW_ONLY.txt >> SHA256SUMS && sha256sum -c SHA256SUMS)
   echo 'Native-only candidate built; NOT approved for APK packaging or external input'
-  exit 0
+  if [[ "$#" -eq 1 ]]; then
+    exit 0
+  fi
 fi
 
 # APK jobs additionally compile the pinned Kotlin wrapper from the same checkout.
@@ -267,4 +269,27 @@ if [[ $# -eq 2 ]]; then
   cp "$OUT/source-revisions.txt" "$WRAPPER_OUT/source-revisions.txt"
   (cd "$WRAPPER_OUT" && sha256sum classes.jar proguard.txt source-revisions.txt compile-classpath.txt compile-classpath-all.txt compiler-classpath.txt > SHA256SUMS)
   echo 'Compiled Android Kotlin wrapper from pinned source (no published Android AAR)'
+  if [[ "$REVIEW_CANDIDATE" -eq 1 ]]; then
+    # The Kotlin sources and compiler were not changed for the new engine.
+    # Independently compare their actual compiled bytes and exact inventories.
+    # Never auto-learn a digest or create a candidate Maven repository.
+    python3 - "$ROOT" "$WRAPPER_OUT" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import package_candidate as p
+root = Path(sys.argv[2])
+classes = p.bounded_file(root / "classes.jar", p.LIMIT)
+p.require(p.sha(classes) == p.REVIEWED_OUTPUT_SHA256["classes.jar"],
+          "Review wrapper JAR differs from device-tested baseline")
+p.require(p.bounded_file(root / "compile-classpath.txt", 65536)
+          == p.EXPECTED_WRAPPER_COMPILE_CLASSPATH,
+          "Review wrapper compile pins differ")
+p.verify_compile_inventory(p.bounded_file(root / "compile-classpath-all.txt", 65536))
+p.verify_compiler_inventory(p.bounded_file(root / "compiler-classpath.txt", 65536))
+print("Candidate wrapper JAR matches device-tested baseline: " + p.sha(classes))
+PY
+    printf '%s\n' 'UNAPPROVED_WRAPPER_EVIDENCE_ONLY' > "$WRAPPER_OUT/REVIEW_ONLY.txt"
+    (cd "$WRAPPER_OUT" && sha256sum REVIEW_ONLY.txt >> SHA256SUMS && sha256sum -c SHA256SUMS)
+  fi
 fi

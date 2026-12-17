@@ -36,8 +36,10 @@ same native smoke/lifecycle/interrupt tests, compile-only bounded parser
 fuzzing, pinned NDK, ELF hardening and JNI symbol checks. The candidate
 is marked UNAPPROVED_NATIVE_ONLY in its evidence. The original package
 validator still pins the old source revisions and final output hashes.
-Candidate mode cannot take a wrapper output argument and exits before
-Gradle compilation. No installable APK is produced by this workflow.
+Candidate mode may compile the unchanged Kotlin wrapper to a separate
+review-evidence directory, but cannot create a Maven artifact or APK.
+The actual packaging CLI still rejects the candidate source identity
+and changed native bytes. No installable APK is produced here.
 The TEST automatic push trigger excludes this branch namespace; the DEV
 trigger does not select it. Do not manually dispatch APK workflows here.
 
@@ -48,3 +50,24 @@ be assessed from real build results. A passing native build is not
 Android device validation, independent review or publisher attestation.
 Do not relax the frozen hashes or add remote inputs, resolver integration,
 account data, host bindings, bytecode loading or network access.
+
+## First successful build and paired reproducibility check
+
+Candidate #2 (run 49993289791, commit 58fe623) completed successfully:
+both native policy variants passed 32/32 lifecycle and 16/16
+interruption/recovery cycles, bounded 2000-input compile-only fuzzing
+passed, and the ARM64 ELF/JNI checks passed (31 expected JNI symbols).
+Artifact 17088530510 is native evidence only.
+
+Next CI runs two independent hosted jobs: one native-only and one
+native plus a source-built Kotlin wrapper with the same pinned JDK
+major, Gradle version and existing compile/compiler dependency pins.
+The wrapper's actual classes.jar must equal the frozen 47aba21
+baseline SHA-256; the three dependency inventories must match their
+existing exact byte pins. Both jobs compute SHA-256 of the actual
+native output, and a separate job requires exact equality. No new
+output hash is learned or used for production packaging. The first
+successful native run did not establish byte-for-byte reproducibility.
+These checks do not demonstrate Android JNI runtime compatibility,
+publisher authentication or independent security approval. The
+previous frozen branch and its source and output checks are unchanged.
