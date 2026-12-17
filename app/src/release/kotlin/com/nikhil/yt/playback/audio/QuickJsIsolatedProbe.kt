@@ -8,6 +8,10 @@ internal object QuickJsIsolatedProbe {
     const val AVAILABLE = false
 
     @Suppress("UNUSED_PARAMETER")
+    suspend fun monitorPrefetch(context: Context, player: androidx.media3.common.Player,
+        update: (Int,Int,Int,Int) -> Unit): String = "UNAVAILABLE"
+
+    @Suppress("UNUSED_PARAMETER")
     suspend fun logSelfTest(context: Context) = Unit
 
     @Suppress("UNUSED_PARAMETER")

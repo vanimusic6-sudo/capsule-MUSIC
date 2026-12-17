@@ -49,15 +49,15 @@ internal object QuickJsProbeProtocol {
     const val RUNTIME_REQUIRED = SYNTAX or DEADLINE or MEMORY or SOURCE_ONLY or RECOVERY or LOCAL_FIXTURES
     const val EXPECTED = RUNTIME_REQUIRED or ISOLATED or NO_INTERNET or DATA_DIR_DENIED or BENCHMARK
     const val METRICS = "metrics_v1"
-    const val LOCAL_RECORD = "local_fixture_record_v3"
+    const val LOCAL_RECORD = "local_fixture_record_v4"
     // Independent golden bytes: big-endian integers and modified UTF-8.
     // Do not generate the expected record with the worker's serializer.
     private val expectedLocalRecord = (
-        "00000003000000060100076c6f63616c2d350013d09fd180d0b8d0b2d0b5d18220eda0bcedbc8d00" +
+        "00000004000000060100076c6f63616c2d350013d09fd180d0b8d0b2d0b5d18220eda0bcedbc8d00" +
         "0461c08062000b4c6f63616c20747261636b000c4c6f63616c206172746973740002bf200013d09c" +
         "d183d0b7d18bd0bad0b020eda0bcedbc8d0016d098d181d0bfd0bed0bbd0bdd0b8d182d0b5d0bbd1" +
         "8c00000001000000010001f4000000bb800000000200000002001e848000000500000002d0000000" +
-        "1e"
+        "1e00203533363837303931322c333030302c31323030302c34353030302c3330303030"
     ).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     fun validLocalRecord(bytes: ByteArray?): Boolean =

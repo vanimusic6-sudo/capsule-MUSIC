@@ -25,6 +25,7 @@ class QuickJsProbeProtocolTest {
             QuickJsLocalTrackContract.Track.Audio(QuickJsLocalTrackContract.Codec.OPUS, 128000, 48000, 2),
             QuickJsLocalTrackContract.Track.Video(QuickJsLocalTrackContract.Codec.VP9, 2000000, 1280, 720, 30),
         ),
+        QuickJsPrefetchPolicy.CANONICAL,
     )
     @Test fun diagnosticThermalPolicyStopsAtSevereAndAbove() {
         assertTrue(quickJsDiagnosticThermalAllows(null))
@@ -301,10 +302,22 @@ class QuickJsProbeProtocolTest {
         )).wireBytes()))
     }
 
+    @Test fun prefetchPolicyMustMatchNativeSchedulingAtBoundaries() {
+        val mask = 1 shl 29
+        for (playing in listOf(false,true)) for (video in listOf(false,true))
+            for (pos in listOf(-1L,0L,2999L,3000L,15000L,15001L,59999L,60000L,60001L))
+                for (duration in listOf(-1L,0L,60000L,180000L))
+                    for (ahead in listOf(0L,1L,11999L,12000L,60000L)) {
+                        assertTrue(QuickJsPrefetchPolicy.compare(mask,playing,video,pos,duration,ahead).matches)
+                    }
+        assertFalse(QuickJsPrefetchPolicy.compare(0,true,false,4000,30000,15000).matches)
+        assertFalse(QuickJsProbeProtocol.validLocalRecord(diagnosticRecord().copy(prefetchPolicy = "0").wireBytes()))
+    }
+
     @Test fun versionedMediaWireRecordHasExactFieldOrderAndNoTrailingData() {
         val record = diagnosticRecord()
         java.io.DataInputStream(java.io.ByteArrayInputStream(record.wireBytes())).use { input ->
-            assertEquals(3, input.readInt())
+            assertEquals(4, input.readInt())
             assertEquals(6, input.readInt())
             assertTrue(input.readBoolean())
             assertEquals("local-5", input.readUTF())
@@ -319,6 +332,7 @@ class QuickJsProbeProtocolTest {
             for (expected in listOf(1, 128000, 48000, 2, 2, 2000000, 1280, 720, 30)) {
                 assertEquals(expected, input.readInt())
             }
+            assertEquals("536870912,3000,12000,45000,30000", input.readUTF())
             assertEquals(-1, input.read())
         }
     }

@@ -117,6 +117,7 @@ internal object QuickJsIsolatedProbe {
         val passed: Boolean, val flags: Int = 0, val metrics: LongArray? = null,
         val isolationStatus: Int = QuickJsProbeProtocol.NOT_CHECKED,
         val failure: Failure = if (passed) Failure.NONE else Failure.INCOMPLETE_GATE,
+        val prefetchMask: Int? = null,
     )
 
     // Verify the installed, merged manifest before starting even a diagnostic
@@ -333,6 +334,10 @@ internal object QuickJsIsolatedProbe {
                     response.arg1,
                     metrics?.takeIf { passed },
                     isolationStatus,
+                    // Only inspect the exact, authenticated v4 record once all gates pass.
+                    prefetchMask = if (passed) checkNotNull(localRecord).takeLast(
+                        QuickJsPrefetchPolicy.CANONICAL.length
+                    ).toByteArray().decodeToString().substringBefore(',').toIntOrNull() else null,
                 ))
             }
             true
@@ -424,6 +429,46 @@ internal object QuickJsIsolatedProbe {
     }
 
     // Explicit diagnostics only. The worker's independent hard deadline remains.
+    // Compare scheduling policy only; no resolution, network call or prefetch is issued.
+    // The service has exited before the first player sample is read.
+    suspend fun monitorPrefetch(context: Context, player: androidx.media3.common.Player,
+        update: (Int,Int,Int,Int) -> Unit): String {
+        var outcome = "BUSY"
+        diagnosticsAdmission.tryRun {
+            if (!thermalAllowsDiagnostic(context, "prefetch")) { outcome = "THERMAL"; return@tryRun }
+            val check = selfTest(context.applicationContext)
+            val mask = check.prefetchMask
+            if (!check.passed || mask == null) { outcome = check.failure.name; return@tryRun }
+            withContext(Dispatchers.Main.immediate) {
+                var active = 0
+                var ready = 0
+                var mismatches = 0
+                for (step in 1..60) {
+                    currentCoroutineContext().ensureActive()
+                    val pos = player.currentPosition.coerceAtLeast(0)
+                    val playing = player.isPlaying
+                    val video = player.currentTracks.isTypeSelected(androidx.media3.common.C.TRACK_TYPE_VIDEO)
+                    val result = QuickJsPrefetchPolicy.compare(mask, playing, video, pos, player.duration,
+                        (player.bufferedPosition.coerceAtLeast(0) - pos).coerceAtLeast(0))
+                    if (playing && !video) active++
+                    if (result.eligible && result.waitMs == 0L) ready++
+                    if (!result.matches) mismatches++
+                    update(step,active,ready,mismatches)
+                    if (step < 60) delay(500)
+                }
+                outcome = when {
+                    mismatches > 0 -> "MISMATCH"
+                    active == 0 -> "NO_AUDIO"
+                    else -> "PASS"
+                }
+                Timber.tag("AudioConfig").i(
+                    "quickjs-prefetch result=%s samples=60 active=%d ready=%d mismatches=%d",
+                    outcome, active, ready, mismatches)
+            }
+        }
+        return outcome
+    }
+
     suspend fun logSelfTest(context: Context) = runDiagnostics(context, watchdogRegression = false)
 
     // Explicit experimental test entrypoint, not called from application startup.

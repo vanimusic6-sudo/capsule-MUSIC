@@ -4,4 +4,9 @@
     <string name="quickjs_passed">All 15 checks passed, including watchdog recovery</string>
     <string name="quickjs_cancelled">Checks cancelled</string>
     <string name="quickjs_stopped">Stopped after %1$d of 15 checks (%2$s)</string>
+    <string name="quickjs_prefetch">QuickJS • Check audio prefetch</string>
+    <string name="quickjs_prefetch_hint">Play a song and keep this screen open for 30 seconds. Playback remains unchanged.</string>
+    <string name="quickjs_no_audio">No active audio. Play a song and retry.</string>
+    <string name="quickjs_prefetch_stats">Samples %1$d/60 · Audio %2$d · Ready %3$d · Mismatches %4$d</string>
+    <string name="quickjs_prefetch_error">Check stopped (%1$s)</string>
 </resources>

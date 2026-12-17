@@ -4,4 +4,9 @@
     <string name="quickjs_passed">Все 15 проверок пройдены, включая перезапуск после срабатывания таймера</string>
     <string name="quickjs_cancelled">Проверка отменена</string>
     <string name="quickjs_stopped">Проверка остановлена после %1$d из 15 шагов (%2$s)</string>
+    <string name="quickjs_prefetch">QuickJS • Проверка предзагрузки</string>
+    <string name="quickjs_prefetch_hint">Включите трек и оставьте этот экран открытым на 30 секунд. Проверка не меняет воспроизведение.</string>
+    <string name="quickjs_no_audio">Не было активного аудио. Запустите трек и повторите проверку.</string>
+    <string name="quickjs_prefetch_stats">Сравнений %1$d/60 · Аудио %2$d · Можно загружать %3$d · Расхождений %4$d</string>
+    <string name="quickjs_prefetch_error">Проверка прервана (%1$s)</string>
 </resources>

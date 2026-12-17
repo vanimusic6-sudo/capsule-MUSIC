@@ -244,6 +244,8 @@ fun DebugSettings(
                 var running by remember { mutableStateOf(false) }
                 var finished by remember { mutableStateOf(false) }
                 var qualification by remember { mutableStateOf<String?>(null) }
+                var shadow by remember { mutableStateOf<String?>(null) }
+                var samples by remember { mutableStateOf(listOf(0,0,0,0)) }
                 var completedSteps by remember { mutableStateOf(0) }
                 var diagnosticJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
@@ -252,10 +254,16 @@ fun DebugSettings(
                     running = true
                     finished = false
                     completedSteps = 0
+                    shadow = if (mode == 4) "RUNNING" else null
+                    samples = listOf(0,0,0,0)
                     qualification = if (mode == 3) "RUNNING" else null
                     diagnosticJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                         try {
                             when (mode) {
+                                4 -> shadow = if (playerConnection == null) "NO_AUDIO" else
+                                    com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.monitorPrefetch(
+                                        context.applicationContext, playerConnection.player,
+                                    ) { n, active, ready, failed -> samples = listOf(n,active,ready,failed) }
                                 0 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logSelfTest(context.applicationContext)
                                 1 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(context.applicationContext)
                                 2 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logLifecycleStress(context.applicationContext)
@@ -263,14 +271,33 @@ fun DebugSettings(
                                     context.applicationContext,
                                 ) { completedSteps = it }
                             }
-                            finished = mode != 3
+                            finished = mode < 3
                         } finally {
+                            if (shadow == "RUNNING") shadow = "CANCELLED"
                             if (qualification == "RUNNING") qualification = "CANCELLED"
                             running = false
                         }
                     }
                 }
 
+                FilledTonalButton(
+                    onClick = { launchDiagnostic(4) },
+                    enabled = !running && playerConnection != null,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) { Text(stringResource(R.string.quickjs_prefetch)) }
+                Text(
+                    text = when (val status = shadow) {
+                        null -> stringResource(R.string.quickjs_prefetch_hint)
+                        "NO_AUDIO" -> stringResource(R.string.quickjs_no_audio)
+                        "CANCELLED" -> stringResource(R.string.quickjs_cancelled)
+                        "PASS", "RUNNING", "MISMATCH" -> stringResource(
+                            R.string.quickjs_prefetch_stats, samples[0], samples[1], samples[2], samples[3],
+                        )
+                        else -> stringResource(R.string.quickjs_prefetch_error, status.orEmpty())
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 FilledTonalButton(
                     onClick = { launchDiagnostic(3) },
                     enabled = !running,

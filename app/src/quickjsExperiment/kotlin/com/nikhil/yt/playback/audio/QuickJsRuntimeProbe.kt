@@ -497,11 +497,12 @@ internal object QuickJsRuntimeProbe {
     internal data class DiagnosticRecord(
         val scalars: LocalFixtureRecord, val metadata: MetadataFixtureRecord,
         val tracks: QuickJsLocalTrackContract.Batch.Accepted,
+        val prefetchPolicy: String,
     ) {
         fun wireBytes(): ByteArray {
             val output = ByteArrayOutputStream()
             DataOutputStream(output).use { stream ->
-                stream.writeInt(3)
+                stream.writeInt(4)
                 stream.write(scalars.wireBytes())
                 for (value in listOf(metadata.valid, metadata.unicode)) {
                     stream.writeUTF(value.title)
@@ -522,6 +523,7 @@ internal object QuickJsRuntimeProbe {
                 stream.writeInt(tracks.video.width)
                 stream.writeInt(tracks.video.height)
                 stream.writeInt(tracks.video.fps)
+                stream.writeUTF(prefetchPolicy)
             }
             return output.toByteArray()
         }
@@ -589,7 +591,7 @@ internal object QuickJsRuntimeProbe {
         return flags
     }
 
-    // Only the immutable catalogue is admitted. All 29 operations in the
+    // Only the immutable catalogue is admitted. All 30 operations in the
     // record stage share a short-lived runtime, with one enclosing 3 s wall
     // deadline, the native 500 ms evaluation cap and the process watchdog.
     // Separate recovery tests still exercise fresh runtimes. Malformed local
@@ -605,7 +607,10 @@ internal object QuickJsRuntimeProbe {
             readLocalTrack(runtime, fixture)
         } as? QuickJsLocalTrackContract.Batch.Accepted ?: return@withRuntime null
         currentCoroutineContext().ensureActive()
-        DiagnosticRecord(scalars, metadata, tracks)
+        val policy = runtime.evaluate<String>(QuickJsPrefetchPolicy.SOURCE)
+        if (policy != QuickJsPrefetchPolicy.CANONICAL) return@withRuntime null
+        currentCoroutineContext().ensureActive()
+        DiagnosticRecord(scalars, metadata, tracks, policy)
     }
 
     // No side-effecting result callback. A partial mask cannot carry a record.
