@@ -243,26 +243,53 @@ fun DebugSettings(
                 val scope = rememberCoroutineScope()
                 var running by remember { mutableStateOf(false) }
                 var finished by remember { mutableStateOf(false) }
+                var qualification by remember { mutableStateOf<String?>(null) }
+                var completedSteps by remember { mutableStateOf(0) }
                 var diagnosticJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
                 fun launchDiagnostic(mode: Int) {
                     if (running) return
                     running = true
                     finished = false
+                    completedSteps = 0
+                    qualification = if (mode == 3) "RUNNING" else null
                     diagnosticJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                         try {
                             when (mode) {
                                 0 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logSelfTest(context.applicationContext)
                                 1 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logWatchdogRegression(context.applicationContext)
                                 2 -> com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.logLifecycleStress(context.applicationContext)
+                                3 -> qualification = com.nikhil.yt.playback.audio.QuickJsIsolatedProbe.qualifyCandidate(
+                                    context.applicationContext,
+                                ) { completedSteps = it }
                             }
-                            finished = true
+                            finished = mode != 3
                         } finally {
+                            if (qualification == "RUNNING") qualification = "CANCELLED"
                             running = false
                         }
                     }
                 }
 
+                FilledTonalButton(
+                    onClick = { launchDiagnostic(3) },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(R.string.quickjs_qualification))
+                }
+                qualification?.let { status ->
+                    Text(
+                        text = when (status) {
+                            "RUNNING" -> stringResource(R.string.quickjs_progress, completedSteps)
+                            "PASS" -> stringResource(R.string.quickjs_passed)
+                            "CANCELLED" -> stringResource(R.string.quickjs_cancelled)
+                            else -> stringResource(R.string.quickjs_stopped, completedSteps, status)
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 FilledTonalButton(
                     onClick = { launchDiagnostic(0) },
                     enabled = !running,

@@ -1,0 +1,7 @@
+<resources>
+    <string name="quickjs_qualification">Run all QuickJS checks</string>
+    <string name="quickjs_progress">Completed %1$d of 15 checks</string>
+    <string name="quickjs_passed">All 15 checks passed, including watchdog recovery</string>
+    <string name="quickjs_cancelled">Checks cancelled</string>
+    <string name="quickjs_stopped">Stopped after %1$d of 15 checks (%2$s)</string>
+</resources>

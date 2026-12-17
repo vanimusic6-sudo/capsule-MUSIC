@@ -94,3 +94,23 @@ remains open. The diagnostic APK and new device results are pending;
 a JVM test still uses the pinned upstream JVM binary rather than
 the Android candidate. This supersedes the native-only/no-APK
 qualification stage above solely for this separate diagnostic TEST.
+
+## JNI runtime qualification and the device check
+
+Candidate CI at 4b02b80 passed the independent ARM64 rebuild and the
+Linux host JNI stage (runs 50057903156 and 50057903115). The host process
+uses the patched sources from the same checkout, a separate x86-64 build
+and the pinned Android wrapper JAR. It checks the actual class location
+and loaded library, runs three complete runtime checks, compares each
+serialized result with the protocol golden bytes and exercises teardown.
+A dedicated thread owns creation, evaluation across suspension and close.
+This covers JNI behavior on the host JVM. Android ART and service isolation
+still need the candidate APK on a physical device.
+
+With debug logging enabled in the TEST application, use “Run all QuickJS
+checks” and keep the screen open. This covers normal operation, independent
+watchdog termination, recovery and twelve additional service lifetimes.
+The screen reports completed steps and the first failure. The AudioConfig
+log includes per-step timing and memory samples. Cancellation, overheating,
+a broken Binder connection or a partial result cannot count as a pass.
+No network scripts or changes to production playback are part of this check.

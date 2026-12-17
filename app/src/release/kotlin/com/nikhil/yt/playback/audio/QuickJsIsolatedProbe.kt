@@ -15,4 +15,7 @@ internal object QuickJsIsolatedProbe {
 
     @Suppress("UNUSED_PARAMETER")
     suspend fun logLifecycleStress(context: Context) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun qualifyCandidate(context: Context, progress: (Int) -> Unit): String = "UNAVAILABLE"
 }

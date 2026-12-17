@@ -533,4 +533,76 @@ internal object QuickJsIsolatedProbe {
                 Timber.tag("AudioConfig").w("quickjs-isolated-probe failed type=%s", error.javaClass.simpleName)
             }
         }
+
+    // Called only from an explicit button. One admission for the whole run:
+    // baseline, actual binder death, recovery and 12 fresh service lifetimes.
+    internal suspend fun qualifyCandidate(context: Context, progress: (Int) -> Unit): String {
+        var verdict = "BUSY"
+        val app = context.applicationContext
+        val admitted = diagnosticsAdmission.tryRun {
+            val started = SystemClock.elapsedRealtime()
+            var completed = 0
+            try {
+                verdict = withTimeoutOrNull(210_000L) {
+                    runCandidateSteps(
+                        ready = { thermalAllowsDiagnostic(app, "qualification") },
+                        pause = { delay(750L) },
+                        run = { watchdog ->
+                            val start = SystemClock.elapsedRealtime()
+                            val result = selfTest(app,watchdog)
+                            val metrics = result.metrics
+                            Timber.tag("AudioConfig").i(
+                                "quickjs-qualification step=%d watchdog=%s passed=%s flags=%d elapsedMs=%d reason=%s",
+                                completed + 1, watchdog, result.passed, result.flags,
+                                SystemClock.elapsedRealtime() - start, result.failure.name,
+                            )
+                            if (metrics != null && QuickJsProbeProtocol.validMetrics(metrics)) {
+                                Timber.tag("AudioConfig").i(
+                                    "quickjs-qualification initNs=%d eval10Ns=%d cpuMs=%d pssBeforeKiB=%d pssAfterKiB=%d nativeBeforeBytes=%d nativeAfterBytes=%d",
+                                    metrics[0], metrics[1], metrics[2], metrics[3], metrics[4], metrics[5], metrics[6],
+                                )
+                            }
+                            result
+                        },
+                        completed = { count ->
+                            completed = count
+                            progress(count)
+                        },
+                    )
+                } ?: "TIMEOUT"
+            } catch (cancelled: CancellationException) {
+                Timber.tag("AudioConfig").i("quickjs-qualification cancelled completed=%d",completed)
+                throw cancelled
+            } catch (_: Exception) {
+                verdict = "EXCEPTION"
+            }
+            Timber.tag("AudioConfig").i(
+                "quickjs-qualification result=%s completed=%d expected=15 elapsedMs=%d",
+                verdict, completed, SystemClock.elapsedRealtime() - started,
+            )
+        }
+        return if (admitted) verdict else "BUSY"
+    }
+
+    internal suspend fun runCandidateSteps(
+        ready: () -> Boolean,
+        pause: suspend () -> Unit,
+        run: suspend (Boolean) -> Result,
+        completed: (Int) -> Unit,
+    ): String {
+        repeat(15) { index ->
+            currentCoroutineContext().ensureActive()
+            if (index != 0) pause()
+            if (!ready()) return "THERMAL_STOP"
+            val watchdog = index == 1
+            val result = run(watchdog)
+            currentCoroutineContext().ensureActive()
+            if (!result.passed) return result.failure.name
+            if (!QuickJsProbeProtocol.canaryDenied(result.isolationStatus)) return "ISOLATION"
+            if (!watchdog && (result.flags != QuickJsProbeProtocol.EXPECTED ||
+                    !QuickJsProbeProtocol.validMetrics(result.metrics))) return "INCOMPLETE_GATE"
+            completed(index + 1)
+        }
+        return "PASS"
+    }
 }

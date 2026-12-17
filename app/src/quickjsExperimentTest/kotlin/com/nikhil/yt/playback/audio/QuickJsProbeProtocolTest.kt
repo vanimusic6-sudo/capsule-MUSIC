@@ -438,4 +438,34 @@ class QuickJsProbeProtocolTest {
         assertTrue(observed)
         assertTrue(gate.tryRun { })
     }
+
+    @Test fun qualificationRequiresDeathRecoveryAndTwelveMoreSessions() = runBlocking {
+        val probe = QuickJsIsolatedProbe
+        val p = QuickJsProbeProtocol
+        val calls = mutableListOf<Boolean>()
+        val steps = mutableListOf<Int>()
+        val verdict = probe.runCandidateSteps({ true }, {}, { watchdog ->
+            calls += watchdog
+            if (watchdog) QuickJsIsolatedProbe.Result(true,isolationStatus=p.ACCESS_DENIED)
+            else QuickJsIsolatedProbe.Result(true,p.EXPECTED,LongArray(7),p.ACCESS_DENIED)
+        }, { steps += it })
+        assertEquals("PASS", verdict)
+        assertEquals((1..15).toList(), steps)
+        assertEquals(listOf(1), calls.indices.filter { calls[it] })
+    }
+
+    @Test fun qualificationStopsBeforePublishingFailureOrOverheating() = runBlocking {
+        val probe = QuickJsIsolatedProbe
+        val p = QuickJsProbeProtocol
+        var completed = 0
+        val ok = QuickJsIsolatedProbe.Result(true,p.EXPECTED,LongArray(7),p.HIDDEN)
+        val result = probe.runCandidateSteps({ true }, {}, { watchdog ->
+            if (watchdog) QuickJsIsolatedProbe.Result(false,failure=QuickJsIsolatedProbe.Failure.WATCHDOG_NOT_CONFIRMED)
+            else ok
+        }, { completed = it })
+        assertEquals(1,completed)
+        assertEquals("WATCHDOG_NOT_CONFIRMED",result)
+        assertEquals("THERMAL_STOP",probe.runCandidateSteps({ false }, {}, { error("unexpected") }, {}))
+        assertEquals("INCOMPLETE_GATE",probe.runCandidateSteps({ true }, {}, { ok.copy(metrics=null) }, {}))
+    }
 }

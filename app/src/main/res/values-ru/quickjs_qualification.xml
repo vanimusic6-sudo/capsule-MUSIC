@@ -1,0 +1,7 @@
+<resources>
+    <string name="quickjs_qualification">Полная проверка QuickJS</string>
+    <string name="quickjs_progress">Выполнено проверок — %1$d из 15</string>
+    <string name="quickjs_passed">Все 15 проверок пройдены, включая перезапуск после срабатывания таймера</string>
+    <string name="quickjs_cancelled">Проверка отменена</string>
+    <string name="quickjs_stopped">Проверка остановлена после %1$d из 15 шагов (%2$s)</string>
+</resources>
