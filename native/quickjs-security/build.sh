@@ -38,8 +38,19 @@ if ! awk -F= -v expected="$NDK_REVISION" '
 fi
 printf 'Verified Android NDK revision: %s\n' "$NDK_REVISION"
 WRAPPER=673a6df92081f53adfb45567d8f38de310ca097a
-ENGINE=04be246001599f5995fa2f2d8c91a0f198d3f34c
-VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6
+WRAPPER_ENGINE=04be246001599f5995fa2f2d8c91a0f198d3f34c
+ENGINE="$WRAPPER_ENGINE"
+VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6"
+# A fixed, separate native-only qualification path. No Gradle wrapper
+# packaging and no override via environment, branch input or URL.
+REVIEW_CANDIDATE=0
+if [[ "${1:-}" == --review-candidate ]]; then
+  test "$#" -eq 2
+  shift
+  REVIEW_CANDIDATE=1
+  ENGINE=6daaa0f12ac4614ffe81376f6f86cc962d4693e7
+fi
+test "$#" -eq 1 || test "$#" -eq 2
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # Normalize the actual temporary directory path used by CMake.
@@ -67,7 +78,7 @@ checkout_exact() {
 }
 
 checkout_exact https://github.com/dokar3/quickjs-kt.git "$WRAPPER" "$WORK/wrapper"
-test "$(git -C "$WORK/wrapper" ls-tree HEAD quickjs/native/quickjs | awk '{print $3}')" = "$ENGINE"
+test "$(git -C "$WORK/wrapper" ls-tree HEAD quickjs/native/quickjs | awk '{print $3}')" = "$WRAPPER_ENGINE"
 test "$(git -C "$WORK/wrapper" ls-tree HEAD quickjs/native/c-vector | awk '{print $3}')" = "$VECTOR"
 NATIVE="$WORK/wrapper/quickjs/native"
 checkout_exact https://github.com/bellard/quickjs.git "$ENGINE" "$NATIVE/quickjs"
@@ -88,6 +99,18 @@ check_license "$QJS/LICENSE" quickjs-MIT.txt
 check_license "$NATIVE/c-vector/LICENSE" c-vector-MIT.txt
 echo 'Pinned upstream licenses match bundled notices'
 python3 "$ROOT/patch_engine.py" "$QJS/quickjs.c"
+if [[ "$REVIEW_CANDIDATE" -eq 1 ]]; then
+  # Deliberately exclude the new experimental Intl/Temporal surface.
+  # Enforce at the translation unit rather than trusting CMake defaults.
+  python3 - "$QJS/quickjs.c" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+guard = "#ifdef CONFIG_TEMPORAL_INTL\n#error Candidate must exclude Intl and Temporal\n#endif\n"
+path.write_text(guard + source, encoding="utf-8")
+PY
+fi
 git -C "$QJS" diff --check
 test "$(git -C "$QJS" diff --name-only)" = quickjs.c
 git -C "$QJS" diff -- quickjs.c > "$OUT/engine.patch"
@@ -103,6 +126,9 @@ cp "$WORK/wrapper/LICENSE.txt" "$OUT/quickjs-kt-APACHE-2.0.txt"
 cp "$QJS/LICENSE" "$OUT/quickjs-MIT.txt"
 cp "$NATIVE/c-vector/LICENSE" "$OUT/c-vector-MIT.txt"
 printf 'wrapper=%s\nengine=%s\nc-vector=%s\n' "$WRAPPER" "$ENGINE" "$VECTOR" > "$OUT/source-revisions.txt"
+if [[ "$REVIEW_CANDIDATE" -eq 1 ]]; then
+  printf '%s\n' 'UNAPPROVED_NATIVE_ONLY' 'CONFIG_TEMPORAL_INTL=disabled' "wrapper-gitlink=$WRAPPER_ENGINE" "candidate-engine=$ENGINE" > "$OUT/REVIEW_ONLY.txt"
+fi
 cp "$ANDROID_NDK_HOME/source.properties" "$OUT/ndk-source.properties"
 
 # Independent host checks: exercise the patched reader on benign bytecode,
@@ -193,6 +219,14 @@ cp "$LIB" "$OUT/libquickjs.so"
     quickjs-kt-APACHE-2.0.txt quickjs-MIT.txt c-vector-MIT.txt \
     sanitizer-reader.txt sanitizer-source-only.txt elf-header.txt jni-symbols.txt \
     elf-program-headers.txt parser-fuzz.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+
+# The qualification build is deliberately ineligible for APK packaging.
+# The existing package_candidate.py also rejects the changed source revision.
+if [[ "$REVIEW_CANDIDATE" -eq 1 ]]; then
+  (cd "$OUT" && sha256sum REVIEW_ONLY.txt >> SHA256SUMS && sha256sum -c SHA256SUMS)
+  echo 'Native-only candidate built; NOT approved for APK packaging or external input'
+  exit 0
+fi
 
 # APK jobs additionally compile the pinned Kotlin wrapper from the same checkout.
 # Native-only CI continues to produce the existing independent evidence bundle.

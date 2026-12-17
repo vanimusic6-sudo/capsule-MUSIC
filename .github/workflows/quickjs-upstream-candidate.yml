@@ -1,0 +1,37 @@
+name: QuickJS upstream native candidate (review only)
+
+on:
+  push:
+    branches:
+      - 'quickjs-candidate/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickjs-upstream-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Build separate source-only ARM64 candidate and run existing native regressions
+        shell: bash
+        run: |
+          bash native/quickjs-security/build.sh --review-candidate "$RUNNER_TEMP/quickjs-unapproved-native"
+      - name: Upload native review evidence (not installable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickJS-UNAPPROVED-native-only-6daaa0f
+          path: ${{ runner.temp }}/quickjs-unapproved-native/
+          if-no-files-found: error
+          retention-days: 14
