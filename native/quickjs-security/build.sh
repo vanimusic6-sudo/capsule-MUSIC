@@ -40,7 +40,7 @@ printf 'Verified Android NDK revision: %s\n' "$NDK_REVISION"
 WRAPPER=673a6df92081f53adfb45567d8f38de310ca097a
 WRAPPER_ENGINE=04be246001599f5995fa2f2d8c91a0f198d3f34c
 ENGINE="$WRAPPER_ENGINE"
-VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6"
+VECTOR=774773d4cb1e66dd736e90e7f482d4f22af464c6
 # A fixed, separate native-only qualification path. No Gradle wrapper
 # packaging and no override via environment, branch input or URL.
 REVIEW_CANDIDATE=0
