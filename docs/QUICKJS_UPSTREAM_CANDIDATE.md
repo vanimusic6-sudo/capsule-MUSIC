@@ -71,3 +71,26 @@ successful native run did not establish byte-for-byte reproducibility.
 These checks do not demonstrate Android JNI runtime compatibility,
 publisher authentication or independent security approval. The
 previous frozen branch and its source and output checks are unchanged.
+
+## Diagnostic TEST packaging qualification
+
+Candidate #3 (run 50007308548, commit 3a3c16f) passed both independent
+native builds, the unchanged Kotlin wrapper and exact compile/compiler
+dependency inventories. Both runners produced native SHA-256
+67f7d9b7e364d80093bcbb1d009e5dd9822e909bf9faeeac905499634fa178ad.
+
+A separate candidate-branch TEST workflow now allows the fixed local
+diagnostic application to be packaged for device testing only. It
+rebuilds the source-only candidate and checks that exact native hash,
+the frozen wrapper hash, exact revision/marker and checksum inventories,
+dependency pins, ELF and JNI symbol contract. It uses the existing
+debug package identity, Android debug signer, final DEX and isolation
+checks; the APK is rechecked against the candidate bytes. It is not
+the DEV or release APK and must not be used as a production update.
+The baseline packaging script and its frozen pins remain unchanged.
+No new input, worker method, playback resolver path, credentials,
+network access or external JS is authorized. Independent review
+remains open. The diagnostic APK and new device results are pending;
+a JVM test still uses the pinned upstream JVM binary rather than
+the Android candidate. This supersedes the native-only/no-APK
+qualification stage above solely for this separate diagnostic TEST.

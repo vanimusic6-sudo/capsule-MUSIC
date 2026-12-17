@@ -1,0 +1,131 @@
+name: QuickJS candidate diagnostic TEST APK (no release key)
+
+# Separate local diagnostic candidate. No external input or release signing.
+on:
+  push:
+    branches:
+      - 'quickjs-candidate/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickjs-candidate-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-apk:
+    name: Build separate Capsule TEST app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source branch
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate candidate build script
+        run: bash -n native/quickjs-security/build.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle 9.5
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Install Android compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ -x "$SDKMANAGER" ]]; then
+            "$SDKMANAGER" 'platforms;android-37.1'
+          fi
+
+      - name: Set default Android resource locale
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > app/src/main/res/resources.properties <<'EOF'
+          unqualifiedResLocale=en-US
+          EOF
+
+      - name: Build pinned open-source arm64 SentencePiece tokenizer
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
+          # Do not expose signing credentials to the third-party source build.
+          env -u CAPSULE_DEV_KEYSTORE_BASE64 -u DEV_STORE_PASSWORD -u DEV_KEY_ALIAS -u DEV_KEY_PASSWORD \
+            ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865" bash native/ctranslate2-jni/build.sh
+
+      - name: Build source-only QuickJS and prepare quarantined local AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
+            bash native/quickjs-security/build.sh --review-candidate "$RUNNER_TEMP/quickjs-candidate" "$RUNNER_TEMP/quickjs-wrapper"
+          python3 native/quickjs-security/test_package_candidate.py
+          python3 native/quickjs-security/prepare_review_test.py prepare \
+            "$RUNNER_TEMP/quickjs-candidate" "$RUNNER_TEMP/quickjs-wrapper" build/quickjs-source-only/maven
+
+      - name: Ensure production signing key is not present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e app/keystore/release.keystore ]]; then
+            echo "::error::Production release keystore must not enter test builds"
+            exit 1
+          fi
+          echo "No official signing credentials or approval environment used"
+
+      - name: Test lyrics, playback, search collections and Capsule Flow
+        run: |
+          gradle :app:verifyQuickJsDiagnosticClasspath :app:testArm64DebugUnitTest -PcapsuleCt2Enabled=true --tests com.nikhil.yt.lyrics.TinyLyricContextTest --tests com.nikhil.yt.lyrics.RussianLyricIdiomEditorTest --tests com.nikhil.yt.playback.WeakRoutePlaybackPolicyTest --tests com.nikhil.yt.playback.AudioCdnRecoveryPlanTest --tests com.nikhil.yt.playback.PlaybackRecoveryCoordinatorTest --tests com.nikhil.yt.discovery.CapsuleFlowModelTest --tests com.nikhil.yt.viewmodels.SearchStyleRegressionTest --tests com.nikhil.yt.ui.SearchCollectionsTest --tests com.nikhil.yt.ui.SearchPresentationRegressionTest --tests com.nikhil.yt.playback.CapsuleKaraokeTest --tests com.nikhil.yt.playback.KaraokeVersionMatcherTest --tests com.nikhil.yt.playback.KaraokeSourceRouterTest --tests com.nikhil.yt.playback.audio.QuickJsRuntimeProbeTest --tests com.nikhil.yt.playback.audio.QuickJsProbeProtocolTest --stacktrace --no-daemon
+
+      - name: Build ARM64 Test APK (Android debug key)
+        run: |
+          gradle :app:assembleArm64Debug -PcapsuleCt2Enabled=true --stacktrace --no-daemon
+
+      - name: Verify TEST package and non-production signer
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/arm64/debug -type f -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          test -s "$APK"
+          python3 native/quickjs-security/prepare_review_test.py verify "$RUNNER_TEMP/quickjs-candidate" "$APK"
+          DEXDUMP="$(find "$ANDROID_HOME/build-tools" -type f -name dexdump | sort -V | tail -n 1)"
+          test -x "$DEXDUMP"
+          python3 native/quickjs-security/package_candidate.py verify-dex "$APK" "$DEXDUMP"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+
+          # TEST has its own install ID, providers and private data.
+          python3 scripts/verify_app_identity.py --variant debug --apk "$APK" --aapt "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/test-apk-signer.txt"
+          if grep -Fqi "c044579fd886ee7f6ae919d705fb3345f7417957d8cd49fd110d596f864ddd7d" "$RUNNER_TEMP/test-apk-signer.txt"; then
+            echo "::error::Test APK must NEVER use the official Capsule release signer"
+            exit 1
+          fi
+
+          sha256sum "$APK"
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "test_package=$(python3 scripts/verify_app_identity.py --variant debug --print-package)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload separate diagnostic TEST APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Capsule-QuickJS-Candidate-Diagnostic-TEST-${{ github.run_number }}
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
